@@ -437,5 +437,17 @@
   "Workspace-Remove-Done": "{{name}} 已删除",
   "Workspace-Remove-Title": "删除这个项目？",
   "Workspace-Root": "工作区",
-  "Workspace-Root-Change": "更改"
+  "Workspace-Root-Change": "更改",
+  "Update-Section": "版本与更新",
+  "Update-Current-Version": "当前版本",
+  "Update-Check": "检查更新",
+  "Update-Checking": "检查中…",
+  "Update-Latest": "已是最新版本",
+  "Update-Available": "发现新版本，可下载安装",
+  "Update-Download": "下载并安装",
+  "Update-Downloading": "下载中 {{percent}}%",
+  "Update-Ready": "安装完成，重启后生效",
+  "Update-Restart": "立即重启",
+  "Update-Failed": "更新失败",
+  "Update-Dev-Notice": "开发模式下不会真正下载更新，请用打包后的版本测试。"
 }

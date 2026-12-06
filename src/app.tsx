@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AppProvider } from '@/app-context';
+import { checkForUpdatesInBackground } from '@/lib/update';
 import { router } from '@/routes';
 import { SystemTheme } from '@/types';
 
@@ -25,6 +26,11 @@ export default function App({
     return () => {
       document.removeEventListener('contextmenu', handleContextMenu);
     };
+  }, []);
+
+  // One silent check per process; failures are ignored.
+  useEffect(() => {
+    void checkForUpdatesInBackground();
   }, []);
 
   return (

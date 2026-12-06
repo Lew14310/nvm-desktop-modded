@@ -54,6 +54,7 @@ import {
 import { useRef, useState } from 'react';
 
 import { useAppContext } from '@/app-context';
+import { UpdatePanel } from '@/components/update-panel';
 import { compareObject } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import { Closer, Themes } from '@/types';
@@ -911,6 +912,9 @@ const Setting: React.FC<Props> = () => {
               </section>
             </fieldset>
           </form>
+          <div className='mt-5'>
+            <UpdatePanel />
+          </div>
         </div>
         <DrawerFooter className='shrink-0 flex-row items-center justify-end gap-2 rounded-b-2xl bg-surface-40 px-5 py-4 sm:px-6'>
           <DrawerClose asChild>

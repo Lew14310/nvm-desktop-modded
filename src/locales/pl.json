@@ -437,5 +437,17 @@
   "Workspace-Remove-Done": "Usunięto {{name}}",
   "Workspace-Remove-Title": "Usunąć ten projekt?",
   "Workspace-Root": "Obszar roboczy",
-  "Workspace-Root-Change": "Zmień"
+  "Workspace-Root-Change": "Zmień",
+  "Update-Section": "Wersja i aktualizacje",
+  "Update-Current-Version": "Bieżąca wersja",
+  "Update-Check": "Sprawdź aktualizacje",
+  "Update-Checking": "Sprawdzanie…",
+  "Update-Latest": "Masz najnowszą wersję",
+  "Update-Available": "Dostępna jest nowa wersja",
+  "Update-Download": "Pobierz i zainstaluj",
+  "Update-Downloading": "Pobieranie {{percent}}%",
+  "Update-Ready": "Zainstalowano — uruchom ponownie",
+  "Update-Restart": "Uruchom ponownie",
+  "Update-Failed": "Aktualizacja nie powiodła się",
+  "Update-Dev-Notice": "Wersje deweloperskie nie instalują aktualizacji. Testuj na zbudowanej wersji."
 }

@@ -437,5 +437,17 @@
   "Workspace-Remove-Done": "{{name}} removed",
   "Workspace-Remove-Title": "Remove this project?",
   "Workspace-Root": "Workspace",
-  "Workspace-Root-Change": "Change"
+  "Workspace-Root-Change": "Change",
+  "Update-Section": "Version & updates",
+  "Update-Current-Version": "Current version",
+  "Update-Check": "Check for updates",
+  "Update-Checking": "Checking…",
+  "Update-Latest": "You are on the latest version",
+  "Update-Available": "A new version is available",
+  "Update-Download": "Download and install",
+  "Update-Downloading": "Downloading {{percent}}%",
+  "Update-Ready": "Installed — restart to apply",
+  "Update-Restart": "Restart now",
+  "Update-Failed": "Update failed",
+  "Update-Dev-Notice": "Dev builds do not install updates. Test with a packaged build."
 }

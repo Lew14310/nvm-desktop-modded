@@ -49,9 +49,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJERDQ4RjMyREY1RDhDMjQKUldRa2pGM2ZNby9Vdlk3NXdqcnZmOVcwSDZSU2FFVTRxbzRWbUptSTltQ3czeXlCc1VzM2ZTWHQK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY0NDVFNjI5NDBGNDQ1OUMKUldTY1JmUkFLZVpGWktRNnYvUnVHNUVtN2F4MXQyMXVDekV5bzNHT0xHd24wSXBjeVNObUxzelIK",
       "endpoints": [
-        "https://github.com/1111mp/nvm-desktop/releases/download/updater/update.json"
+        "https://github.com/Lew14310/nvm-desktop/releases/latest/download/latest.json"
       ]
     }
   }
