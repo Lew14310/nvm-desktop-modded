@@ -9,13 +9,15 @@ export function VersionEnvironment({
   releaseCount,
   compact = false,
   dense = false,
+  showStats = true,
   action,
 }: {
   compact?: boolean;
   dense?: boolean;
+  showStats?: boolean;
   current: string;
   installedCount: number;
-  releaseCount: number;
+  releaseCount?: number;
   /** 右侧操作槽位，渲染在统计块之后 */
   action?: ReactNode;
 }) {
@@ -24,7 +26,9 @@ export function VersionEnvironment({
 
   const stats = [
     { key: 'installed', value: installedCount, label: t('Installed') },
-    { key: 'releases', value: releaseCount, label: t('Versions') },
+    ...(releaseCount === undefined
+      ? []
+      : [{ key: 'releases', value: releaseCount, label: t('Versions') }]),
   ];
 
   return (
@@ -84,27 +88,28 @@ export function VersionEnvironment({
           )}
         </div>
       </div>
-      {stats.map(({ key, value, label }) => (
-        <div
-          key={key}
-          className={cn(
-            'flex shrink-0 rounded-lg bg-card/80',
-            compact
-              ? 'h-8 items-center gap-1.5 px-2.5'
-              : 'min-w-14 flex-col gap-1 px-4 py-2 lg:min-w-22 lg:px-6',
-          )}
-        >
-          <strong
+      {showStats &&
+        stats.map(({ key, value, label }) => (
+          <div
+            key={key}
             className={cn(
-              'font-medium tabular-nums',
-              compact ? 'text-sm font-semibold' : 'text-2xl',
+              'flex shrink-0 rounded-lg bg-card/80',
+              compact
+                ? 'h-8 items-center gap-1.5 px-2.5'
+                : 'min-w-14 flex-col gap-1 px-4 py-2 lg:min-w-22 lg:px-6',
             )}
           >
-            {value}
-          </strong>
-          <span className='text-xs text-muted-foreground'>{label}</span>
-        </div>
-      ))}
+            <strong
+              className={cn(
+                'font-medium tabular-nums',
+                compact ? 'text-sm font-semibold' : 'text-2xl',
+              )}
+            >
+              {value}
+            </strong>
+            <span className='text-xs text-muted-foreground'>{label}</span>
+          </div>
+        ))}
       {action}
     </section>
   );

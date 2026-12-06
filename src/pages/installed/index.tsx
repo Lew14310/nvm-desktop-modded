@@ -1,4 +1,3 @@
-import { VersionEnvironment } from '@/components/version-environment';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -81,9 +80,6 @@ export const Component: React.FC = () => {
       allInstalledVersions.includes(version.slice(1)),
     ),
   );
-  const [installedVersions, setInstalledVersions] = useState<string[]>(
-    () => allInstalledVersions,
-  );
   const [loading, setLoading] = useState<boolean>(false);
   const [pendingUninstall, setPendingUninstall] = useState<string | null>(null);
 
@@ -114,7 +110,6 @@ export const Component: React.FC = () => {
               iVersions.includes(version.slice(1)),
             ),
           );
-          setInstalledVersions(iVersions);
         }
       },
     );
@@ -132,7 +127,6 @@ export const Component: React.FC = () => {
           iVersions.includes(version.slice(1)),
         ),
       );
-      setInstalledVersions(iVersions);
     };
     fetcher();
   }, [directory, allVersions]);
@@ -149,7 +143,6 @@ export const Component: React.FC = () => {
       setVersions(
         versions.filter(({ version }) => installeds.includes(version.slice(1))),
       );
-      setInstalledVersions(installeds);
       toast.success(t('Refresh-successful'));
     } catch (err) {
       toast.error(err);
@@ -176,7 +169,6 @@ export const Component: React.FC = () => {
         installedListWithTray(true),
       ]);
       setCurrent(currentVersion);
-      setInstalledVersions(installeds);
       setVersions(
         allVersions.filter(({ version }) =>
           installeds.includes(version.slice(1)),
@@ -294,39 +286,32 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-      <VersionEnvironment
-        current={current}
-        compact
-        installedCount={installedVersions.length}
-        releaseCount={allVersions.length}
-        action={
-          <Button
-            variant='ghost'
-            className='h-8 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2.5 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
-            title={t('Refresh-successful')}
-            aria-busy={loading}
-            disabled={loading}
-            onClick={onPageReload}
-          >
-            {loading ? (
-              <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
-            ) : (
-              <RefreshCw className='size-3.5' />
-            )}
-            {t('Page-Reload')}
-          </Button>
-        }
-      />
-
       <section
         id='installed-catalog'
         className='flex min-h-0 flex-1 flex-col overflow-hidden'
       >
         <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
           <h2 className='text-sm font-semibold'>{t('Installed-Catalog')}</h2>
-          <span className='text-xs text-muted-foreground tabular-nums'>
-            {t('Installed-Count', { count: installed.length })}
-          </span>
+          <div className='flex items-center gap-2'>
+            <span className='text-xs text-muted-foreground tabular-nums'>
+              {t('Installed-Count', { count: installed.length })}
+            </span>
+            <Button
+              variant='ghost'
+              size='xs'
+              title={t('Refresh-successful')}
+              aria-busy={loading}
+              disabled={loading}
+              onClick={onPageReload}
+            >
+              {loading ? (
+                <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
+              ) : (
+                <RefreshCw className='size-3.5' />
+              )}
+              {t('Page-Reload')}
+            </Button>
+          </div>
         </header>
 
         <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>

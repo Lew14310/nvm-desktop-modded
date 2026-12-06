@@ -1,4 +1,5 @@
 import { ThemeCustomizer } from '@/components/theme-customizer';
+import { GlobalEnvironment } from '@/components/global-environment';
 import { UpdateButton } from '@/components/update-button';
 import { Button } from '@/components/ui';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
@@ -165,9 +166,9 @@ const Home: React.FC = () => {
             </div>
           </div>
 
-          <div className='ml-auto flex shrink-0 items-center gap-2'>
+          <div className=' flex'>
             {platform !== 'macos' && (
-              <div className='ml-4 flex shrink-0 items-center gap-1'>
+              <div className='flex'>
                 {[
                   {
                     key: 'update',
@@ -190,16 +191,7 @@ const Home: React.FC = () => {
                     component: <Setting />,
                   },
                 ].map(({ key, component }) => (
-                  <div
-                    key={key}
-                    className={
-                      key === 'update'
-                        ? 'mr-1 border-r border-border/60 pr-1'
-                        : undefined
-                    }
-                  >
-                    {component}
-                  </div>
+                  <div key={key}>{component}</div>
                 ))}
                 {/*<Button*/}
                 {/*  size='icon'*/}
@@ -221,39 +213,55 @@ const Home: React.FC = () => {
             'min-h-0 flex-1 overflow-hidden rounded-xl px-4 pt-2 ',
           )}
         >
-          {activeRuntime === 'node' &&
-            RUNTIME_TABS_CONTENT.map(({ key, label, icon: Icon, path }) => {
-              const selected = activeRuntimes === key;
-              return (
-                <SidebarLink
-                  key={key}
-                  to={path}
-                  aria-label={t(label)}
-                  aria-current={pathname === path ? 'page' : undefined}
-                >
-                  <Button
-                    role='tab'
-                    aria-selected={selected}
-                    data-state={selected ? 'active' : 'inactive'}
-                    variant='ghost'
-                    size='sm'
-                    className={cn(
-                      'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
-                      selected
-                        ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
-                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                    )}
-                  >
-                    <Icon
-                      className='size-4'
-                      strokeWidth={1.7}
-                      aria-hidden='true'
-                    />
-                    {t(label)}
-                  </Button>
-                </SidebarLink>
-              );
-            })}
+          <div className='flex flex-wrap items-center gap-2'>
+            {activeRuntime === 'node' && (
+              <div
+                role='tablist'
+                aria-label={t('Versions')}
+                className='flex min-w-0 items-center gap-1'
+              >
+                {RUNTIME_TABS_CONTENT.map(
+                  ({ key, label, icon: Icon, path }) => {
+                    const selected = activeRuntimes === key;
+                    return (
+                      <SidebarLink
+                        key={key}
+                        to={path}
+                        aria-label={t(label)}
+                        aria-current={pathname === path ? 'page' : undefined}
+                      >
+                        <Button
+                          role='tab'
+                          aria-selected={selected}
+                          data-state={selected ? 'active' : 'inactive'}
+                          variant='ghost'
+                          size='sm'
+                          className={cn(
+                            'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
+                            selected
+                              ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
+                              : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                          )}
+                        >
+                          <Icon
+                            className='size-4'
+                            strokeWidth={1.7}
+                            aria-hidden='true'
+                          />
+                          {t(label)}
+                        </Button>
+                      </SidebarLink>
+                    );
+                  },
+                )}
+              </div>
+            )}
+            {activeRuntime === 'node' && (
+              <div className='ml-auto shrink-0 [&>section]:mt-0'>
+                <GlobalEnvironment />
+              </div>
+            )}
+          </div>
           {/* Cap reading width on wide windows while preserving the full table height. */}
           <div
             ref={contentRef}
