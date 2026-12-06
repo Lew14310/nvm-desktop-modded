@@ -1,4 +1,5 @@
 import { ThemeCustomizer } from '@/components/theme-customizer';
+import { UpdateButton } from '@/components/update-button';
 import { Button } from '@/components/ui';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import {
@@ -179,6 +180,10 @@ const Home: React.FC = () => {
                   {
                     key: 'configuration',
                     component: <Configuration />,
+                  },
+                  {
+                    key: 'update',
+                    component: <UpdateButton />,
                   },
                   {
                     key: 'setting',
