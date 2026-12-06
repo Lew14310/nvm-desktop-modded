@@ -36,13 +36,15 @@ Settings → Actions → General → Workflow permissions 选择 **Read and writ
 ### 3. 发布仓库
 
 workflow 用 `${{ github.repository }}` 自动适配，推到哪个仓库就跑哪个仓库。
-但客户端 endpoint 写死为 `Lew14310/nvm-desktop`。若实际发布到
-`Lew14310/nvm-desktop-modded`，需要同步修改这三个文件的
-`plugins.updater.endpoints`：
 
-- `src-tauri/tauri.conf.json`
-- `src-tauri/webview2.x64.json`
-- `src-tauri/webview2.arm64.json`
+客户端按顺序尝试两个清单地址：
+
+1. `Lew14310/nvm-desktop`
+2. `Lew14310/nvm-desktop-modded`
+
+哪个仓库先发出 Release，客户端就用哪个；另一个 404 会被自动跳过。两处都配置在
+`src-tauri/tauri.conf.json`、`webview2.x64.json`、`webview2.arm64.json` 的
+`plugins.updater.endpoints` 里，增删仓库时同步这三处即可。
 
 ## 每次发版
 

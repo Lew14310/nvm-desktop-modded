@@ -51,7 +51,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY0NDVFNjI5NDBGNDQ1OUMKUldTY1JmUkFLZVpGWktRNnYvUnVHNUVtN2F4MXQyMXVDekV5bzNHT0xHd24wSXBjeVNObUxzelIK",
       "endpoints": [
-        "https://github.com/Lew14310/nvm-desktop/releases/latest/download/latest.json"
+        "https://github.com/Lew14310/nvm-desktop/releases/latest/download/latest.json",
+        "https://github.com/Lew14310/nvm-desktop-modded/releases/latest/download/latest.json"
       ]
     }
   }
