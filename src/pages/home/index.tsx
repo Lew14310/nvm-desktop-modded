@@ -170,6 +170,10 @@ const Home: React.FC = () => {
               <div className='ml-4 flex shrink-0 items-center gap-1'>
                 {[
                   {
+                    key: 'update',
+                    component: <UpdateButton />,
+                  },
+                  {
                     key: 'theme',
                     component: <ThemeCustomizer />,
                   },
@@ -182,15 +186,20 @@ const Home: React.FC = () => {
                     component: <Configuration />,
                   },
                   {
-                    key: 'update',
-                    component: <UpdateButton />,
-                  },
-                  {
                     key: 'setting',
                     component: <Setting />,
                   },
                 ].map(({ key, component }) => (
-                  <div key={key}>{component}</div>
+                  <div
+                    key={key}
+                    className={
+                      key === 'update'
+                        ? 'mr-1 border-r border-border/60 pr-1'
+                        : undefined
+                    }
+                  >
+                    {component}
+                  </div>
                 ))}
                 {/*<Button*/}
                 {/*  size='icon'*/}
