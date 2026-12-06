@@ -6,10 +6,10 @@
   <p>A desktop app and command-line companion for managing Node.js on macOS, Windows, and Linux.</p>
 
   <p>
-    <a href="https://github.com/1111mp/nvm-desktop/releases">Download</a> ·
+    <a href="https://github.com/Lew14310/nvm-desktop-modded/releases">Download</a> ·
     <a href="#quick-start">Quick start</a> ·
     <a href="#command-line">CLI</a> ·
-    <a href="https://github.com/1111mp/nvm-desktop/issues">Report an issue</a>
+    <a href="https://github.com/Lew14310/nvm-desktop-modded/issues">Report an issue</a>
   </p>
   <p>English · <a href="./README.md">简体中文</a></p>
 </div>
@@ -35,16 +35,16 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 
 ### Already shipped
 
-| Area             | What changed                                                                                                                                                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Interface        | Glass main window (native frost + translucent panels), card-based version / project / group lists, page and drawer animations, theme panel moved into a right drawer, default theme applied on first launch, built-in updater removed.   |
-| Version catalog  | Cards grouped by major release with a drawer for the patch releases; the data source (`nodejs.org/dist/index.json`) is shown in the footer; refresh, install, uninstall and version switching still work as before.                      |
-| Installed        | Card list with apply / uninstall on the card itself; uninstalling asks for confirmation.                                                                                                                                                 |
-| Projects         | Custom display name (the folder keeps its real name), alias and project name shown together, Chinese date format, open in WebStorm / VS Code, package manager detected from the lockfile, and a terminal button that can run any `package.json` script. |
-| Groups           | Card-based groups with drag-to-reorder, creation and shared version switching.                                                                                                                                                           |
-| Cloud projects   | Multiple Git accounts matched by host with a default fallback, GitHub / Gitee repository lists with one-click clone, workspace scanning, frontend / Java detection, removal to the recycle bin, and a browser link per repository.         |
-| Novels           | Import local `.txt` files or a whole folder, automatic chapter detection (GBK and UTF-8), per-chapter reading percentage, whole-book progress weighted by chapter length, auto-advance at the end of a chapter, and a resizable / collapsible shelf. |
-| JDK              | Oracle JDK and OpenJDK (Eclipse Temurin) side by side, major cards with a patch-release drawer, and **in-app downloads** with byte-level progress into `~/.nvmd/jdk`; installed / projects / groups tabs are next.                      |
+| Area            | What changed                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Interface       | Glass main window (native frost + translucent panels), card-based version / project / group lists, page and drawer animations, theme panel moved into a right drawer, default theme applied on first launch, updater repointed to this repo's GitHub Releases. |
+| Version catalog | Cards grouped by major release with a drawer for the patch releases; the data source (`nodejs.org/dist/index.json`) is shown in the footer; refresh, install, uninstall and version switching still work as before.                                            |
+| Installed       | Card list with apply / uninstall on the card itself; uninstalling asks for confirmation.                                                                                                                                                                       |
+| Projects        | Custom display name (the folder keeps its real name), alias and project name shown together, Chinese date format, open in WebStorm / VS Code, package manager detected from the lockfile, and a terminal button that can run any `package.json` script.        |
+| Groups          | Card-based groups with drag-to-reorder, creation and shared version switching.                                                                                                                                                                                 |
+| Cloud projects  | Multiple Git accounts matched by host with a default fallback, GitHub / Gitee repository lists with one-click clone, workspace scanning, frontend / Java detection, removal to the recycle bin, and a browser link per repository.                             |
+| Novels          | Import local `.txt` files or a whole folder, automatic chapter detection (GBK and UTF-8), per-chapter reading percentage, whole-book progress weighted by chapter length, auto-advance at the end of a chapter, and a resizable / collapsible shelf.           |
+| JDK             | Oracle JDK and OpenJDK (Eclipse Temurin) side by side, major cards with a patch-release drawer, and **in-app downloads** with byte-level progress into `~/.nvmd/jdk`; installed / projects / groups tabs are next.                                             |
 
 ### Roadmap
 
@@ -58,7 +58,6 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 - The JDK catalog comes from the Foojay Disco API, so the first load needs a network; offline it falls back to the last cache. Downloads rely on the system `curl` (bundled with Windows 10+ and macOS).
 
 ## Screenshots
-
 
 **Screenshots of this fork**
 
@@ -98,7 +97,7 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 
 ### 1. Install the desktop app
 
-Download the package for your operating system and architecture from [GitHub Releases](https://github.com/1111mp/nvm-desktop/releases), install it, and launch NVM Desktop. The first-launch guide walks you through shell setup and your first runtime.
+Download the package for your operating system and architecture from [GitHub Releases](https://github.com/Lew14310/nvm-desktop-modded/releases), install it, and launch NVM Desktop. The first-launch guide walks you through shell setup and your first runtime.
 
 ### 2. Connect your terminal
 
@@ -217,7 +216,7 @@ By default, global npm packages are isolated per Node.js version. Install the to
 <details>
 <summary>What should I check when downloads or project updates fail?</summary>
 
-For downloads, check your network, mirror, and proxy settings. For project updates, check that the folder still exists and that you can write its configured version file. If the issue persists, [open an issue](https://github.com/1111mp/nvm-desktop/issues) with your app version, operating system, steps to reproduce, and error message.
+For downloads, check your network, mirror, and proxy settings. For project updates, check that the folder still exists and that you can write its configured version file. If the issue persists, [open an issue](https://github.com/Lew14310/nvm-desktop-modded/issues) with your app version, operating system, steps to reproduce, and error message.
 
 </details>
 
