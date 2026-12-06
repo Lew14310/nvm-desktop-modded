@@ -40,6 +40,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # `src-tauri/resources` is gitignored; the build script fails with
+      # "resource path `resources` doesn't exist" unless this runs first.
+      - name: Prepare bundled runtime resources
+        run: pnpm check
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
