@@ -257,7 +257,7 @@ const Home: React.FC = () => {
               </div>
             )}
             {activeRuntime === 'node' && (
-              <div className='ml-auto shrink-0 [&>section]:mt-0'>
+              <div className='ml-auto shrink-0'>
                 <GlobalEnvironment />
               </div>
             )}

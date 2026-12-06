@@ -298,8 +298,9 @@ export const Component: React.FC = () => {
             </span>
             <Button
               variant='ghost'
-              size='xs'
-              title={t('Refresh-successful')}
+              size='icon-xs'
+              title={t('Page-Reload')}
+              aria-label={t('Page-Reload')}
               aria-busy={loading}
               disabled={loading}
               onClick={onPageReload}
@@ -309,7 +310,6 @@ export const Component: React.FC = () => {
               ) : (
                 <RefreshCw className='size-3.5' />
               )}
-              {t('Page-Reload')}
             </Button>
           </div>
         </header>

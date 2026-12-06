@@ -1,6 +1,5 @@
 import { useInstallTasks } from '@/components/install-tasks';
 import { isInstallActive } from '@/lib/install-tasks';
-import { VersionEnvironment } from '@/components/version-environment';
 import {
   Badge,
   Button,
@@ -376,39 +375,32 @@ export const Versions: React.FC = () => {
   return (
     <>
       <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-        <VersionEnvironment
-          current={current}
-          compact
-          installedCount={installedVersions.length}
-          releaseCount={versions.length}
-          action={
-            <Button
-              variant='ghost'
-              className='h-8 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2.5 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
-              title={t('Data-Update-Description')}
-              aria-busy={loading}
-              disabled={loading}
-              onClick={onDataUpdate}
-            >
-              {loading ? (
-                <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
-              ) : (
-                <CloudSync className='size-3.5' />
-              )}
-              {t('Data-Update')}
-            </Button>
-          }
-        />
-
         <section
           id='version-catalog'
           className='flex min-h-0 flex-1 flex-col overflow-hidden'
         >
           <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
             <h2 className='text-sm font-semibold'>{t('Release-Catalog')}</h2>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              {t('Available-Releases', { count: versions.length })}
-            </span>
+            <div className='flex items-center gap-2'>
+              <span className='text-xs text-muted-foreground tabular-nums'>
+                {t('Available-Releases', { count: versions.length })}
+              </span>
+              <Button
+                variant='ghost'
+                size='icon-xs'
+                title={t('Data-Update-Description')}
+                aria-label={t('Data-Update')}
+                aria-busy={loading}
+                disabled={loading}
+                onClick={onDataUpdate}
+              >
+                {loading ? (
+                  <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
+                ) : (
+                  <CloudSync className='size-3.5' />
+                )}
+              </Button>
+            </div>
           </header>
 
           <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>

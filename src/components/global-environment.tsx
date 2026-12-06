@@ -1,25 +1,23 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
-import { VersionEnvironment } from '@/components/version-environment';
-import { installedList, vCurrent } from '@/services/cmds';
+import { vCurrent } from '@/services/cmds';
 
 /**
- * Global runtime summary, pinned to the right of the workspace tabs.
- * Only reads local state (`vCurrent` / `installedList`) so it stays cheap.
+ * Plain-text runtime summary pinned to the right of the workspace tabs.
+ * No icon or surface: at this width the chrome was louder than the value.
  */
 export function GlobalEnvironment() {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const [current, setCurrent] = useState('');
-  const [installedCount, setInstalledCount] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([vCurrent(), installedList()])
-      .then(([version, list]) => {
-        if (!alive) return;
-        setCurrent(version);
-        setInstalledCount(list.length);
+    vCurrent()
+      .then((version) => {
+        if (alive) setCurrent(version);
       })
       .catch(() => {});
     return () => {
@@ -28,11 +26,14 @@ export function GlobalEnvironment() {
   }, [pathname]);
 
   return (
-    <VersionEnvironment
-      compact
-      showStats={false}
-      current={current}
-      installedCount={installedCount}
-    />
+    <p
+      className='text-xs whitespace-nowrap text-muted-foreground'
+      aria-label={t('Current-Environment')}
+    >
+      {t('Current-Environment')}
+      <strong className='ml-1.5 font-mono font-medium text-foreground'>
+        {current ? `v${current}` : '—'}
+      </strong>
+    </p>
   );
 }
