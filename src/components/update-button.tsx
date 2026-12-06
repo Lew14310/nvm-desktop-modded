@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Network } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,7 +30,7 @@ export function UpdateButton() {
             title={t('Update-Section')}
             aria-label={t('Update-Section')}
           >
-            <Download />
+            <Network />
           </Button>
         }
       />
