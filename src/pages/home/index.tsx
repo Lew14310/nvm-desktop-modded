@@ -146,7 +146,7 @@ const Home: React.FC = () => {
                       else if (activeRuntime !== 'node') navigate('/versions');
                     }}
                     className={cn(
-                      'h-7 min-w-11 gap-1.5 px-2.5 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
+                      'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
                       selected
                         ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
                         : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -224,7 +224,7 @@ const Home: React.FC = () => {
                     variant='ghost'
                     size='sm'
                     className={cn(
-                      'h-7 min-w-11 gap-1.5 px-2.5 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
+                      'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
                       selected
                         ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
                         : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',

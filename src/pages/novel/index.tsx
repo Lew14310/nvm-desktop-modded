@@ -45,9 +45,9 @@ const READ_DONE = 95;
 /** Progress is written once the reader stops scrolling for this long. */
 const SAVE_DELAY = 1200;
 /** Shelf width bounds, and the value the divider resets to on double click. */
-const SHELF_MIN = 184;
-const SHELF_MAX = 340;
-const SHELF_DEFAULT = 248;
+const SHELF_MIN = 150;
+const SHELF_MAX = 230;
+const SHELF_DEFAULT = 190;
 const SHELF_STORAGE_KEY = 'nvmd-novel-shelf-width';
 
 const readShelfWidth = () => {
