@@ -3392,7 +3392,7 @@ dependencies = [
 
 [[package]]
 name = "nvm-desktop"
-version = "4.5.3"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
