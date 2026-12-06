@@ -1,0 +1,276 @@
+use crate::{
+    config::{Config, ISettingsResponse},
+    core::{handle, tray},
+    log_err, logging, logging_error,
+    process::AsyncHandler,
+    trace_err,
+    utils::{logging::Type, migrate, server},
+};
+use anyhow::Result;
+use dark_light::{Mode as SystemTheme, detect as detect_system_theme};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{PhysicalPosition, Theme};
+
+/// 托盘面板统一无边框
+const DEFAULT_DECORATIONS: bool = false;
+
+/// 托盘面板尺寸（逻辑像素），调整面板大小只需改这两行
+pub const TRAY_PANEL_WIDTH: f64 = 650.0;
+pub const TRAY_PANEL_HEIGHT: f64 = 550.0;
+/// 面板与屏幕边缘的间距
+const TRAY_PANEL_GAP: f64 = 8.0;
+/// 失焦收起后，忽略紧接着的托盘点击，避免面板关不掉
+const TOGGLE_GUARD_MS: u64 = 300;
+
+static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
+
+/// handle something when start app
+pub fn resolve_setup_async() {
+    AsyncHandler::spawn(|| async {
+        logging!(
+            info,
+            Type::Setup,
+            "Start executing asynchronous setup tasks..."
+        );
+
+        init_window().await;
+
+        // Start the embedded server
+        server::start_embed_server();
+        // migrate
+        migrate::init();
+        // tary
+        logging_error!(Type::Setup, tray::Tray::global().init().await);
+        logging_error!(Type::Setup, tray::Tray::global().update_part().await);
+    });
+}
+
+pub async fn init_window() {
+    #[cfg(target_os = "macos")]
+    let _ = handle::Handle::app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+    // 托盘面板常驻：启动即建窗并隐藏，点击托盘只做 show/hide，避免每次新建 WebView
+    log_err!(create_window().await);
+    hide_panel();
+}
+
+/// create main window
+pub async fn create_window() -> Result<()> {
+    logging!(
+        info,
+        Type::Window,
+        true,
+        "Start creating and displaying the main window."
+    );
+
+    let app_handle = handle::Handle::app_handle();
+
+    if let Some(window) = handle::Handle::global().get_main_window() {
+        logging!(
+            info,
+            Type::Window,
+            true,
+            "The main window already exists, the existing window will be displayed."
+        );
+
+        #[cfg(target_os = "macos")]
+        let _ = app_handle.set_dock_visibility(false);
+
+        trace_err!(window.show(), "set win visible");
+        trace_err!(window.set_focus(), "set win focus");
+        return Ok(());
+    }
+
+    let settings = Config::settings().await.data_arc().into_response();
+    let initial_theme_mode = match settings.theme.as_deref() {
+        Some("dark") => "dark",
+        Some("light") => "light",
+        _ => "system",
+    };
+
+    let system_theme = detect_system_theme().ok();
+    let resolved_theme = match initial_theme_mode {
+        "dark" => Some(Theme::Dark),
+        "light" => Some(Theme::Light),
+        _ => match system_theme {
+            Some(SystemTheme::Dark) => Some(Theme::Dark),
+            Some(SystemTheme::Light) | Some(SystemTheme::Unspecified) | None => Some(Theme::Light),
+        },
+    };
+
+    let initial_theme_str = match resolved_theme {
+        Some(Theme::Dark) => "dark",
+        Some(Theme::Light) => "light",
+        _ => "light",
+    };
+
+    let initial_script = build_window_initial_script(settings, initial_theme_str);
+
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        app_handle,
+        "main",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("NVM-Desktop")
+    .fullscreen(false)
+    .inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
+    .min_inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
+    .max_inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
+    .resizable(false)
+    .decorations(DEFAULT_DECORATIONS)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .transparent(true)
+    // Windows 会给无边框窗口画 1px 系统边框（白线），关掉阴影可一并去掉
+    .shadow(false)
+    // waiting `window-state` plugin ready, it'll show the window
+    .visible(false)
+    .initialization_script(&initial_script);
+
+    if let Some(theme) = resolved_theme {
+        builder = builder.theme(Some(theme));
+    }
+
+    match builder.build() {
+        Ok(window) => {
+            logging!(
+                info,
+                Type::Window,
+                true,
+                "The main window instance was created successfully."
+            );
+
+            // The webview paints no background at all: the bare desktop shows
+            // through every gap and only the panels carry a tint.
+            #[cfg(all(debug_assertions, not(feature = "e2e")))]
+            if std::env::var_os("NVMD_DEVTOOLS").is_some() {
+                // Opening the inspector takes focus away from the panel, which
+                // would hide it on blur while debugging.
+                window.open_devtools();
+            }
+        }
+        Err(err) => {
+            logging!(
+                error,
+                Type::Window,
+                true,
+                "Main window build failed: {}",
+                err
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn build_window_initial_script(
+    settings: ISettingsResponse,
+    resolved_theme: &str,
+) -> String {
+    let settings_json = serde_json::to_string(&settings).unwrap_or_default();
+    let script = r##"
+        if (sessionStorage.getItem('__NVMD_INITIAL__') === null) {
+            sessionStorage.setItem('__NVMD_INITIAL__', 'no');
+        }
+    "##;
+    format!(
+        r##"
+		window.__NVMD_INITIAL_SETTINGS__ = {settings_json};
+        window.__NVMD_INITIAL_THEME__ = "{resolved_theme}";
+
+        {script}
+        "##,
+        settings_json = settings_json,
+        resolved_theme = resolved_theme,
+        script = script,
+    )
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 隐藏托盘面板，并记录时间用于抵消「失焦 + 点击托盘」的重复触发
+pub fn hide_panel() {
+    if let Some(window) = handle::Handle::global().get_main_window() {
+        if window.is_visible().unwrap_or(false) {
+            LAST_HIDDEN_MS.store(now_ms(), Ordering::Relaxed);
+            let _ = window.hide();
+        }
+    }
+}
+
+/// 面板失焦即收起，点击窗口外部就会隐藏。devtools 是独立窗口，打开后会抢走焦点，
+/// 所以调试时用 `NVMD_DEVTOOLS=1` 启动：它同时让收起逻辑退让，面板才不会一调试就消失。
+pub fn should_hide_on_blur() -> bool {
+    std::env::var_os("NVMD_DEVTOOLS").is_none()
+}
+
+/// 左键或右键点击托盘图标：切换面板显示，并贴到图标所在屏幕的任务栏上沿
+pub async fn toggle_panel(anchor: PhysicalPosition<f64>) -> Result<()> {
+    let app_handle = handle::Handle::app_handle();
+
+    if handle::Handle::global().get_main_window().is_none() {
+        create_window().await?;
+    }
+
+    let Some(window) = handle::Handle::global().get_main_window() else {
+        return Ok(());
+    };
+
+    if window.is_visible().unwrap_or(false) {
+        hide_panel();
+        return Ok(());
+    }
+
+    // 点击托盘会先让窗口失焦（已经 hide），此时再 show 会导致面板关不掉
+    if now_ms().saturating_sub(LAST_HIDDEN_MS.load(Ordering::Relaxed)) < TOGGLE_GUARD_MS {
+        return Ok(());
+    }
+
+    if let Some(monitor) = app_handle
+        .monitor_from_point(anchor.x, anchor.y)?
+        .or(app_handle.primary_monitor()?)
+    {
+        position_panel(&window, &monitor, anchor)?;
+    }
+
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
+}
+
+/// 把面板摆到图标正上方：水平居中于图标，垂直贴住工作区下沿
+fn position_panel(
+    window: &tauri::WebviewWindow,
+    monitor: &tauri::Monitor,
+    anchor: PhysicalPosition<f64>,
+) -> Result<()> {
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+
+    let left = work.position.x as f64 / scale;
+    let right = (work.position.x as f64 + work.size.width as f64) / scale;
+    let top = work.position.y as f64 / scale;
+    let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
+
+    let width = TRAY_PANEL_WIDTH;
+    let height = TRAY_PANEL_HEIGHT;
+
+    let min_x = left + TRAY_PANEL_GAP;
+    let max_x = (right - width - TRAY_PANEL_GAP).max(min_x);
+    let x = (anchor.x / scale - width / 2.0).clamp(min_x, max_x);
+
+    // Windows/Linux 任务栏在底部，向上探出；macOS 图标在菜单栏，只能向下展开
+    #[cfg(target_os = "macos")]
+    let y = (top + anchor.y / scale + TRAY_PANEL_GAP).min(bottom - height - TRAY_PANEL_GAP);
+    #[cfg(not(target_os = "macos"))]
+    let y = (bottom - height - TRAY_PANEL_GAP).max(top + TRAY_PANEL_GAP);
+
+    window.set_position(tauri::LogicalPosition::new(x, y))?;
+    Ok(())
+}

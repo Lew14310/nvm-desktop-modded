@@ -1,0 +1,237 @@
+import { Closer, SystemTheme, Themes } from '@/types';
+
+type Platform =
+  | 'aix'
+  | 'android'
+  | 'darwin'
+  | 'freebsd'
+  | 'haiku'
+  | 'linux'
+  | 'openbsd'
+  | 'sunos'
+  | 'win32'
+  | 'cygwin'
+  | 'netbsd';
+type Architecture =
+  | 'arm'
+  | 'arm64'
+  | 'ia32'
+  | 'loong64'
+  | 'mips'
+  | 'mipsel'
+  | 'ppc'
+  | 'ppc64'
+  | 'riscv64'
+  | 's390'
+  | 's390x'
+  | 'x64';
+
+declare global {
+  /**
+   * defines in `vite.config.ts`
+   */
+  const OS_ARCH: Architecture;
+  const OS_PLATFORM: Platform;
+
+  interface Window {
+    __NVMD_INITIAL_SETTINGS__: Nvmd.Setting;
+    __NVMD_INITIAL_THEME__: SystemTheme;
+  }
+
+  namespace Nvmd {
+    interface Version {
+      version: string;
+      npm: string;
+      lts: string | false;
+      date: string;
+      v8: string;
+      files: string[];
+    }
+
+    type Versions = Array<Version>;
+
+    interface ProgressData {
+      source: 'download' | 'unzip';
+      transferred: number;
+      total: number;
+    }
+
+    interface Proxy {
+      enabled?: boolean;
+      ip?: string;
+      port?: string;
+    }
+
+    interface Setting {
+      closer: Closer;
+      coder: string;
+      directory: string;
+      enable_silent_start?: boolean;
+      locale: string;
+      mirror: string;
+      proxy?: Proxy;
+      no_proxy?: boolean;
+      theme: Themes;
+      node_version_file?: string;
+      embed_server_port?: number;
+    }
+
+    // type UpdateInfo = ElectronUpdateInfo | "update-not-available";
+
+    interface Project {
+      name: string;
+      /** custom display name, falls back to `name` when empty */
+      alias?: string;
+      path: string;
+      version?: string;
+      active: boolean;
+      createAt: string;
+      updateAt: string;
+    }
+
+    interface ProjectScript {
+      name: string;
+      script: string;
+    }
+
+    interface PInfo {
+      path: string;
+      version?: string;
+    }
+
+    interface Group {
+      name: string;
+      desc?: string;
+      version: string;
+      projects: string[];
+    }
+
+    /** A git host account. The password stays in the OS credential store. */
+    interface GitAccount {
+      id: string;
+      host: string;
+      username: string;
+      label?: string | null;
+    }
+
+    interface GitConfig {
+      /** shared workspace root every cloned repository lands in */
+      root: string;
+      accounts: GitAccount[];
+      /** fallback account for hosts that match no configured entry */
+      defaultId?: string | null;
+    }
+
+    interface GitStatus {
+      available: boolean;
+      version?: string | null;
+      path?: string | null;
+    }
+
+    interface GitCloneProgress {
+      line: string;
+    }
+
+    /** repository shape decided from the files in its root */
+    type GitProjectKind = 'frontend' | 'java' | 'unknown';
+
+    interface ClonedProject {
+      name: string;
+      path: string;
+      kind: GitProjectKind;
+      /** `user@host` of the account used for the clone */
+      account?: string | null;
+      /** whether it was appended to the node project list */
+      added: boolean;
+    }
+
+    interface GitWorkspaceEntry {
+      name: string;
+      path: string;
+      kind: GitProjectKind;
+      /** custom project name, when the folder is a registered project */
+      alias?: string | null;
+    }
+
+    /** a repository that already exists on the account's host */
+    interface GitRemoteRepo {
+      id: string;
+      name: string;
+      fullName: string;
+      cloneUrl: string;
+      webUrl: string;
+      description?: string | null;
+      private: boolean;
+      updatedAt?: string | null;
+      language?: string | null;
+      provider: 'github' | 'gitee';
+    }
+
+    /** one JDK build offered by Oracle or an OpenJDK distribution */
+    interface JdkRelease {
+      version: string;
+      major: number;
+      vendor: 'oracle' | 'openjdk';
+      lts: boolean;
+      size: number;
+      filename: string;
+      url: string;
+    }
+
+    /** progress of one JDK archive being written to disk */
+    interface JdkDownloadProgress {
+      filename: string;
+      received: number;
+      total: number;
+      done: boolean;
+      path?: string | null;
+      error?: string | null;
+    }
+
+    /** a book on the local novels shelf */
+    interface NovelItem {
+      path: string;
+      title: string;
+      author?: string | null;
+      chapters: number;
+      /** whole-book percentage, weighted by chapter length */
+      percent: number;
+      finished: boolean;
+      /** the txt file was moved or deleted after the import */
+      missing: boolean;
+    }
+
+    interface NovelChapterInfo {
+      index: number;
+      title: string;
+      /** reading percentage of this chapter */
+      percent: number;
+      chars: number;
+    }
+
+    interface NovelChapter {
+      index: number;
+      total: number;
+      title: string;
+      content: string;
+      percent: number;
+    }
+
+    interface ConfigurationExport {
+      baseColor?: string;
+      color?: string;
+      radius?: string;
+      mirrors?: string;
+      projects?: boolean;
+      setting?: boolean;
+    }
+
+    interface ConfigurationImport {
+      baseColor?: string;
+      color?: string;
+      radius?: string;
+      mirrors?: string;
+      setting?: Setting;
+    }
+  }
+}

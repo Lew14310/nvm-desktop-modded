@@ -1,0 +1,462 @@
+import { invoke } from '@tauri-apps/api/core';
+import { SystemTheme } from '@/types';
+
+/**
+ * @description: Get app settings data
+ * @return {Promise<Nvmd.Setting>} Promise-Nvmd.Setting
+ */
+export async function getSettings() {
+  return invoke<Nvmd.Setting>('read_settings');
+}
+
+/**
+ * @description: Update app settings data
+ * @param {Nvmd.Setting} payload app settings data
+ * @return {Promise<void>} Promise-void
+ */
+export async function updateSettings(payload: Nvmd.Setting) {
+  return invoke<void>('update_settings', { payload });
+}
+
+/**
+ * @description: Get the current global node version
+ * @param {boolean} fetch whether to read the latest value from the file
+ * @return {Promise<string>} node version
+ */
+export function vCurrent(fetch: boolean = false) {
+  return invoke<string>('current', { fetch });
+}
+
+/**
+ * @description: Set the globally effective node version
+ * @param {string} version node version number
+ * @return {Promise<void>}	Promise-void
+ */
+export function vSetCurrent(version: string) {
+  return invoke<void>('set_current', { version });
+}
+
+/**
+ * @description: Get a list of all officially released versions of node
+ * @param {boolean} fetch Whether to pull new data from remote services
+ * @return {Promise<Nvmd.Versions>}	List of all officially released versions of node
+ */
+export function versionList(fetch: boolean = false) {
+  return invoke<Nvmd.Versions>('version_list', { fetch });
+}
+
+/**
+ * @description: Get a list of installed nodes
+ * @param {boolean} fetch Whether to read the latest data
+ * @return {Promise<Array<string>>} An array containing the node version number
+ */
+export function installedList(fetch: boolean = false) {
+  return invoke<Array<string>>('installed_list', { fetch, tray: false });
+}
+
+/**
+ * @description: Get a list of installed nodes & refresh tray
+ * @param {boolean} need_refresh_tray Whether to refresh tray
+ * @return {Promise<Array<string>>} An array containing the node version number
+ */
+export function installedListWithTray(need_refresh_tray: boolean = false) {
+  return invoke<Array<string>>('installed_list', {
+    fetch: true,
+    tray: need_refresh_tray,
+  });
+}
+
+/**
+ * @description: Download Node
+ * @param {string} version node version
+ * @param {string} arch	node architecture
+ * @return {Promise<string>}	The file path where the downloaded node is saved
+ */
+export function installNode(version: string, arch?: string) {
+  return invoke<string>('install_node', { version, arch });
+}
+
+/**
+ * @description: Cancel the task of downloading node
+ * @return {Promise<void>} Promise-void
+ */
+export function installNodeCancel() {
+  return invoke<void>('install_node_cancel');
+}
+
+/**
+ * @description	uninstall node
+ * @param {string} version version number
+ * @returns {Promise<void>} Promise<void>
+ */
+export function uninstallNode(version: string) {
+  return invoke<void>('uninstall_node', { version });
+}
+
+/**
+ * @description: Get project list from locale file
+ * @param {boolean} fetch whether to read the latest value from the file
+ * @return {Promise<Nvmd.Project[]>}
+ */
+export function projectList(fetch: boolean = false) {
+  return invoke<Nvmd.Project[]>('project_list', { fetch });
+}
+
+/**
+ * @description: Add projects
+ * @return {Promise<void>}
+ */
+export function addProjects(projects: Nvmd.Project[]) {
+  return invoke<void>('add_projects', { projects });
+}
+
+/**
+ * @description: Update projects data
+ * @param {Array<Nvmd.Project>} list projects list
+ * @return {Promise<void>}
+ */
+export function updateProjects(list: Nvmd.Project[], path?: string) {
+  return invoke<void>('update_projects', { payload: { list }, path });
+}
+
+/**
+ * @description: Update projects data don't need refresh tray
+ * @param {Array<Nvmd.Project>} list projects list
+ * @return {Promise<void>}
+ */
+export function updateProjectsWithoutTray(list: Nvmd.Project[], path?: string) {
+  return invoke<void>('update_projects_without_tray', {
+    payload: { list },
+    path,
+  });
+}
+
+/**
+ * @description: Update project version
+ * @param {string} path project floder path
+ * @param {string} version node version
+ * @return {Promise<200 | 404>}
+ */
+export function syncProjectVersion(path: string, version: string) {
+  return invoke<200 | 404>('sync_project_version', { path, version });
+}
+
+/**
+ * @description: Batch update project version
+ * @param {string[]} paths project floder paths
+ * @param {string} version node version
+ * @return {Promise<void>}
+ */
+export function batchUpdateProjectVersion(paths: string[], version: string) {
+  return invoke<void>('batch_update_project_version', { paths, version });
+}
+
+/**
+ * @description: Get group list from locale file
+ * @param {boolean} fetch whether to read the latest value from the file
+ * @return {Promise<Nvmd.Group[]>}
+ */
+export function groupList(fetch: boolean = false) {
+  return invoke<Nvmd.Group[]>('group_list', { fetch });
+}
+
+/**
+ * @description: Update groups list & save to local file
+ * @param {Array<Nvmd.Group>} list groups list
+ * @return {Promise<void>}
+ */
+export function updateGroups(list: Nvmd.Group[]) {
+  return invoke<void>('update_groups', { list });
+}
+
+/**
+ * @description: Update group version
+ * @param {string} name group name
+ * @param {string} version version
+ * @return {Promise<void>}
+ */
+export function updateGroupVersion(name: string, version: string) {
+  return invoke<void>('update_group_version', { name, version });
+}
+
+/**
+ * @description: Export configuration data.
+ * @param {string} outputPath	Output file path
+ * @param {Nvmd.ConfigurationExport} configuration Decide which data to export
+ * @returns {Promise<void>}
+ */
+export function configurationExport(
+  outputPath: string,
+  configuration: Nvmd.ConfigurationExport,
+) {
+  return invoke<void>('configuration_export', { outputPath, configuration });
+}
+
+/**
+ * @description: Import configuration data.
+ * @param {boolean} sync Is need to sync `.nvmdrc` file content for projects
+ * @returns {Promise<Nvmd.ConfigurationImport | undefined>}
+ */
+export function configurationImport(sync: boolean = false) {
+  return invoke<Nvmd.ConfigurationImport | undefined>('configuration_import', {
+    sync,
+  });
+}
+
+/**
+ * @description: Open project with VsCode.
+ * @param {string} path
+ * @returns {Promise<void>}
+ */
+export function openWithVSCode(path: string) {
+  return invoke<void>('open_with_vscode', { path });
+}
+
+/**
+ * @description: Open project with WebStorm.
+ * @param {string} path
+ * @returns {Promise<void>}
+ */
+export function openWithWebStorm(path: string) {
+  return invoke<void>('open_with_webstorm', { path });
+}
+
+/**
+ * @description: List the scripts declared in the project's package.json.
+ * @param {string} path
+ * @returns {Promise<Nvmd.ProjectScript[]>}
+ */
+export function projectScripts(path: string) {
+  return invoke<Nvmd.ProjectScript[]>('project_scripts', { path });
+}
+
+/**
+ * @description: Open a terminal at the project root, optionally running one script.
+ * @param {string} path
+ * @param {string} [script]
+ * @returns {Promise<void>}
+ */
+export function openProjectTerminal(path: string, script?: string) {
+  return invoke<void>('open_project_terminal', { path, script });
+}
+
+/**
+ * @description: Open dir with the File Explorer.
+ * @param {string} dir
+ * @returns {Promise<void>}
+ */
+export function openDir(dir: string) {
+  return invoke<void>('open_dir', { dir });
+}
+
+/**
+ * @description: Whether this machine has a usable git binary.
+ * @return {Promise<Nvmd.GitStatus>}
+ */
+export function gitStatus() {
+  return invoke<Nvmd.GitStatus>('git_status');
+}
+
+/**
+ * @description: Workspace root and configured git accounts (no passwords).
+ * @return {Promise<Nvmd.GitConfig>}
+ */
+export function gitConfigGet() {
+  return invoke<Nvmd.GitConfig>('git_config_get');
+}
+
+/**
+ * @description: Change the shared workspace root.
+ * @param {string} root absolute folder path
+ * @return {Promise<Nvmd.GitConfig>}
+ */
+export function gitRootSet(root: string) {
+  return invoke<Nvmd.GitConfig>('git_root_set', { root });
+}
+
+/**
+ * @description: Create or update a git account. Send `password` only when the
+ * user typed a new one, otherwise the stored secret is kept.
+ * @param {Nvmd.GitAccount} account account without the password
+ * @param {string} [password] plain password, stored in the OS credential store
+ * @return {Promise<Nvmd.GitConfig>}
+ */
+export function gitAccountSave(account: Nvmd.GitAccount, password?: string) {
+  return invoke<Nvmd.GitConfig>('git_account_save', { account, password });
+}
+
+/**
+ * @description: Remove a git account and its stored secret.
+ * @param {string} id
+ * @return {Promise<Nvmd.GitConfig>}
+ */
+export function gitAccountDelete(id: string) {
+  return invoke<Nvmd.GitConfig>('git_account_delete', { id });
+}
+
+/**
+ * @description: Mark an account as the fallback for unmatched hosts.
+ * @param {string} id
+ * @return {Promise<Nvmd.GitConfig>}
+ */
+export function gitAccountDefault(id: string) {
+  return invoke<Nvmd.GitConfig>('git_account_default', { id });
+}
+
+/**
+ * @description: Folders currently sitting in the workspace root.
+ * @return {Promise<Nvmd.GitWorkspaceEntry[]>}
+ */
+export function gitWorkspaceList() {
+  return invoke<Nvmd.GitWorkspaceEntry[]>('git_workspace_list');
+}
+
+/**
+ * @description: Unregister a cloned repository and move its folder to the
+ * system recycle bin.
+ * @param {string} path absolute folder path inside the workspace
+ * @return {Promise<void>}
+ */
+export function gitWorkspaceRemove(path: string) {
+  return invoke<void>('git_workspace_remove', { path });
+}
+
+/**
+ * @description: Clone a repository into the workspace and register it.
+ * @param {string} url repository url
+ * @param {string} [alias] optional display name; the folder keeps the repo name
+ * @param {string} [root] optional workspace root override
+ * @param {string} [accountId] account picked in the ui, overrides host matching
+ * @return {Promise<Nvmd.ClonedProject>}
+ */
+export function gitClone(
+  url: string,
+  alias?: string,
+  root?: string,
+  accountId?: string,
+) {
+  return invoke<Nvmd.ClonedProject>('git_clone', {
+    url,
+    alias,
+    root,
+    accountId,
+  });
+}
+
+/**
+ * @description: Every repository the account owns on github.com / gitee.com.
+ * @param {string} accountId configured account id
+ * @return {Promise<Nvmd.GitRemoteRepo[]>}
+ */
+export function gitRemoteRepos(accountId: string) {
+  return invoke<Nvmd.GitRemoteRepo[]>('git_remote_repos', { accountId });
+}
+
+/**
+ * @description: Get native theme of system
+ * @returns {Promise<SystemTheme>}
+ */
+export function getSystemTheme() {
+  return invoke<SystemTheme>('get_system_theme');
+}
+
+/**
+ * @description: Exits the current instance of the app then relaunches it
+ * @returns {Promise<void>}
+ */
+export function relaunch() {
+  return invoke<void>('restart');
+}
+
+/**
+ * @description: Books on the local novels shelf, with reading percentages.
+ * @return {Promise<Nvmd.NovelItem[]>}
+ */
+export function novelList() {
+  return invoke<Nvmd.NovelItem[]>('novel_list');
+}
+
+/**
+ * @description: Import txt files and/or folders into the shelf.
+ * @param {string[]} paths files or directories picked by the user
+ * @return {Promise<Nvmd.NovelItem[]>} the updated shelf
+ */
+export function novelImport(paths: string[]) {
+  return invoke<Nvmd.NovelItem[]>('novel_import', { paths });
+}
+
+/**
+ * @description: Chapter titles and per-chapter percentages of one book.
+ * @param {string} path book path
+ * @return {Promise<Nvmd.NovelChapterInfo[]>}
+ */
+export function novelChapters(path: string) {
+  return invoke<Nvmd.NovelChapterInfo[]>('novel_chapters', { path });
+}
+
+/**
+ * @description: Body of a single chapter.
+ * @param {string} path book path
+ * @param {number} index chapter index
+ * @return {Promise<Nvmd.NovelChapter>}
+ */
+export function novelChapter(path: string, index: number) {
+  return invoke<Nvmd.NovelChapter>('novel_chapter', { path, index });
+}
+
+/**
+ * @description: Store the scroll percentage of one chapter.
+ * @param {string} path book path
+ * @param {number} index chapter index
+ * @param {number} percent 0-100
+ * @return {Promise<void>}
+ */
+export function novelProgressSet(path: string, index: number, percent: number) {
+  return invoke<void>('novel_progress_set', { path, index, percent });
+}
+
+/**
+ * @description: Drop a book from the shelf; the txt file stays on disk.
+ * @param {string} path book path
+ * @return {Promise<void>}
+ */
+export function novelRemove(path: string) {
+  return invoke<void>('novel_remove', { path });
+}
+
+/**
+ * @description: Oracle JDK and OpenJDK feature releases for this platform.
+ * @param {boolean} fetch bypass the cached catalog and hit the network
+ * @return {Promise<Nvmd.JdkRelease[]>}
+ */
+export function jdkVersionList(fetch: boolean = false) {
+  return invoke<Nvmd.JdkRelease[]>('jdk_version_list', { fetch });
+}
+
+/**
+ * @description: File names already downloaded into the local JDK folder.
+ * @return {Promise<string[]>}
+ */
+export function jdkDownloaded() {
+  return invoke<string[]>('jdk_downloaded');
+}
+
+/**
+ * @description: Local folder JDK archives are written to.
+ * @return {Promise<string>}
+ */
+export function jdkDownloadDir() {
+  return invoke<string>('jdk_download_dir');
+}
+
+/**
+ * @description: Stream a JDK archive to disk; progress comes over the
+ * `nvm-desktop://jdk-download-progress` event.
+ * @param {string} url redirect url from the catalog
+ * @param {string} filename archive name
+ * @param {number} total expected byte count (0 when unknown)
+ * @return {Promise<void>}
+ */
+export function jdkDownload(url: string, filename: string, total: number) {
+  return invoke<void>('jdk_download', { url, filename, total });
+}

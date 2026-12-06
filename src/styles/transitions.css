@@ -1,0 +1,47 @@
+/* Page switch: the content wrapper is keyed by route + runtime, so remounting
+   replays this animation. Both the four small pages and the NODE <-> JDK
+   runtime switch go through here, so they share one motion language. */
+@keyframes nvmd-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.992);
+  }
+
+  /* `none` instead of an identity matrix: with fill-mode `both` an identity
+     transform would stay applied and turn this wrapper into a containing block
+     for every `fixed` layer the pages render. */
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Symmetric ease-in-out rather than `cubic-bezier(.16,1,.3,1)`: the expo-out
+   curve covers ~80% of the travel in its first third, so lengthening it alone
+   still read as a snap. This one spreads the motion evenly across the duration,
+   with a soft start and a soft landing. */
+.nvmd-page-enter {
+  animation: nvmd-page-in 420ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+/* Desktop builds must still feel the switch when the OS reports reduced motion.
+   Killing the animation outright made navigation look like a hard cut, so keep a
+   shorter, shorter-travel version: the guideline is about avoiding large motion
+   and parallax, and a 6px slide-in is well inside that bound. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes nvmd-page-in-reduced {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .nvmd-page-enter {
+    animation: nvmd-page-in-reduced 320ms cubic-bezier(0.45, 0, 0.55, 1) both;
+  }
+}

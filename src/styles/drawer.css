@@ -1,0 +1,206 @@
+/* Panel motion for every drawer.
+   Opening eases out fast then settles; closing starts slow and accelerates away.
+
+   Vaul injects its own animation rules for the same element at runtime, so each
+   selector below carries an extra attribute (plus the leading `html`) to outrank
+   it. Crucially, the closed state uses *different* animation names than the open
+   state: reusing one name with `animation-direction: reverse` does not restart a
+   finished animation, so the panel would vanish with no transition — and Radix
+   Presence, which waits for `animationend`, unmounts it right away. */
+@keyframes nvmd-drawer-from-right {
+  from {
+    transform: translate3d(calc(100% + 0.75rem), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-from-left {
+  from {
+    transform: translate3d(calc(-100% - 0.75rem), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-from-bottom {
+  from {
+    transform: translate3d(0, calc(100% + 0.75rem), 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-from-top {
+  from {
+    transform: translate3d(0, calc(-100% - 0.75rem), 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-to-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(calc(100% + 0.75rem), 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-to-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(calc(-100% - 0.75rem), 0, 0);
+  }
+}
+
+@keyframes nvmd-drawer-to-bottom {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, calc(100% + 0.75rem), 0);
+  }
+}
+
+@keyframes nvmd-drawer-to-top {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, calc(-100% - 0.75rem), 0);
+  }
+}
+
+@keyframes nvmd-drawer-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nvmd-drawer-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* --- open --- */
+html [data-slot='drawer-content'][data-vaul-drawer][data-state='open'] {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='right'][data-state='open'] {
+  animation-name: nvmd-drawer-from-right;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='left'][data-state='open'] {
+  animation-name: nvmd-drawer-from-left;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='bottom'][data-state='open'] {
+  animation-name: nvmd-drawer-from-bottom;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='top'][data-state='open'] {
+  animation-name: nvmd-drawer-from-top;
+}
+
+/* --- closed --- */
+html [data-slot='drawer-content'][data-vaul-drawer][data-state='closed'] {
+  animation-duration: 300ms;
+  /* slow start, fast exit */
+  animation-timing-function: cubic-bezier(0.65, 0, 0.9, 0.35);
+  animation-fill-mode: both;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='right'][data-state='closed'] {
+  animation-name: nvmd-drawer-to-right;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='left'][data-state='closed'] {
+  animation-name: nvmd-drawer-to-left;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='bottom'][data-state='closed'] {
+  animation-name: nvmd-drawer-to-bottom;
+}
+
+html
+  [data-slot='drawer-content'][data-vaul-drawer][data-vaul-drawer-direction='top'][data-state='closed'] {
+  animation-name: nvmd-drawer-to-top;
+}
+
+/* --- overlay --- */
+html [data-slot='drawer-overlay'][data-vaul-overlay][data-state='open'] {
+  animation-name: nvmd-drawer-fade-in;
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+html [data-slot='drawer-overlay'][data-vaul-overlay][data-state='closed'] {
+  animation-name: nvmd-drawer-fade-out;
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.9, 0.35);
+  animation-fill-mode: both;
+}
+
+/* Scrollable panels keep the layout, only the bar is hidden. */
+@utility scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Vaul sets `pointer-events: none` on <body> while a drawer is open. Floating
+   layers rendered above it in a portal inherit that value and stop receiving
+   clicks, so re-enable pointer events on every surface that can stack over a
+   drawer. Tooltips are deliberately left out: they must never block the page. */
+[data-slot='alert-dialog-overlay'],
+[data-slot='alert-dialog-content'],
+[data-slot='dialog-overlay'],
+[data-slot='dialog-content'],
+[data-slot='combobox-content'],
+[data-slot='dropdown-menu-content'],
+[data-slot='dropdown-menu-sub-content'],
+[data-slot='popover-content'],
+[data-slot='select-content'],
+[data-slot='sheet-overlay'],
+[data-slot='sheet-content'] {
+  pointer-events: auto;
+}
+
+/* The drawer overlay already blurs the page. A second backdrop-filter above it
+   makes Chromium composite a visible lighter rectangle around the dialog, so a
+   dialog opened over a drawer keeps only the dimming. */
+body:has([data-slot='drawer-content'][data-state='open'])
+  [data-slot='alert-dialog-overlay'],
+body:has([data-slot='drawer-content'][data-state='open'])
+  [data-slot='dialog-overlay'] {
+  backdrop-filter: none;
+}
