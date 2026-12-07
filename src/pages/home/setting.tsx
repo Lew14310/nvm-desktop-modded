@@ -24,13 +24,6 @@ import {
   LabelCopyable,
   RadioGroup,
   RadioGroupItem,
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
   Switch,
   Tooltip,
   TooltipContent,
@@ -46,7 +39,6 @@ import {
   InfoIcon,
   LoaderCircle,
   Network,
-  Palette,
   Power,
   RotateCcw,
   SettingsIcon,
@@ -69,60 +61,17 @@ import {
   gitConfigGet,
   gitRootSet,
   quitApp,
+  shortcutStatus,
 } from '@/services/cmds';
-import { Closer, NavPosition, Themes } from '@/types';
+import { Closer, NavPosition } from '@/types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-const languageOptions = [
-  {
-    value: 'zh-CN',
-    short: '中',
-    label: '简体中文',
-  },
-  {
-    value: 'pl',
-    short: 'PL',
-    label: 'Polski',
-  },
-  {
-    value: 'en',
-    short: 'EN',
-    label: 'English',
-  },
-];
-
-function LanguageOptionLabel({
-  short,
-  label,
-}: {
-  short: string;
-  label: string;
-}) {
-  return (
-    <>
-      <span
-        aria-hidden='true'
-        className='grid size-6 shrink-0 place-items-center rounded-md bg-surface-60 text-[0.625rem] text-muted-foreground'
-      >
-        {short}
-      </span>
-      <span>{label}</span>
-    </>
-  );
-}
-
-// Base UI resolves the closed trigger from items, so share the full visual label.
-const languageItems = languageOptions.map(({ value, short, label }) => ({
-  value,
-  label: <LanguageOptionLabel short={short} label={label} />,
-}));
-
 type Props = unknown;
 
 /** 全局快捷键默认值，与后端 DEFAULT_SHORTCUT 保持一致 */
-const DEFAULT_SHORTCUT = 'Alt+Space';
+const DEFAULT_SHORTCUT = 'Alt+Shift+Space';
 
 const MODIFIER_KEYS = new Set([
   'Control',
@@ -183,8 +132,6 @@ export const DefaultEndpoints = {
 };
 
 const formSchema = z.object({
-  locale: z.string(),
-  theme: z.enum(Themes),
   nav_position: z.enum(NavPosition),
   closer: z.enum(Closer),
   coder: z.string(),
@@ -253,7 +200,6 @@ const formSchema = z.object({
 const Setting: React.FC<Props> = () => {
   const [open, setOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
-  const [languageOpen, setLanguageOpen] = useState(false);
   const [dataDirInfo, setDataDirInfo] = useState<Nvmd.DataDirInfo | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('');
   const [pathBusy, setPathBusy] = useState<'data' | 'workspace' | null>(null);
@@ -269,6 +215,7 @@ const Setting: React.FC<Props> = () => {
 
   const { tasks } = useInstallTasks();
   const installBusy = tasks.some(isInstallActive);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
   const { settings, updateSetting } = useAppContext();
   const defaultSettings = {
     ...settings,
@@ -302,8 +249,6 @@ const Setting: React.FC<Props> = () => {
     if (loading) return;
     setLoading(true);
     const {
-      locale: newLocale,
-      theme: newTheme,
       nav_position: newNavPosition,
       closer: newCloser,
       coder: newCoder,
@@ -321,8 +266,6 @@ const Setting: React.FC<Props> = () => {
       shortcut: newShortcut,
     } = values;
     if (
-      settings.locale === newLocale &&
-      settings.theme === newTheme &&
       (settings.nav_position ?? NavPosition.Left) === newNavPosition &&
       settings.closer === newCloser &&
       settings.coder === newCoder &&
@@ -377,8 +320,7 @@ const Setting: React.FC<Props> = () => {
 
     try {
       await updateSetting({
-        locale: newLocale,
-        theme: newTheme,
+        ...settings,
         nav_position: newNavPosition,
         closer: newCloser,
         coder: newCoder,
@@ -514,7 +456,11 @@ const Setting: React.FC<Props> = () => {
           } catch {
             // Ignore — the section will show empty until reopened.
           }
-        } else setLanguageOpen(false);
+        }
+        if (open) {
+          // 快捷键被别的软件占住时，注册会失败，这里把原因摊开给用户看
+          setShortcutError(await shortcutStatus());
+        }
         setOpen(open);
       }}
     >
@@ -529,14 +475,7 @@ const Setting: React.FC<Props> = () => {
           <SettingsIcon />
         </Button>
       </DrawerTrigger>
-      <DrawerContent
-        ref={drawerContent}
-        className='gap-0'
-        onEscapeKeyDown={(event) => {
-          // Vaul handles Escape in capture before Base UI can dismiss its select.
-          if (languageOpen) event.preventDefault();
-        }}
-      >
+      <DrawerContent ref={drawerContent} className='gap-0'>
         <DrawerHandle aria-label={t('Drawer-Drag')} />
         <DrawerHeader className='shrink-0 gap-3 rounded-t-2xl bg-surface-40 bg-linear-to-br from-primary/8 to-transparent p-5 sm:p-6'>
           <div className='flex items-center justify-between gap-3'>
@@ -568,141 +507,10 @@ const Setting: React.FC<Props> = () => {
             <fieldset disabled={loading} className='space-y-5'>
               <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
                 <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                  <Palette className='size-3.5 text-muted-foreground' />
-                  {t('Settings-Appearance')}
+                  <SquarePenIcon className='size-3.5 text-muted-foreground' />
+                  {t('Settings-Window')}
                 </h3>
                 <FieldGroup className='gap-4'>
-                  <Controller
-                    name='locale'
-                    control={form.control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <FieldLabel
-                          htmlFor='form-setting-locale'
-                          className='text-xs font-medium'
-                        >
-                          {t('Language')}
-                        </FieldLabel>
-                        <Select
-                          items={languageItems}
-                          onOpenChange={setLanguageOpen}
-                          name={field.name}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        >
-                          <SelectTrigger
-                            className='h-9 w-full border-0 bg-inset-70 shadow-none'
-                            id='form-setting-locale'
-                            aria-invalid={fieldState.invalid}
-                          >
-                            <SelectValue placeholder={t('Language')} />
-                          </SelectTrigger>
-                          <SelectContent
-                            // Keep popup interaction inside Vaul's modal boundary.
-                            container={drawerContent}
-                            alignItemWithTrigger={false}
-                            align='start'
-                            className='p-1.5'
-                          >
-                            <SelectGroup>
-                              <SelectLabel className='px-2.5 py-2 text-[0.625rem]'>
-                                {t('Language')}
-                              </SelectLabel>
-                              {languageOptions.map(
-                                ({ value, short, label }) => (
-                                  <SelectItem
-                                    key={value}
-                                    value={value}
-                                    label={label}
-                                  >
-                                    <LanguageOptionLabel
-                                      short={short}
-                                      label={label}
-                                    />
-                                  </SelectItem>
-                                ),
-                              )}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                        {fieldState.invalid && (
-                          <FieldError errors={[fieldState.error]} />
-                        )}
-                      </Field>
-                    )}
-                  />
-                  <Controller
-                    name='theme'
-                    control={form.control}
-                    render={({ field, fieldState }) => (
-                      <Field data-invalid={fieldState.invalid}>
-                        <FieldLabel className='text-xs font-medium'>
-                          {t('Themes')}
-                        </FieldLabel>
-                        <RadioGroup
-                          name={field.name}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          className='grid-cols-3 gap-2'
-                        >
-                          <FieldLabel
-                            htmlFor='form-setting-theme-system'
-                            className='min-w-0 cursor-pointer rounded-lg border-0! bg-inset-70 has-data-checked:bg-primary/10! focus-within:ring-2 focus-within:ring-ring'
-                          >
-                            <Field
-                              orientation='horizontal'
-                              className='gap-2 px-2.5! py-3! **:data-[slot=field-label]:text-xs'
-                            >
-                              <RadioGroupItem
-                                value={Themes.System}
-                                id='form-setting-theme-system'
-                              />
-                              <FieldContent>
-                                <FieldTitle>{t('System-Default')}</FieldTitle>
-                              </FieldContent>
-                            </Field>
-                          </FieldLabel>
-                          <FieldLabel
-                            htmlFor='form-setting-theme-light'
-                            className='min-w-0 cursor-pointer rounded-lg border-0! bg-inset-70 has-data-checked:bg-primary/10! focus-within:ring-2 focus-within:ring-ring'
-                          >
-                            <Field
-                              orientation='horizontal'
-                              className='gap-2 px-2.5! py-3! **:data-[slot=field-label]:text-xs'
-                            >
-                              <RadioGroupItem
-                                value={Themes.Light}
-                                id='form-setting-theme-light'
-                              />
-                              <FieldContent>
-                                <FieldTitle>{t('Light')}</FieldTitle>
-                              </FieldContent>
-                            </Field>
-                          </FieldLabel>
-                          <FieldLabel
-                            htmlFor='form-setting-theme-dark'
-                            className='min-w-0 cursor-pointer rounded-lg border-0! bg-inset-70 has-data-checked:bg-primary/10! focus-within:ring-2 focus-within:ring-ring'
-                          >
-                            <Field
-                              orientation='horizontal'
-                              className='gap-2 px-2.5! py-3! **:data-[slot=field-label]:text-xs'
-                            >
-                              <RadioGroupItem
-                                value={Themes.Dark}
-                                id='form-setting-theme-dark'
-                              />
-                              <FieldContent>
-                                <FieldTitle>{t('Dark')}</FieldTitle>
-                              </FieldContent>
-                            </Field>
-                          </FieldLabel>
-                        </RadioGroup>
-                        {fieldState.invalid && (
-                          <FieldError errors={[fieldState.error]} />
-                        )}
-                      </Field>
-                    )}
-                  />
                   <Controller
                     name='nav_position'
                     control={form.control}
@@ -857,6 +665,11 @@ const Setting: React.FC<Props> = () => {
                         <FieldDescription className='text-[0.625rem]'>
                           {t('Shortcut-Hint')}
                         </FieldDescription>
+                        {shortcutError && (
+                          <p className='text-[0.625rem] text-destructive'>
+                            {t('Shortcut-Taken')} {shortcutError}
+                          </p>
+                        )}
                         {fieldState.invalid && (
                           <FieldError errors={[fieldState.error]} />
                         )}

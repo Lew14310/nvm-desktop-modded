@@ -40,6 +40,7 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|_app, _shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        logging!(info, Type::Window, "Global shortcut triggered");
                         AsyncHandler::spawn(|| async {
                             logging_error!(
                                 Type::Window,
@@ -89,6 +90,7 @@ pub fn run() {
             // setting
             cmd::setting::read_settings,
             cmd::setting::update_settings,
+            cmd::setting::shortcut_status,
             // data directory
             cmd::data_dir::get_data_dir_info,
             cmd::data_dir::set_data_dir,

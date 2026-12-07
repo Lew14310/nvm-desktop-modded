@@ -9,6 +9,7 @@ use crate::{
 use anyhow::Result;
 use dark_light::{Mode as SystemTheme, detect as detect_system_theme};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{PhysicalPosition, Theme};
 
@@ -25,6 +26,13 @@ const TRAY_PANEL_GAP: f64 = 8.0;
 const TOGGLE_GUARD_MS: u64 = 300;
 
 static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
+/// 上次注册快捷键的失败原因，设置页会读出来提示"被占用"
+static SHORTCUT_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+/// 最近一次注册全局快捷键的失败信息；注册成功或关闭快捷键时为 None
+pub fn shortcut_error() -> Option<String> {
+    SHORTCUT_ERROR.lock().ok().and_then(|err| err.clone())
+}
 
 /// handle something when start app
 pub fn resolve_setup_async() {
@@ -56,6 +64,42 @@ pub async fn init_window() {
     // 托盘面板常驻：启动即建窗并隐藏，点击托盘只做 show/hide，避免每次新建 WebView
     log_err!(create_window().await);
     hide_panel();
+}
+
+/// 面板是无边框自绘的，Alt+Space 拉出来的原生窗口菜单（还原/移动/大小…）既没用又挡视线。
+/// 拦下 WM_SYSCOMMAND 里的 SC_KEYMENU，其余消息原样交回给原来的窗口过程。
+#[cfg(target_os = "windows")]
+fn block_native_window_menu(window: &tauri::WebviewWindow) {
+    use std::sync::atomic::AtomicIsize;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallWindowProcW, GWLP_WNDPROC, SC_KEYMENU, SetWindowLongPtrW, WM_SYSCOMMAND, WNDPROC,
+    };
+
+    static PREV_PROC: AtomicIsize = AtomicIsize::new(0);
+
+    unsafe extern "system" fn hook(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_SYSCOMMAND && (wparam.0 & 0xFFF0) == SC_KEYMENU as usize {
+            return LRESULT(0);
+        }
+        let prev: WNDPROC = unsafe { std::mem::transmute(PREV_PROC.load(Ordering::Relaxed)) };
+        unsafe { CallWindowProcW(prev, hwnd, msg, wparam, lparam) }
+    }
+
+    let Ok(handle) = window.hwnd() else {
+        return;
+    };
+    let hwnd = HWND(handle.0);
+    let prev =
+        unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook as *const () as isize) };
+    if prev != 0 {
+        PREV_PROC.store(prev, Ordering::Relaxed);
+    }
 }
 
 /// create main window
@@ -167,6 +211,10 @@ pub async fn create_window() -> Result<()> {
                 true,
                 "The main window instance was created successfully."
             );
+
+            // 拦掉 Alt+Space 的原生窗口菜单
+            #[cfg(target_os = "windows")]
+            block_native_window_menu(&window);
 
             // The webview paints no background at all: the bare desktop shows
             // through every gap and only the panels carry a tint.
@@ -351,17 +399,35 @@ pub async fn register_shortcut() -> Result<()> {
     // 改绑前先清空，避免旧组合键残留
     let _ = manager.unregister_all();
     if accelerator.is_empty() {
+        if let Ok(mut slot) = SHORTCUT_ERROR.lock() {
+            *slot = None;
+        }
+        logging!(info, Type::Setup, "Global shortcut disabled");
         return Ok(());
     }
-    manager
-        .register(accelerator.as_str())
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
-    logging!(
-        info,
-        Type::Setup,
-        "Global shortcut registered: {accelerator}"
-    );
-    Ok(())
+
+    match manager.register(accelerator.as_str()) {
+        Ok(()) => {
+            if let Ok(mut slot) = SHORTCUT_ERROR.lock() {
+                *slot = None;
+            }
+            logging!(
+                info,
+                Type::Setup,
+                "Global shortcut registered: {accelerator}"
+            );
+            Ok(())
+        }
+        Err(err) => {
+            // 被别的软件占用是最常见的原因，把原始错误留给设置页显示
+            let message = format!("{accelerator}: {err}");
+            if let Ok(mut slot) = SHORTCUT_ERROR.lock() {
+                *slot = Some(message.clone());
+            }
+            logging!(error, Type::Setup, "Global shortcut failed: {message}");
+            Err(anyhow::anyhow!(message))
+        }
+    }
 }
 
 /// 把面板摆到图标正上方：水平居中于图标，垂直贴住工作区下沿

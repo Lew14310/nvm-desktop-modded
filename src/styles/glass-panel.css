@@ -44,9 +44,9 @@
    shows through, while the blur keeps text legible. Both alphas are tunable
    from the theme drawer and land as CSS variables on :root. */
 :root {
-  --nvmd-panel-alpha: 58;
-  --nvmd-card-alpha: 46;
-  --nvmd-blur: 16;
+  --nvmd-panel-alpha: 50;
+  --nvmd-card-alpha: 50;
+  --nvmd-blur: 1;
 }
 
 .nvmd-video-bg .glass-panel {

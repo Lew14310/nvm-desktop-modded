@@ -39,7 +39,14 @@ import {
   setPanelAlpha,
 } from '@/lib/background';
 import { backgroundVideoDownload, backgroundVideoList } from '@/services/cmds';
+import { Themes } from '@/types';
 import { cn } from '@/lib/utils';
+
+const LANGUAGE_OPTIONS = [
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'pl', label: 'Polski' },
+  { value: 'en', label: 'English' },
+];
 
 const BASE_COLOR_DATA = [
   {
@@ -396,7 +403,7 @@ function LazyVideo({ src }: { src: string }) {
 }
 
 export function ThemeCustomizer() {
-  const { color, updateColor } = useAppContext();
+  const { color, settings, updateColor, updateSetting } = useAppContext();
   const { t } = useTranslation();
   const [bg, setBg] = useState(backgroundState);
   const [videos, setVideos] = useState<Nvmd.WallpaperVideo[]>([]);
@@ -448,6 +455,13 @@ export function ThemeCustomizer() {
       setBusyId('');
     }
   };
+  /** 语言 / 明暗主题走设置，和其他设置项同一份存储 */
+  const applySetting = (patch: Partial<Nvmd.Setting>) => {
+    void updateSetting({ ...settings, ...patch }).catch((err) =>
+      toast.error(String(err)),
+    );
+  };
+
   const selectionClassName =
     'outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover';
 
@@ -497,6 +511,57 @@ export function ThemeCustomizer() {
           </div>
         </DrawerHeader>
         <div className='@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6'>
+          <fieldset className='min-w-0 space-y-2'>
+            <legend className='text-xs font-medium'>
+              {t('Settings-Appearance')}
+            </legend>
+            <div className='grid grid-cols-3 gap-1.5'>
+              {LANGUAGE_OPTIONS.map(({ value, label }) => {
+                const isActive = settings.locale === value;
+                return (
+                  <button
+                    key={value}
+                    type='button'
+                    aria-pressed={isActive}
+                    onClick={() => applySetting({ locale: value })}
+                    className={cn(
+                      selectionClassName,
+                      'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
+                      isActive &&
+                        'border-primary/50 bg-primary/10 font-medium text-primary',
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className='grid grid-cols-3 gap-1.5'>
+              {[
+                { value: Themes.System, label: t('System-Default') },
+                { value: Themes.Light, label: t('Light') },
+                { value: Themes.Dark, label: t('Dark') },
+              ].map(({ value, label }) => {
+                const isActive = settings.theme === value;
+                return (
+                  <button
+                    key={value}
+                    type='button'
+                    aria-pressed={isActive}
+                    onClick={() => applySetting({ theme: value })}
+                    className={cn(
+                      selectionClassName,
+                      'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
+                      isActive &&
+                        'border-primary/50 bg-primary/10 font-medium text-primary',
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
           <fieldset className='min-w-0 space-y-2'>
             <legend className='text-xs font-medium'>{t('Base Color')}</legend>
             <div className='grid grid-cols-7 gap-1.5'>

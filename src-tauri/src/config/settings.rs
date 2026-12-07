@@ -104,7 +104,7 @@ pub const DEFAULT_WINDOW_WIDTH: f64 = 650.0;
 pub const DEFAULT_WINDOW_HEIGHT: f64 = 550.0;
 
 /// 唤起面板的默认全局快捷键（Alt+Space 在各平台都不太冲突）
-pub const DEFAULT_SHORTCUT: &str = "Alt+Space";
+pub const DEFAULT_SHORTCUT: &str = "Alt+Shift+Space";
 
 impl ISettings {
     pub async fn new() -> Self {

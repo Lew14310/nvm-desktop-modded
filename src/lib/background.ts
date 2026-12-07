@@ -20,9 +20,13 @@ const CARD_KEY = 'nvmd.background.cardAlpha';
 /** 玻璃面板模糊半径（px）。 */
 const BLUR_KEY = 'nvmd.background.blur';
 
-export const DEFAULT_PANEL_ALPHA = 58;
-export const DEFAULT_CARD_ALPHA = 46;
-export const DEFAULT_BLUR = 16;
+/** 默认值版本：改过默认外观就 +1，老用户 Upgrade 时跟着对齐一次 */
+const DEFAULTS_VERSION = '2';
+const VERSION_KEY = 'nvmd.background.defaultsVersion';
+
+export const DEFAULT_PANEL_ALPHA = 50;
+export const DEFAULT_CARD_ALPHA = 50;
+export const DEFAULT_BLUR = 1;
 
 const read = (key: string, fallback: string) => {
   try {
@@ -57,15 +61,31 @@ export type BackgroundState = {
   blur: number;
 };
 
-export const backgroundState = (): BackgroundState => ({
-  custom: read(CUSTOM_KEY, ''),
-  remote: read(REMOTE_KEY, ''),
-  local: read(LOCAL_KEY, ''),
-  enabled: read(ENABLED_KEY, 'true') === 'true',
-  panelAlpha: clamp(Number(read(PANEL_KEY, String(DEFAULT_PANEL_ALPHA)))),
-  cardAlpha: clamp(Number(read(CARD_KEY, String(DEFAULT_CARD_ALPHA)))),
-  blur: clamp(Number(read(BLUR_KEY, String(DEFAULT_BLUR))), 60),
-});
+/** 升级到新默认外观：透明度 / 模糊度对齐一次，之后用户怎么调就怎么存 */
+const syncDefaults = () => {
+  try {
+    if (localStorage.getItem(VERSION_KEY) === DEFAULTS_VERSION) return;
+    localStorage.setItem(VERSION_KEY, DEFAULTS_VERSION);
+    localStorage.setItem(PANEL_KEY, String(DEFAULT_PANEL_ALPHA));
+    localStorage.setItem(CARD_KEY, String(DEFAULT_CARD_ALPHA));
+    localStorage.setItem(BLUR_KEY, String(DEFAULT_BLUR));
+  } catch {
+    // 存储不可用时用默认值兜底即可
+  }
+};
+
+export const backgroundState = (): BackgroundState => {
+  syncDefaults();
+  return {
+    custom: read(CUSTOM_KEY, ''),
+    remote: read(REMOTE_KEY, ''),
+    local: read(LOCAL_KEY, ''),
+    enabled: read(ENABLED_KEY, 'true') === 'true',
+    panelAlpha: clamp(Number(read(PANEL_KEY, String(DEFAULT_PANEL_ALPHA)))),
+    cardAlpha: clamp(Number(read(CARD_KEY, String(DEFAULT_CARD_ALPHA)))),
+    blur: clamp(Number(read(BLUR_KEY, String(DEFAULT_BLUR))), 60),
+  };
+};
 
 /** 选了在线/自定义视频：清掉自定义文件与旧的本地缓存路径，保证三者只有一个是有效的 */
 export const setBackgroundVideo = (remote: string, local = '') => {

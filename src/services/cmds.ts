@@ -690,3 +690,11 @@ export function backgroundVideoList() {
 export function backgroundVideoDownload(id: string, src: string) {
   return invoke<string>('background_video_download', { id, src });
 }
+
+/**
+ * @description: 最近一次注册全局快捷键的失败原因，null 表示正常。
+ * @return {Promise<string | null>}
+ */
+export function shortcutStatus() {
+  return invoke<string | null>('shortcut_status');
+}

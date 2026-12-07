@@ -8,8 +8,8 @@ type AppColor = {
 
 /** First-launch appearance, also used by the theme panel reset button. */
 export const DEFAULT_COLOR: AppColor = {
-  baseColor: 'mauve',
-  theme: 'summer',
+  baseColor: 'neutral',
+  theme: '',
   radius: '',
 };
 
