@@ -168,6 +168,8 @@
   "Quit-App": "退出应用",
   "Theme": "主题",
   "Theme-Tip": "主题色调可随「基础颜色」自动调整",
+  "Theme-Reset": "重置主题",
+  "Theme-Reset-Done": "已恢复默认主题",
   "Accent-Color": "强调色",
   "Full Theme": "完整主题",
   "Base Color": "基础颜色",

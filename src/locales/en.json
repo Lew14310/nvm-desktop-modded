@@ -168,6 +168,8 @@
   "Quit-App": "Quit App",
   "Theme": "Theme",
   "Theme-Tip": "Theme colors adjust with the base color",
+  "Theme-Reset": "Reset theme",
+  "Theme-Reset-Done": "Theme reset to default",
   "Accent-Color": "Accent Color",
   "Full Theme": "Full Theme",
   "Base Color": "Base Color",

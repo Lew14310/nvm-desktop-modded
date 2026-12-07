@@ -30,6 +30,7 @@ import {
   backgroundState,
   cacheBackground,
   readBackgroundCache,
+  resetBackground,
   setBackgroundEnabled,
   setBackgroundVideo,
   setBlur,
@@ -473,9 +474,15 @@ export function ThemeCustomizer() {
             <Button
               variant='ghost'
               size='icon-sm'
-              title={t('Reset')}
-              aria-label={t('Reset')}
-              onClick={() => updateColor(DEFAULT_COLOR)}
+              title={t('Theme-Reset')}
+              aria-label={t('Theme-Reset')}
+              onClick={() => {
+                // 颜色、圆角、动态背景一次回到初始外观，已下载的背景视频缓存不动
+                updateColor(DEFAULT_COLOR);
+                resetBackground();
+                setBg(backgroundState());
+                toast.success(t('Theme-Reset-Done'));
+              }}
             >
               <RotateCcw className='size-3.5' />
             </Button>

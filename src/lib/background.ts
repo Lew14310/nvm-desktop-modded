@@ -89,6 +89,17 @@ export const setCardAlpha = (value: number) =>
 export const setBlur = (value: number) =>
   write(BLUR_KEY, String(clamp(value, 60)));
 
+/** 一键回到初始外观：内置背景 + 默认透明度 / 模糊度，已下载的缓存保留 */
+export const resetBackground = () => {
+  write(REMOTE_KEY, '');
+  write(LOCAL_KEY, '');
+  write(CUSTOM_KEY, '');
+  write(ENABLED_KEY, 'true');
+  write(PANEL_KEY, String(DEFAULT_PANEL_ALPHA));
+  write(CARD_KEY, String(DEFAULT_CARD_ALPHA));
+  write(BLUR_KEY, String(DEFAULT_BLUR));
+};
+
 /** 已下载的背景视频：id -> 本地路径 */
 export const readBackgroundCache = (): Record<string, string> => {
   try {

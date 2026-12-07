@@ -168,6 +168,8 @@
   "Quit-App": "Zamknij aplikację",
   "Theme": "Motyw",
   "Theme-Tip": "Kolory motywu dostosowują się do koloru bazowego",
+  "Theme-Reset": "Resetuj motyw",
+  "Theme-Reset-Done": "Motyw przywrócony do domyślnego",
   "Accent-Color": "Kolor akcentu",
   "Full Theme": "Pełny motyw",
   "Base Color": "Kolor bazowy",
