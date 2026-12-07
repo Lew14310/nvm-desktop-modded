@@ -88,6 +88,11 @@ pub fn memos_dir() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("memos"))
 }
 
+/// get the bookmark shelf path (local web links)
+pub fn bookmarks_path() -> Result<PathBuf> {
+    Ok(nvmd_home_dir()?.join("bookmarks.json"))
+}
+
 /// get the cached JDK release catalog path
 pub fn jdk_versions_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("jdk-versions.json"))

@@ -64,6 +64,17 @@ pub async fn create_window() -> Result<()> {
         true,
         "Start creating and displaying the main window."
     );
+    /*
+         https://api.wetab.link/api/wallpaper/video-list?
+         https://api.wetab.link/api/wallpaper/video-list?pageNo=1
+
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=nature
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=architecture
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=animals
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=travel
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=food-drink
+         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=anime
+    */
 
     let app_handle = handle::Handle::app_handle();
 
@@ -135,6 +146,9 @@ pub async fn create_window() -> Result<()> {
     .transparent(true)
     // Windows 会给无边框窗口画 1px 系统边框（白线），关掉阴影可一并去掉
     .shadow(false)
+    // WebView2 默认接管拖放，会吞掉前端的 HTML5 dragstart/drop；
+    // 收藏夹和搜索源的拖拽排序都靠它，所以关掉原生处理器
+    .disable_drag_drop_handler()
     // waiting `window-state` plugin ready, it'll show the window
     .visible(false)
     .initialization_script(&initial_script);

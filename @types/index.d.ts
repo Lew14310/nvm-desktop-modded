@@ -242,6 +242,40 @@ declare global {
       updated: number;
     }
 
+    interface Bookmark {
+      id: string;
+      title: string;
+      url: string;
+      /** custom icon url, data URL for local uploads; empty means "derive from the domain" */
+      icon: string;
+      /** how the tile is painted */
+      iconType: 'auto' | 'online' | 'color' | 'upload';
+      /** solid tile background, `#rrggbb` */
+      color: string;
+      /** 1-2 characters drawn on a solid tile */
+      iconText: string;
+      /** folder name kept from a Chrome import */
+      folder: string;
+      /** shown in the bottom dock */
+      pinned: boolean;
+      /** manual order, smaller comes first */
+      sort: number;
+      created: number;
+    }
+
+    interface BookmarkProfile {
+      browser: string;
+      profile: string;
+      path: string;
+      count: number;
+    }
+
+    interface BookmarkImportSummary {
+      added: number;
+      skipped: number;
+      items: Bookmark[];
+    }
+
     interface FeHelperTool {
       /** folder inside the extension, also the iframe path segment */
       key: string;

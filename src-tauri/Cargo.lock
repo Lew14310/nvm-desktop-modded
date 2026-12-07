@@ -3395,6 +3395,7 @@ name = "nvm-desktop"
 version = "1.0.5"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "bitflags 2.13.2",
  "dark-light",
  "dirs",
@@ -3407,6 +3408,7 @@ dependencies = [
  "once_cell",
  "open",
  "parking_lot 0.13.0",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
@@ -4370,6 +4372,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",

@@ -125,6 +125,17 @@ pub fn run() {
             cmd::memo::memo_rename,
             cmd::memo::memo_import,
             cmd::memo::memo_delete,
+            // bookmarks (saved web links + Chrome import)
+            cmd::bookmark::bookmark_list,
+            cmd::bookmark::bookmark_upsert,
+            cmd::bookmark::bookmark_delete,
+            cmd::bookmark::bookmark_delete_many,
+            cmd::bookmark::bookmark_reorder,
+            cmd::bookmark::bookmark_fetch_icon,
+            cmd::bookmark::bookmark_cache_icons,
+            cmd::bookmark::bookmark_icon_data_url,
+            cmd::bookmark::bookmark_chrome_profiles,
+            cmd::bookmark::bookmark_import,
             // FeHelper extension pages bridged through the fhx protocol
             fehelper::fehelper_info,
             // per-version global pnpm

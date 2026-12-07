@@ -9,6 +9,7 @@ import {
   FolderGit2,
   NotebookPen,
   Puzzle,
+  Star,
   Terminal,
 } from 'lucide-react';
 import { lazy, useEffect, useRef } from 'react';
@@ -50,6 +51,12 @@ const RUNTIME_TABS = [
     translation: true,
   },
   {
+    key: 'bookmark',
+    label: '收藏夹',
+    icon: Star,
+    translation: true,
+  },
+  {
     key: 'novel',
     label: 'Novel',
     icon: BookOpen,
@@ -75,17 +82,20 @@ const Home: React.FC = () => {
   const isNovel = pathname.startsWith('/novels');
   const isMemo = pathname.startsWith('/memos');
   const isFeHelper = pathname.startsWith('/fehelper');
-  const activeRuntime: RuntimeTab = isFeHelper
-    ? 'feHelper'
-    : isNovel
-      ? 'novel'
-      : isMemo
-        ? 'memo'
-        : isCloudProject
-          ? 'cloudProject'
-          : isJdk
-            ? 'jdk'
-            : 'node';
+  const isBookmark = pathname.startsWith('/bookmarks');
+  const activeRuntime: RuntimeTab = isBookmark
+    ? 'bookmark'
+    : isFeHelper
+      ? 'feHelper'
+      : isNovel
+        ? 'novel'
+        : isMemo
+          ? 'memo'
+          : isCloudProject
+            ? 'cloudProject'
+            : isJdk
+              ? 'jdk'
+              : 'node';
 
   // Replay the enter animation on every switch. The wrapper is keyed by route
   // too, but a leftover element would silently skip the transition, and a hard
@@ -207,6 +217,7 @@ function RuntimeNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
               else if (key === 'cloudProject') navigate('/cloud-project');
               else if (key === 'memo') navigate('/memos');
               else if (key === 'feHelper') navigate('/fehelper');
+              else if (key === 'bookmark') navigate('/bookmarks');
               else if (key === 'novel') navigate('/novels');
               else if (activeRuntime !== 'node') navigate('/versions');
             }}

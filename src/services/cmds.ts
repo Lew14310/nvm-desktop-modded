@@ -584,3 +584,91 @@ export function memoRename(name: string, newName: string) {
 export function fehelperInfo() {
   return invoke<Nvmd.FeHelperInfo>('fehelper_info');
 }
+
+/**
+ * @description: Saved web links, newest first.
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkList() {
+  return invoke<Nvmd.Bookmark[]>('bookmark_list');
+}
+
+/**
+ * @description: Create (empty id) or update a bookmark; returns the shelf.
+ * @param {Nvmd.Bookmark} item bookmark payload
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkUpsert(item: Nvmd.Bookmark) {
+  return invoke<Nvmd.Bookmark[]>('bookmark_upsert', { item });
+}
+
+/**
+ * @description: Remove one bookmark; returns the shelf.
+ * @param {string} id bookmark id
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkDelete(id: string) {
+  return invoke<Nvmd.Bookmark[]>('bookmark_delete', { id });
+}
+
+/**
+ * @description: Delete many bookmarks in one write; returns the shelf.
+ * @param {string[]} ids bookmark ids
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkDeleteMany(ids: string[]) {
+  return invoke<Nvmd.Bookmark[]>('bookmark_delete_many', { ids });
+}
+
+/**
+ * @description: Chrome / Edge / Brave / Chromium bookmark files found locally.
+ * @return {Promise<Nvmd.BookmarkProfile[]>}
+ */
+export function bookmarkChromeProfiles() {
+  return invoke<Nvmd.BookmarkProfile[]>('bookmark_chrome_profiles');
+}
+
+/**
+ * @description: Import the given bookmark files, de-duplicated by URL.
+ * @param {string[]} paths absolute paths to `Bookmarks` files
+ * @return {Promise<Nvmd.BookmarkImportSummary>}
+ */
+export function bookmarkImport(paths: string[]) {
+  return invoke<Nvmd.BookmarkImportSummary>('bookmark_import', { paths });
+}
+
+/**
+ * @description: Persist a manual order (grid / dock drag), returns the shelf.
+ * @param {string[]} ids bookmark ids in display order
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkReorder(ids: string[]) {
+  return invoke<Nvmd.Bookmark[]>('bookmark_reorder', { ids });
+}
+
+/**
+ * @description: Read a local image and return it as a data URL.
+ * @param {string} path absolute image path
+ * @return {Promise<string>}
+ */
+export function bookmarkIconDataUrl(path: string) {
+  return invoke<string>('bookmark_icon_data_url', { path });
+}
+
+/**
+ * @description: Fetch a site favicon and return a data URL to cache locally.
+ * @param {string} url site or icon URL
+ * @return {Promise<string>} empty string when nothing usable was found
+ */
+export function bookmarkFetchIcon(url: string) {
+  return invoke<string>('bookmark_fetch_icon', { url });
+}
+
+/**
+ * @description: Persist fetched icons in one write.
+ * @param {{ id: string; icon: string }[]} entries bookmark id + data URL
+ * @return {Promise<Nvmd.Bookmark[]>}
+ */
+export function bookmarkCacheIcons(entries: { id: string; icon: string }[]) {
+  return invoke<Nvmd.Bookmark[]>('bookmark_cache_icons', { entries });
+}
