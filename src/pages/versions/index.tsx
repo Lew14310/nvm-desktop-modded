@@ -28,12 +28,14 @@ import {
   Layers,
   LoaderCircle,
   MousePointerClick,
+  Terminal,
   Trash,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 import { Modal, type ModalRef } from './modal';
+import { NodeTabs } from './node-tabs';
 
 import { useAppContext } from '@/app-context';
 import { getCurrent } from '@/services/api';
@@ -380,28 +382,35 @@ export const Versions: React.FC = () => {
           className='flex min-h-0 flex-1 flex-col overflow-hidden'
         >
           <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
-            <h2 className='text-sm font-semibold'>{t('Release-Catalog')}</h2>
-            <div className='flex items-center gap-2'>
-              <span className='text-xs text-muted-foreground tabular-nums'>
+            <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
+              <Terminal
+                className='size-3.5 shrink-0 text-muted-foreground'
+                strokeWidth={1.7}
+                aria-hidden='true'
+              />
+              <span className='shrink-0'>{t('Release-Catalog')}</span>
+              <span className='shrink-0 text-[0.6875rem] font-normal text-muted-foreground tabular-nums'>
                 {t('Available-Releases', { count: versions.length })}
               </span>
-              <Button
-                variant='ghost'
-                size='icon-xs'
-                title={t('Data-Update-Description')}
-                aria-label={t('Data-Update')}
-                aria-busy={loading}
-                disabled={loading}
-                onClick={onDataUpdate}
-              >
-                {loading ? (
-                  <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
-                ) : (
-                  <CloudSync className='size-3.5' />
-                )}
-              </Button>
-            </div>
+            </h2>
+            <Button
+              variant='ghost'
+              size='sm'
+              className='h-8 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2.5 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
+              aria-busy={loading}
+              disabled={loading}
+              onClick={onDataUpdate}
+            >
+              {loading ? (
+                <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
+              ) : (
+                <CloudSync className='size-3.5' />
+              )}
+              {t('Data-Update')}
+            </Button>
           </header>
+
+          <NodeTabs />
 
           <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
             {groups.length ? (

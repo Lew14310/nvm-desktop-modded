@@ -55,6 +55,8 @@ import {
 } from '@/services/cmds';
 import { useTranslation } from 'react-i18next';
 
+import { NodeTabs } from '@/pages/versions/node-tabs';
+
 export async function loader() {
   const loadData = await Promise.all([
     projectList(),
@@ -407,6 +409,8 @@ export const Component: React.FC = () => {
             />
           </div>
         </header>
+
+        <NodeTabs />
 
         <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
           {groups.length ? (

@@ -1,23 +1,18 @@
 import { ThemeCustomizer } from '@/components/theme-customizer';
-import { GlobalEnvironment } from '@/components/global-environment';
 import { UpdateButton } from '@/components/update-button';
 import { EnvVarsButton } from '@/components/env-vars-button';
 import { Button } from '@/components/ui';
-import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
+import { SidebarProvider } from '@/components/ui/sidebar';
 import {
   BookOpen,
   Coffee,
   FolderGit2,
-  FolderTree,
-  Folder,
-  HardDrive,
-  Layers,
   NotebookPen,
   Puzzle,
   Terminal,
 } from 'lucide-react';
 import { lazy, useEffect, useRef } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { cn, getSystem } from '@/lib/utils';
@@ -46,13 +41,13 @@ const RUNTIME_TABS = [
     key: 'memo',
     label: '备忘录',
     icon: NotebookPen,
-    translation: false,
+    translation: true,
   },
   {
     key: 'feHelper',
     label: 'FeHelper',
     icon: Puzzle,
-    translation: false,
+    translation: true,
   },
   {
     key: 'novel',
@@ -60,17 +55,6 @@ const RUNTIME_TABS = [
     icon: BookOpen,
     translation: true,
   },
-] as const;
-
-const RUNTIME_TABS_CONTENT = [
-  //所有版本
-  { path: '/versions', icon: Layers, key: 'Versions', label: 'Versions' },
-  //已经安装
-  { path: '/installed', icon: HardDrive, key: 'Installed', label: 'Installed' },
-  //项目
-  { path: '/projects', icon: Folder, key: 'Projects', label: 'Projects' },
-  //分组
-  { path: '/groups', icon: FolderTree, key: 'Groups', label: 'Groups' },
 ] as const;
 
 type RuntimeTab = (typeof RUNTIME_TABS)[number]['key'];
@@ -102,9 +86,6 @@ const Home: React.FC = () => {
           : isJdk
             ? 'jdk'
             : 'node';
-  const activeRuntimes = RUNTIME_TABS_CONTENT.find(
-    ({ path }) => path === pathname,
-  )?.key;
 
   // Replay the enter animation on every switch. The wrapper is keyed by route
   // too, but a leftover element would silently skip the transition, and a hard
@@ -152,55 +133,6 @@ const Home: React.FC = () => {
             'min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl px-4 pt-2',
           )}
         >
-          <div className='flex flex-wrap items-center gap-2'>
-            {activeRuntime === 'node' && (
-              <div
-                role='tablist'
-                aria-label={t('Versions')}
-                className='flex min-w-0 items-center gap-1'
-              >
-                {RUNTIME_TABS_CONTENT.map(
-                  ({ key, label, icon: Icon, path }) => {
-                    const selected = activeRuntimes === key;
-                    return (
-                      <SidebarLink
-                        key={key}
-                        to={path}
-                        aria-label={t(label)}
-                        aria-current={pathname === path ? 'page' : undefined}
-                      >
-                        <Button
-                          role='tab'
-                          aria-selected={selected}
-                          data-state={selected ? 'active' : 'inactive'}
-                          variant='ghost'
-                          size='sm'
-                          className={cn(
-                            'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
-                            selected
-                              ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
-                              : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                          )}
-                        >
-                          <Icon
-                            className='size-4'
-                            strokeWidth={1.7}
-                            aria-hidden='true'
-                          />
-                          {t(label)}
-                        </Button>
-                      </SidebarLink>
-                    );
-                  },
-                )}
-              </div>
-            )}
-            {activeRuntime === 'node' && (
-              <div className='ml-auto shrink-0'>
-                <GlobalEnvironment />
-              </div>
-            )}
-          </div>
           {/* Cap reading width on wide windows while preserving the full table height. */}
           <div
             ref={contentRef}
@@ -292,19 +224,6 @@ function RuntimeNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
         );
       })}
     </div>
-  );
-}
-
-function SidebarLink({ onClick, ...props }: React.ComponentProps<typeof Link>) {
-  const { isMobile, setOpenMobile } = useSidebar();
-  return (
-    <Link
-      {...props}
-      onClick={(event) => {
-        onClick?.(event);
-        if (!event.defaultPrevented && isMobile) setOpenMobile(false);
-      }}
-    />
   );
 }
 

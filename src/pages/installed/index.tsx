@@ -42,6 +42,8 @@ import { open } from '@tauri-apps/plugin-shell';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 
+import { NodeTabs } from '@/pages/versions/node-tabs';
+
 type VersionsResult = [string, Nvmd.Versions, Array<string>];
 
 const dotted = (version: string) =>
@@ -387,6 +389,8 @@ export const Component: React.FC = () => {
             </Button>
           </div>
         </header>
+
+        <NodeTabs />
 
         <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
           {installed.length ? (
