@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import Vditor from 'vditor';
 
@@ -47,6 +48,7 @@ function formatTime(seconds: number) {
 type Pending = { name: string; content: string };
 
 export const Component: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const [memos, setMemos] = useState<Nvmd.MemoItem[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -83,11 +85,11 @@ export const Component: React.FC = () => {
       await memoSave(pending.name, pending.content);
       setMemos(await memoList());
     } catch (error) {
-      toast.error(`保存失败：${String(error)}`);
+      toast.error(t('Memo-Save-Failed', { error: String(error) }));
     } finally {
       setSaving(false);
     }
-  }, []);
+  }, [t]);
 
   const scheduleSave = useCallback(
     (content: string) => {
@@ -100,19 +102,22 @@ export const Component: React.FC = () => {
     [saveNow],
   );
 
-  const loadMemo = useCallback(async (name: string) => {
-    try {
-      const content = await memoRead(name);
-      if (!vditorRef.current) return;
-      loadingRef.current = true;
-      vditorRef.current.setValue(content);
-      window.setTimeout(() => {
-        loadingRef.current = false;
-      }, 0);
-    } catch (error) {
-      toast.error(`读取失败：${String(error)}`);
-    }
-  }, []);
+  const loadMemo = useCallback(
+    async (name: string) => {
+      try {
+        const content = await memoRead(name);
+        if (!vditorRef.current) return;
+        loadingRef.current = true;
+        vditorRef.current.setValue(content);
+        window.setTimeout(() => {
+          loadingRef.current = false;
+        }, 0);
+      } catch (error) {
+        toast.error(t('Memo-Read-Failed', { error: String(error) }));
+      }
+    },
+    [t],
+  );
 
   const selectMemo = useCallback(
     async (name: string) => {
@@ -131,7 +136,8 @@ export const Component: React.FC = () => {
     const vditor = new Vditor(editorRef.current!, {
       // 全部静态资源走本地拷贝（public/vditor-cdn），离线可用
       cdn: '/vditor-cdn',
-      lang: 'zh_CN',
+      // 编辑器自带文案跟随应用语言（vditor 只提供 zh_CN / en_US 两套）
+      lang: i18n.language.startsWith('zh') ? 'zh_CN' : 'en_US',
       mode: 'wysiwyg',
       // 跟随应用主题（html 上的 dark class），否则深色下文字与背景同色。
       // theme 管工具栏/面板变量，preview.theme 才管正文颜色（.vditor-reset 是写死的深色）。
@@ -165,7 +171,7 @@ export const Component: React.FC = () => {
         'edit-mode',
       ],
       toolbarConfig: { pin: true },
-      placeholder: '开始写点什么…',
+      placeholder: t('Memo-Placeholder'),
       cache: { enable: false },
       undoDelay: 300,
       after() {
@@ -269,7 +275,7 @@ export const Component: React.FC = () => {
 
   const createMemo = useCallback(async () => {
     await saveNow();
-    const name = uniqueName('未命名备忘录');
+    const name = uniqueName(t('Memo-Untitled'));
     try {
       const stored = await memoSave(name, `# ${name}\n\n`);
       await refreshList();
@@ -281,9 +287,9 @@ export const Component: React.FC = () => {
         loadingRef.current = false;
       }, 0);
     } catch (error) {
-      toast.error(`新建失败：${String(error)}`);
+      toast.error(t('Memo-New-Failed', { error: String(error) }));
     }
-  }, [refreshList, saveNow, uniqueName]);
+  }, [refreshList, saveNow, t, uniqueName]);
 
   const startRename = useCallback(() => {
     const name = activeRef.current;
@@ -305,15 +311,15 @@ export const Component: React.FC = () => {
       activeRef.current = stored;
       setActive(stored);
       await refreshList();
-      toast.success('已重命名');
+      toast.success(t('Memo-Renamed'));
     } catch (error) {
-      toast.error(`重命名失败：${String(error)}`);
+      toast.error(t('Memo-Rename-Failed', { error: String(error) }));
     }
-  }, [draftName, refreshList, saveNow]);
+  }, [draftName, refreshList, saveNow, t]);
 
   const importFiles = useCallback(async () => {
     const picked = await openDialog({
-      title: '导入 Markdown 文件',
+      title: t('Memo-Import-Dialog'),
       multiple: true,
       filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
     });
@@ -328,11 +334,11 @@ export const Component: React.FC = () => {
         setActive(first);
         await loadMemo(first);
       }
-      toast.success('导入成功');
+      toast.success(t('Memo-Imported'));
     } catch (error) {
-      toast.error(`导入失败：${String(error)}`);
+      toast.error(t('Memo-Import-Failed', { error: String(error) }));
     }
-  }, [loadMemo, refreshList, saveNow]);
+  }, [loadMemo, refreshList, saveNow, t]);
 
   const exportMemo = useCallback(() => {
     const name = activeRef.current;
@@ -362,13 +368,13 @@ export const Component: React.FC = () => {
         if (next) await loadMemo(next);
         else vditorRef.current?.setValue('');
       }
-      toast.success('已删除');
+      toast.success(t('Memo-Deleted'));
     } catch (error) {
-      toast.error(`删除失败：${String(error)}`);
+      toast.error(t('Memo-Delete-Failed', { error: String(error) }));
     } finally {
       setPendingRemove(null);
     }
-  }, [loadMemo, pendingRemove, refreshList]);
+  }, [loadMemo, pendingRemove, refreshList, t]);
 
   return (
     <div className='flex h-full min-h-0 gap-2'>
@@ -379,14 +385,14 @@ export const Component: React.FC = () => {
             aria-hidden='true'
           />
           <span className='text-xs font-medium text-muted-foreground'>
-            备忘录
+            {t('Memo-Title')}
           </span>
           <span className='ml-auto flex gap-0.5'>
             <Button
               size='icon'
               variant='ghost'
               className='size-7'
-              title='导入 .md 文件'
+              title={t('Memo-Import')}
               onClick={() => void importFiles()}
             >
               <FolderUp className='size-4' aria-hidden='true' />
@@ -395,7 +401,7 @@ export const Component: React.FC = () => {
               size='icon'
               variant='ghost'
               className='size-7'
-              title='新建备忘录'
+              title={t('Memo-New')}
               onClick={() => void createMemo()}
             >
               <FilePlus2 className='size-4' aria-hidden='true' />
@@ -424,9 +430,9 @@ export const Component: React.FC = () => {
           ))}
           {memos.length === 0 && (
             <div className='p-4 text-center text-xs leading-5 text-muted-foreground'>
-              还没有备忘录
+              {t('Memo-Empty-Title')}
               <br />
-              点右上角新建，或导入 .md 文件
+              {t('Memo-Empty-Hint')}
             </div>
           )}
         </nav>
@@ -438,7 +444,7 @@ export const Component: React.FC = () => {
             <input
               autoFocus
               value={draftName}
-              aria-label='备忘录名称'
+              aria-label={t('Memo-Name-Label')}
               onChange={(event) => setDraftName(event.target.value)}
               onFocus={(event) => event.currentTarget.select()}
               onBlur={() => {
@@ -465,11 +471,11 @@ export const Component: React.FC = () => {
             <button
               type='button'
               disabled={!active}
-              title={active ? '点击重命名' : undefined}
+              title={active ? t('Memo-Rename-Tip') : undefined}
               onClick={startRename}
               className='group -ml-0.5 flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium transition-colors hover:bg-muted/60 disabled:cursor-default disabled:hover:bg-transparent'
             >
-              <span className='truncate'>{active ?? '未选择备忘录'}</span>
+              <span className='truncate'>{active ?? t('Memo-None')}</span>
               {active && (
                 <Pencil
                   className='size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'
@@ -489,7 +495,7 @@ export const Component: React.FC = () => {
               size='icon'
               variant='ghost'
               className='size-7'
-              title='导出 .md'
+              title={t('Memo-Export')}
               disabled={!active}
               onClick={exportMemo}
             >
@@ -499,7 +505,7 @@ export const Component: React.FC = () => {
               size='icon'
               variant='ghost'
               className='size-7'
-              title='删除'
+              title={t('Memo-Delete')}
               disabled={!active}
               onClick={() => setPendingRemove(active)}
             >
@@ -523,14 +529,14 @@ export const Component: React.FC = () => {
           size='sm'
           onBackdropClick={() => setPendingRemove(null)}
         >
-          <AlertDialogTitle>删除备忘录</AlertDialogTitle>
+          <AlertDialogTitle>{t('Memo-Delete-Title')}</AlertDialogTitle>
           <AlertDialogDescription>
-            将永久删除「{pendingRemove ?? ''}.md」文件，此操作不可恢复。
+            {t('Memo-Delete-Desc', { name: pendingRemove ?? '' })}
           </AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <Button variant='destructive' onClick={() => void confirmRemove()}>
-              删除
+              {t('Memo-Delete')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
