@@ -576,3 +576,11 @@ export function memoImport(paths: string[]) {
 export function memoRename(name: string, newName: string) {
   return invoke<string>('memo_rename', { name, newName });
 }
+
+/**
+ * @description: Locate the installed FeHelper extension and list its pages.
+ * @return {Promise<Nvmd.FeHelperInfo>}
+ */
+export function fehelperInfo() {
+  return invoke<Nvmd.FeHelperInfo>('fehelper_info');
+}

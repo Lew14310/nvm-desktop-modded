@@ -242,6 +242,19 @@ declare global {
       updated: number;
     }
 
+    interface FeHelperTool {
+      /** folder inside the extension, also the iframe path segment */
+      key: string;
+      /** page `<title>`, used when the local catalog has no entry */
+      title: string;
+    }
+
+    interface FeHelperInfo {
+      root: string;
+      version: string;
+      tools: FeHelperTool[];
+    }
+
     interface ConfigurationExport {
       baseColor?: string;
       color?: string;

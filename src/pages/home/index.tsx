@@ -13,6 +13,7 @@ import {
   HardDrive,
   Layers,
   NotebookPen,
+  Puzzle,
   Terminal,
   Wrench,
 } from 'lucide-react';
@@ -55,6 +56,12 @@ const RUNTIME_TABS = [
     translation: false,
   },
   {
+    key: 'feHelper',
+    label: 'FeHelper',
+    icon: Puzzle,
+    translation: false,
+  },
+  {
     key: 'novel',
     label: 'Novel',
     icon: BookOpen,
@@ -91,17 +98,20 @@ const Home: React.FC = () => {
   const isNovel = pathname.startsWith('/novels');
   const isMemo = pathname.startsWith('/memos');
   const isItTools = pathname.startsWith('/it-tools');
+  const isFeHelper = pathname.startsWith('/fehelper');
   const activeRuntime: RuntimeTab = isItTools
     ? 'itTools'
-    : isNovel
-      ? 'novel'
-      : isMemo
-        ? 'memo'
-        : isCloudProject
-          ? 'cloudProject'
-          : isJdk
-            ? 'jdk'
-            : 'node';
+    : isFeHelper
+      ? 'feHelper'
+      : isNovel
+        ? 'novel'
+        : isMemo
+          ? 'memo'
+          : isCloudProject
+            ? 'cloudProject'
+            : isJdk
+              ? 'jdk'
+              : 'node';
   const activeRuntimes = RUNTIME_TABS_CONTENT.find(
     ({ path }) => path === pathname,
   )?.key;
@@ -275,6 +285,7 @@ function RuntimeNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
               else if (key === 'cloudProject') navigate('/cloud-project');
               else if (key === 'itTools') navigate('/it-tools');
               else if (key === 'memo') navigate('/memos');
+              else if (key === 'feHelper') navigate('/fehelper');
               else if (key === 'novel') navigate('/novels');
               else if (activeRuntime !== 'node') navigate('/versions');
             }}

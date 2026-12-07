@@ -57,6 +57,11 @@ const routes: RouteObject[] = [
         lazy: () => import('./pages/it-tools'),
         errorElement: <ErrorBoundary />,
       },
+      {
+        path: 'fehelper',
+        lazy: () => import('./pages/fehelper'),
+        errorElement: <ErrorBoundary />,
+      },
     ],
   },
 ];
