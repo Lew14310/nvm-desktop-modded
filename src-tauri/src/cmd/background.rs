@@ -11,7 +11,7 @@ use super::CmdResult;
 const LIST_API: &str = "https://api.wetab.link/api/wallpaper/video-list?pageNo=";
 /// 只允许下载这个域名，避免命令被当成任意下载器
 const VIDEO_HOST: &str = "https://video.wetab.link/";
-/// 列表接口每次最多给一页，先取第一页拿总页数
+/// 兜底页数上限，防止接口 totalPages 异常时无限翻页
 const MAX_PAGES: u32 = 10;
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,7 +75,10 @@ pub fn backgrounds_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// 在线壁纸列表（全部页合并），交给前端做缩略图列表
+/// 在线壁纸列表（全部页合并），交给前端做缩略图列表。
+///
+/// 注意接口的 `pageNo` 是 **0 起** 的：`pageNo=0` 拿前 50 条，`pageNo=1` 拿剩下的。
+/// 之前从 1 开始请求，等于跳过第一页，所以只显示了 8 个。
 #[tauri::command]
 pub async fn background_video_list() -> CmdResult<Vec<WallpaperVideo>> {
     list_videos().await.stringify_err()
@@ -83,10 +86,10 @@ pub async fn background_video_list() -> CmdResult<Vec<WallpaperVideo>> {
 
 async fn list_videos() -> Result<Vec<WallpaperVideo>> {
     let http = client()?;
-    let (mut videos, total_pages) = fetch_page(&http, 1).await?;
+    let (mut videos, total_pages) = fetch_page(&http, 0).await?;
     let total_pages = total_pages.clamp(1, MAX_PAGES);
 
-    for page_no in 2..=total_pages {
+    for page_no in 1..total_pages {
         match fetch_page(&http, page_no).await {
             Ok((mut more, _)) => videos.append(&mut more),
             // 后面的页挂了不影响已经拿到的，列表少一点也能用
