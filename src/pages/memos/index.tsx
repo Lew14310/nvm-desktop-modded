@@ -126,6 +126,19 @@ export const Component: React.FC = () => {
       cdn: '/vditor-cdn',
       lang: 'zh_CN',
       mode: 'wysiwyg',
+      // 跟随应用主题（html 上的 dark class），否则深色下文字与背景同色。
+      // theme 管工具栏/面板变量，preview.theme 才管正文颜色（.vditor-reset 是写死的深色）。
+      // vditor 的 d.ts 把 light 误标为 classic，运行时只认 dark/light
+      theme: (document.documentElement.classList.contains('dark')
+        ? 'dark'
+        : 'light') as 'classic',
+      preview: {
+        theme: {
+          current: document.documentElement.classList.contains('dark')
+            ? 'dark'
+            : 'light',
+        },
+      },
       // 容器是绝对定位的固定高度盒，100% 一定可解析；minHeight 兜底小窗口
       height: '100%',
       minHeight: 420,
@@ -206,6 +219,31 @@ export const Component: React.FC = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 应用切换亮/暗主题时同步编辑器主题（applyTheme 会改 html 的 class）
+  const [isDark, setIsDark] = useState(() =>
+    document.documentElement.classList.contains('dark'),
+  );
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      setIsDark(document.documentElement.classList.contains('dark'));
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (readyRef.current) {
+      // 两个参数分别对应面板变量与正文 content-theme
+      // vditor 的 d.ts 把 light 误标为 classic，运行时实际只认 dark/light
+      const theme = (isDark ? 'dark' : 'light') as Parameters<
+        Vditor['setTheme']
+      >[0];
+      vditorRef.current?.setTheme(theme, theme);
+    }
+  }, [isDark]);
 
   useEffect(() => {
     let cancelled = false;
