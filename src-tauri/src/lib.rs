@@ -137,6 +137,7 @@ pub fn run() {
             cmd::app::restart,
             cmd::app::exit_app,
             cmd::app::open_env_variables,
+            cmd::app::set_window_size,
             cmd::app::get_system_theme,
         ]);
 

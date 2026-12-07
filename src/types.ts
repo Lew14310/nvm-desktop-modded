@@ -13,3 +13,8 @@ export enum Closer {
   Minimize = 'minimize',
   Close = 'close',
 }
+
+export enum NavPosition {
+  Left = 'left',
+  Right = 'right',
+}

@@ -63,6 +63,16 @@ pub struct ISettings {
     /// default: 53333
     #[serde(default = "default_embed_server_port")]
     pub embed_server_port: Option<u16>,
+
+    /// runtime navigation position
+    /// `top`, `bottom`, `left` or `right`
+    pub nav_position: Option<String>,
+
+    /// tray panel width in logical pixels
+    pub window_width: Option<f64>,
+
+    /// tray panel height in logical pixels
+    pub window_height: Option<f64>,
 }
 
 #[cfg(windows)]
@@ -86,6 +96,8 @@ pub const DEFAULT_JDK_API: &str = "https://api.foojay.io/disco/v3.0";
 pub const DEFAULT_GITHUB_API: &str = "https://api.github.com";
 pub const DEFAULT_GITEE_API: &str = "https://gitee.com/api/v5";
 pub const DEFAULT_CLONE_PREFIX: &str = "";
+pub const DEFAULT_WINDOW_WIDTH: f64 = 650.0;
+pub const DEFAULT_WINDOW_HEIGHT: f64 = 550.0;
 
 impl ISettings {
     pub async fn new() -> Self {
@@ -121,6 +133,9 @@ impl ISettings {
             no_proxy: Some(false),
             theme: Some("system".into()),
             node_version_file: Some(".nvmdrc".into()),
+            nav_position: Some("left".into()),
+            window_width: Some(DEFAULT_WINDOW_WIDTH),
+            window_height: Some(DEFAULT_WINDOW_HEIGHT),
             ..Self::default()
         }
     }
@@ -172,6 +187,19 @@ impl ISettings {
         self.directory.clone()
     }
 
+    /// get the effective runtime navigation position
+    pub fn get_nav_position(&self) -> String {
+        self.nav_position.clone().unwrap_or_else(|| "left".into())
+    }
+
+    pub fn get_window_width(&self) -> f64 {
+        self.window_width.unwrap_or(DEFAULT_WINDOW_WIDTH)
+    }
+
+    pub fn get_window_height(&self) -> f64 {
+        self.window_height.unwrap_or(DEFAULT_WINDOW_HEIGHT)
+    }
+
     /// update settings config
     pub fn patch_settings(&mut self, patch: &Self) {
         macro_rules! patch {
@@ -197,6 +225,9 @@ impl ISettings {
         patch!(no_proxy);
         patch!(theme);
         patch!(embed_server_port);
+        patch!(nav_position);
+        patch!(window_width);
+        patch!(window_height);
     }
 }
 
@@ -217,6 +248,9 @@ pub struct ISettingsResponse {
     pub theme: Option<String>,
     pub node_version_file: Option<String>,
     pub embed_server_port: Option<u16>,
+    pub nav_position: Option<String>,
+    pub window_width: Option<f64>,
+    pub window_height: Option<f64>,
 }
 
 impl From<ISettings> for ISettingsResponse {
@@ -237,6 +271,9 @@ impl From<ISettings> for ISettingsResponse {
             theme: settings.theme,
             node_version_file: settings.node_version_file,
             embed_server_port: settings.embed_server_port,
+            nav_position: settings.nav_position,
+            window_width: settings.window_width,
+            window_height: settings.window_height,
         }
     }
 }

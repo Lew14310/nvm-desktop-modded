@@ -1,4 +1,4 @@
-import { Closer, SystemTheme, Themes } from '@/types';
+import { Closer, NavPosition, SystemTheme, Themes } from '@/types';
 
 type Platform =
   | 'aix'
@@ -85,6 +85,9 @@ declare global {
       theme: Themes;
       node_version_file?: string;
       embed_server_port?: number;
+      nav_position?: NavPosition;
+      window_width?: number;
+      window_height?: number;
     }
 
     // type UpdateInfo = ElectronUpdateInfo | "update-not-available";

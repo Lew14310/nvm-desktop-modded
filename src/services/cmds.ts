@@ -420,6 +420,16 @@ export function openEnvVariables() {
 }
 
 /**
+ * @description: Apply the tray panel size immediately
+ * @param {number} width logical pixels
+ * @param {number} height logical pixels
+ * @return {Promise<void>}
+ */
+export function applyWindowSize(width: number, height: number) {
+  return invoke<void>('set_window_size', { width, height });
+}
+
+/**
  * @description: Books on the local novels shelf, with reading percentages.
  * @return {Promise<Nvmd.NovelItem[]>}
  */

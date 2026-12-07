@@ -15,7 +15,7 @@ use tauri::{PhysicalPosition, Theme};
 /// 托盘面板统一无边框
 const DEFAULT_DECORATIONS: bool = false;
 
-/// 托盘面板尺寸（逻辑像素），调整面板大小只需改这两行
+/// 托盘面板尺寸（逻辑像素），可在设置中修改；这里是未配置时的默认值
 /// 面板是右下角的小弹窗，不是主窗口：控制在半屏宽以内，避免挡住桌面
 pub const TRAY_PANEL_WIDTH: f64 = 650.0;
 pub const TRAY_PANEL_HEIGHT: f64 = 550.0;
@@ -106,6 +106,16 @@ pub async fn create_window() -> Result<()> {
         _ => "light",
     };
 
+    // 面板尺寸来自设置；手动改 settings.json 写入非法值时回退默认
+    let panel_width = settings
+        .window_width
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(TRAY_PANEL_WIDTH);
+    let panel_height = settings
+        .window_height
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(TRAY_PANEL_HEIGHT);
+
     let initial_script = build_window_initial_script(settings, initial_theme_str);
 
     let mut builder = tauri::WebviewWindowBuilder::new(
@@ -115,9 +125,9 @@ pub async fn create_window() -> Result<()> {
     )
     .title("NVM-Desktop")
     .fullscreen(false)
-    .inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
-    .min_inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
-    .max_inner_size(TRAY_PANEL_WIDTH, TRAY_PANEL_HEIGHT)
+    .inner_size(panel_width, panel_height)
+    .min_inner_size(panel_width, panel_height)
+    .max_inner_size(panel_width, panel_height)
     .resizable(false)
     .decorations(DEFAULT_DECORATIONS)
     .skip_taskbar(true)
@@ -259,8 +269,10 @@ fn position_panel(
     let top = work.position.y as f64 / scale;
     let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
 
-    let width = TRAY_PANEL_WIDTH;
-    let height = TRAY_PANEL_HEIGHT;
+    // 按窗口当前实际尺寸定位，设置改尺寸后无需重启即生效
+    let size = window.inner_size()?;
+    let width = size.width as f64 / scale;
+    let height = size.height as f64 / scale;
 
     let min_x = left + TRAY_PANEL_GAP;
     let max_x = (right - width - TRAY_PANEL_GAP).max(min_x);
@@ -273,5 +285,44 @@ fn position_panel(
     let y = (bottom - height - TRAY_PANEL_GAP).max(top + TRAY_PANEL_GAP);
 
     window.set_position(tauri::LogicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/// 设置中修改窗口大小后立即生效：同步 inner/min/max 三个约束并重新贴边
+pub fn apply_window_size(width: f64, height: f64) -> Result<()> {
+    // settings.json 可能被手动编辑，这里做信任边界校验
+    const MIN_WIDTH: f64 = 400.0;
+    const MAX_WIDTH: f64 = 2000.0;
+    const MIN_HEIGHT: f64 = 300.0;
+    const MAX_HEIGHT: f64 = 1400.0;
+
+    anyhow::ensure!(
+        width.is_finite()
+            && height.is_finite()
+            && (MIN_WIDTH..=MAX_WIDTH).contains(&width)
+            && (MIN_HEIGHT..=MAX_HEIGHT).contains(&height),
+        "Window size out of range: {width}x{height}"
+    );
+
+    let Some(window) = handle::Handle::global().get_main_window() else {
+        anyhow::bail!("Main window not found");
+    };
+
+    let size = tauri::LogicalSize::new(width, height);
+    window.set_min_size(Some(size))?;
+    window.set_max_size(Some(size))?;
+    window.set_size(size)?;
+
+    // 保持水平中心不变，重新贴住工作区边缘；面板隐藏时 current_monitor 可能为空，跳过即可
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let position = window.outer_position()?;
+        let anchor = PhysicalPosition::new(
+            position.x as f64 + (width * scale) / 2.0,
+            position.y as f64 + height * scale,
+        );
+        position_panel(&window, &monitor, anchor)?;
+    }
+
     Ok(())
 }

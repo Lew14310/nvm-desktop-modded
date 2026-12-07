@@ -474,5 +474,10 @@
   "Settings-App": "Application",
   "Quit-Confirm": "Quit the app? Unsaved settings will be lost.",
   "Env-Vars": "Open system environment variables",
-  "Env-Vars-Failed": "Failed to open environment variables"
+  "Env-Vars-Failed": "Failed to open environment variables",
+  "Nav-Position": "Navigation position",
+  "Nav-Left": "Left",
+  "Nav-Right": "Right",
+  "Window-Width": "Window width",
+  "Window-Height": "Window height"
 }

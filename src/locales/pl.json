@@ -474,5 +474,10 @@
   "Settings-App": "Aplikacja",
   "Quit-Confirm": "Zakończyć aplikację? Niezapisane ustawienia zostaną utracone.",
   "Env-Vars": "Otwórz zmienne środowiskowe systemu",
-  "Env-Vars-Failed": "Nie udało się otworzyć zmiennych środowiskowych"
+  "Env-Vars-Failed": "Nie udało się otworzyć zmiennych środowiskowych",
+  "Nav-Position": "Pozycja nawigacji",
+  "Nav-Left": "Lewo",
+  "Nav-Right": "Prawo",
+  "Window-Width": "Szerokość okna",
+  "Window-Height": "Wysokość okna"
 }

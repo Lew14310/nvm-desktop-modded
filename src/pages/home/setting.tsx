@@ -61,6 +61,7 @@ import { UpdatePanel } from '@/components/update-panel';
 import { compareObject } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import {
+  applyWindowSize,
   getDataDirInfo,
   relaunch,
   resetDataDir,
@@ -69,7 +70,7 @@ import {
   gitRootSet,
   quitApp,
 } from '@/services/cmds';
-import { Closer, Themes } from '@/types';
+import { Closer, NavPosition, Themes } from '@/types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -139,6 +140,7 @@ export const DefaultEndpoints = {
 const formSchema = z.object({
   locale: z.string(),
   theme: z.enum(Themes),
+  nav_position: z.enum(NavPosition),
   closer: z.enum(Closer),
   coder: z.string(),
   node_version_file: z.string(),
@@ -190,6 +192,16 @@ const formSchema = z.object({
     .int('Port must be an integer')
     .min(3000, 'Port must be between 3000 and 65535.')
     .max(65535, 'Port must be between 3000 and 65535.'),
+  window_width: z
+    .number()
+    .int('Width must be an integer')
+    .min(400, 'Width must be between 400 and 2000.')
+    .max(2000, 'Width must be between 400 and 2000.'),
+  window_height: z
+    .number()
+    .int('Height must be an integer')
+    .min(300, 'Height must be between 300 and 1400.')
+    .max(1400, 'Height must be between 300 and 1400.'),
 });
 
 const Setting: React.FC<Props> = () => {
@@ -225,6 +237,9 @@ const Setting: React.FC<Props> = () => {
       port: '',
     },
     embed_server_port: settings.embed_server_port ?? 53333,
+    nav_position: settings.nav_position ?? NavPosition.Left,
+    window_width: settings.window_width ?? 650,
+    window_height: settings.window_height ?? 550,
   };
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -242,6 +257,7 @@ const Setting: React.FC<Props> = () => {
     const {
       locale: newLocale,
       theme: newTheme,
+      nav_position: newNavPosition,
       closer: newCloser,
       coder: newCoder,
       node_version_file: newNodeVersionFile,
@@ -253,10 +269,13 @@ const Setting: React.FC<Props> = () => {
       clone_prefix: newClonePrefix,
       proxy: newProxy,
       embed_server_port: newEmbedServerPort,
+      window_width: newWindowWidth,
+      window_height: newWindowHeight,
     } = values;
     if (
       settings.locale === newLocale &&
       settings.theme === newTheme &&
+      (settings.nav_position ?? NavPosition.Left) === newNavPosition &&
       settings.closer === newCloser &&
       settings.coder === newCoder &&
       settings.node_version_file === newNodeVersionFile &&
@@ -268,7 +287,9 @@ const Setting: React.FC<Props> = () => {
       (settings.clone_prefix ?? DefaultEndpoints.clonePrefix) ===
         newClonePrefix &&
       compareObject(settings.proxy, newProxy) &&
-      settings.embed_server_port === newEmbedServerPort
+      settings.embed_server_port === newEmbedServerPort &&
+      (settings.window_width ?? 650) === newWindowWidth &&
+      (settings.window_height ?? 550) === newWindowHeight
     ) {
       setLoading(false);
       setOpen(false);
@@ -309,6 +330,7 @@ const Setting: React.FC<Props> = () => {
       await updateSetting({
         locale: newLocale,
         theme: newTheme,
+        nav_position: newNavPosition,
         closer: newCloser,
         coder: newCoder,
         node_version_file: newNodeVersionFile,
@@ -320,7 +342,16 @@ const Setting: React.FC<Props> = () => {
         clone_prefix: newClonePrefix,
         proxy: newProxy,
         embed_server_port: newEmbedServerPort,
+        window_width: newWindowWidth,
+        window_height: newWindowHeight,
       });
+      // 尺寸变了立即生效，不用重启
+      if (
+        (settings.window_width ?? 650) !== newWindowWidth ||
+        (settings.window_height ?? 550) !== newWindowHeight
+      ) {
+        await applyWindowSize(newWindowWidth, newWindowHeight);
+      }
       setOpen(false);
     } catch (error) {
       toast.error(error);
@@ -622,6 +653,112 @@ const Setting: React.FC<Props> = () => {
                       </Field>
                     )}
                   />
+                  <Controller
+                    name='nav_position'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel className='text-xs font-medium'>
+                          {t('Nav-Position')}
+                        </FieldLabel>
+                        <RadioGroup
+                          name={field.name}
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          className='grid-cols-2 gap-2'
+                        >
+                          {[
+                            { value: NavPosition.Left, label: t('Nav-Left') },
+                            { value: NavPosition.Right, label: t('Nav-Right') },
+                          ].map(({ value, label }) => (
+                            <FieldLabel
+                              key={value}
+                              htmlFor={`form-setting-nav-${value}`}
+                              className='min-w-0 cursor-pointer rounded-lg border-0! bg-inset-70 has-data-checked:bg-primary/10! focus-within:ring-2 focus-within:ring-ring'
+                            >
+                              <Field
+                                orientation='horizontal'
+                                className='justify-center gap-2 px-2.5! py-3! **:data-[slot=field-label]:text-xs'
+                              >
+                                <RadioGroupItem
+                                  value={value}
+                                  id={`form-setting-nav-${value}`}
+                                />
+                                <FieldContent>
+                                  <FieldTitle>{label}</FieldTitle>
+                                </FieldContent>
+                              </Field>
+                            </FieldLabel>
+                          ))}
+                        </RadioGroup>
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
+                  <div className='grid grid-cols-2 gap-3'>
+                    <Controller
+                      name='window_width'
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor='form-setting-window-width'
+                            className='text-xs font-medium'
+                          >
+                            {t('Window-Width')}
+                          </FieldLabel>
+                          <Input
+                            id='form-setting-window-width'
+                            type='number'
+                            min={400}
+                            max={2000}
+                            step={1}
+                            className='h-9 border-0 bg-inset-70 shadow-none'
+                            aria-invalid={fieldState.invalid}
+                            value={Number.isNaN(field.value) ? '' : field.value}
+                            onChange={(event) =>
+                              field.onChange(event.target.valueAsNumber)
+                            }
+                          />
+                          {fieldState.invalid && (
+                            <FieldError errors={[fieldState.error]} />
+                          )}
+                        </Field>
+                      )}
+                    />
+                    <Controller
+                      name='window_height'
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel
+                            htmlFor='form-setting-window-height'
+                            className='text-xs font-medium'
+                          >
+                            {t('Window-Height')}
+                          </FieldLabel>
+                          <Input
+                            id='form-setting-window-height'
+                            type='number'
+                            min={300}
+                            max={1400}
+                            step={1}
+                            className='h-9 border-0 bg-inset-70 shadow-none'
+                            aria-invalid={fieldState.invalid}
+                            value={Number.isNaN(field.value) ? '' : field.value}
+                            onChange={(event) =>
+                              field.onChange(event.target.valueAsNumber)
+                            }
+                          />
+                          {fieldState.invalid && (
+                            <FieldError errors={[fieldState.error]} />
+                          )}
+                        </Field>
+                      )}
+                    />
+                  </div>
                   <Controller
                     name='closer'
                     control={form.control}

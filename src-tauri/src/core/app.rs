@@ -32,6 +32,11 @@ pub fn open_logs_dir() -> Result<()> {
     Ok(())
 }
 
+/// apply the tray panel size from settings immediately
+pub fn set_window_size(width: f64, height: f64) -> Result<()> {
+    crate::utils::resolve::apply_window_size(width, height)
+}
+
 pub fn get_system_theme() -> Result<String> {
     let theme = match detect_system_theme() {
         Ok(SystemTheme::Dark) => "dark",
@@ -77,6 +82,18 @@ pub fn hide() {
 }
 
 pub fn restart(app_handle: &tauri::AppHandle) -> Result<()> {
+    // In dev (`tauri dev`) a real process restart orphans the app: the CLI
+    // exits when its child dies, taking the Vite dev server down with it. The
+    // relaunched binary then loads `devUrl` from a dead server, so every
+    // lazily-imported route fails and only the statically bundled ones work.
+    // Reloading the webview gives the same fresh start without breaking dev.
+    if tauri::is_dev() {
+        if let Some(window) = handle::Handle::global().get_main_window() {
+            window.eval("window.location.reload()")?;
+        }
+        return Ok(());
+    }
+
     handle::Handle::global().set_is_exiting();
     app_handle.restart()
 }

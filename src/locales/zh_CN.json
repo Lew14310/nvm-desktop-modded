@@ -474,5 +474,10 @@
   "Settings-App": "应用控制",
   "Quit-Confirm": "确定要退出应用吗？未保存的设置将丢失。",
   "Env-Vars": "打开系统环境变量",
-  "Env-Vars-Failed": "打开环境变量设置失败"
+  "Env-Vars-Failed": "打开环境变量设置失败",
+  "Nav-Position": "导航位置",
+  "Nav-Left": "左",
+  "Nav-Right": "右",
+  "Window-Width": "窗口宽度",
+  "Window-Height": "窗口高度"
 }

@@ -20,6 +20,8 @@ import { toast } from 'sonner';
 
 import { cn, getSystem } from '@/lib/utils';
 import { getCurrent } from '@/services/api';
+import { useAppContext } from '@/app-context';
+import { NavPosition } from '@/types';
 import { useTranslation } from 'react-i18next';
 
 const Tip = lazy(() => import('./tip'));
@@ -62,9 +64,13 @@ type RuntimeTab = (typeof RUNTIME_TABS)[number]['key'];
 const Home: React.FC = () => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
+  const { settings } = useAppContext();
 
-  const platform = getSystem();
+  // Old settings may still hold `top`/`bottom`; anything but `right` falls back left.
+  const navPosition =
+    settings.nav_position === NavPosition.Right
+      ? NavPosition.Right
+      : NavPosition.Left;
   // The runtime lives in the URL, so switching tabs is a real page switch.
   const isJdk = pathname.startsWith('/jdk');
   const isCloudProject = pathname.startsWith('/cloud-project');
@@ -116,105 +122,14 @@ const Home: React.FC = () => {
 
   return (
     <SidebarProvider className='h-svh min-h-0 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
-      <div className='flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2 md:pl-0'>
-        <header
-          data-tauri-drag-region
-          className={cn(
-            surfaceClassName,
-            ' flex h-10 shrink-0 select-none items-center justify-between rounded-xl px-4 text-xs text-muted-foreground ',
-            platform === 'macos' && 'pr-2 sm:pr-2',
-          )}
-        >
-          <div className='flex min-w-0 items-center gap-3'>
-            <div
-              role='tablist'
-              aria-label='Runtime'
-              className='flex shrink-0 items-center gap-1'
-            >
-              {RUNTIME_TABS.map(({ key, label, icon: Icon, translation }) => {
-                const selected = activeRuntime === key;
-                return (
-                  <Button
-                    key={key}
-                    role='tab'
-                    aria-selected={selected}
-                    data-state={selected ? 'active' : 'inactive'}
-                    variant='ghost'
-                    size='sm'
-                    onClick={() => {
-                      if (key === 'jdk') navigate('/jdk');
-                      else if (key === 'cloudProject')
-                        navigate('/cloud-project');
-                      else if (key === 'novel') navigate('/novels');
-                      else if (activeRuntime !== 'node') navigate('/versions');
-                    }}
-                    className={cn(
-                      'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
-                      selected
-                        ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
-                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                    )}
-                  >
-                    <Icon
-                      className='size-3.5'
-                      strokeWidth={1.7}
-                      aria-hidden='true'
-                    />
-                    {translation ? t(key) : label}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className=' flex'>
-            {platform !== 'macos' && (
-              <div className='flex'>
-                {[
-                  ...(platform === 'windows'
-                    ? [{ key: 'env-vars', component: <EnvVarsButton /> }]
-                    : []),
-                  {
-                    key: 'update',
-                    component: <UpdateButton />,
-                  },
-                  {
-                    key: 'theme',
-                    component: <ThemeCustomizer />,
-                  },
-                  {
-                    key: 'tip',
-                    component: <Tip />,
-                  },
-                  {
-                    key: 'configuration',
-                    component: <Configuration />,
-                  },
-                  {
-                    key: 'setting',
-                    component: <Setting />,
-                  },
-                ].map(({ key, component }) => (
-                  <div key={key}>{component}</div>
-                ))}
-                {/*<Button*/}
-                {/*  size='icon'*/}
-                {/*  variant='ghost'*/}
-                {/*  className='w-9 motion-reduce:transition-none'*/}
-                {/*  aria-label={t('Close')}*/}
-                {/*  title={t('Close')}*/}
-                {/*  onClick={windowClose}*/}
-                {/*>*/}
-                {/*  <XIcon aria-hidden='true' strokeWidth={1.5} />*/}
-                {/*</Button>*/}
-              </div>
-            )}
-          </div>
-        </header>
+      <div className='flex min-h-0 min-w-0 flex-1 gap-2 p-2 md:pl-0'>
+        {navPosition === NavPosition.Left && (
+          <HeaderNav activeRuntime={activeRuntime} />
+        )}
         <main
           className={cn(
             surfaceClassName,
-            'min-h-0 flex-1 overflow-hidden rounded-xl px-4 pt-2 ',
+            'min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl px-4 pt-2',
           )}
         >
           <div className='flex flex-wrap items-center gap-2'>
@@ -275,10 +190,88 @@ const Home: React.FC = () => {
             <Outlet />
           </div>
         </main>
+        {navPosition === NavPosition.Right && (
+          <HeaderNav activeRuntime={activeRuntime} />
+        )}
       </div>
     </SidebarProvider>
   );
 };
+
+function HeaderNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
+  const platform = getSystem();
+
+  return (
+    <header
+      data-tauri-drag-region
+      className={cn(
+        surfaceClassName,
+        'flex h-full w-40 shrink-0 select-none flex-col rounded-xl p-2',
+      )}
+    >
+      <RuntimeNav activeRuntime={activeRuntime} />
+      {platform !== 'macos' && (
+        <div className='mt-auto flex flex-wrap justify-center gap-1 border-t border-border/50 pt-2'>
+          {[
+            ...(platform === 'windows'
+              ? [{ key: 'env-vars', component: <EnvVarsButton /> }]
+              : []),
+            { key: 'update', component: <UpdateButton /> },
+            { key: 'theme', component: <ThemeCustomizer /> },
+            { key: 'tip', component: <Tip /> },
+            { key: 'configuration', component: <Configuration /> },
+            { key: 'setting', component: <Setting /> },
+          ].map(({ key, component }) => (
+            <div key={key}>{component}</div>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function RuntimeNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  return (
+    <div
+      role='tablist'
+      aria-label='Runtime'
+      className='flex min-h-0 flex-col gap-1'
+    >
+      {RUNTIME_TABS.map(({ key, label, icon: Icon, translation }) => {
+        const selected = activeRuntime === key;
+        return (
+          <Button
+            key={key}
+            role='tab'
+            aria-selected={selected}
+            data-state={selected ? 'active' : 'inactive'}
+            variant='ghost'
+            size='sm'
+            onClick={() => {
+              if (key === 'jdk') navigate('/jdk');
+              else if (key === 'cloudProject') navigate('/cloud-project');
+              else if (key === 'novel') navigate('/novels');
+              else if (activeRuntime !== 'node') navigate('/versions');
+            }}
+            className={cn(
+              'h-9 w-full justify-start gap-2 rounded-lg px-3 text-xs',
+              'font-medium tracking-wide transition-colors motion-reduce:transition-none',
+              selected
+                ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
+                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+            )}
+          >
+            <Icon className='size-4' strokeWidth={1.7} aria-hidden='true' />
+            {translation ? t(key) : label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
 
 function SidebarLink({ onClick, ...props }: React.ComponentProps<typeof Link>) {
   const { isMobile, setOpenMobile } = useSidebar();

@@ -30,3 +30,9 @@ pub fn exit_app() -> CmdResult<()> {
 pub fn open_env_variables() -> CmdResult<()> {
     app::open_env_variables().stringify_err()
 }
+
+/// apply the tray panel size immediately (validated + clamped by resolve)
+#[tauri::command]
+pub fn set_window_size(width: f64, height: f64) -> CmdResult<()> {
+    app::set_window_size(width, height).stringify_err()
+}
