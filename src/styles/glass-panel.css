@@ -77,6 +77,29 @@
   ) !important;
 }
 
+/* 关掉动态背景：面板不铺任何底色，窗口是 transparent 的，桌面直接透出来。
+   卡片仍保留半透明，否则内容会散在桌面上完全读不清。 */
+.nvmd-clear-bg .glass-panel {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nvmd-clear-bg [class*='bg-surface-'] {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) calc(var(--nvmd-card-alpha) * 1%),
+    transparent
+  ) !important;
+}
+.nvmd-clear-bg [class*='bg-surface-']:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) calc(var(--nvmd-card-alpha) * 1% + 14%),
+    transparent
+  ) !important;
+}
+
 /* A 70% sheet is unreadable when the engine ignores backdrop filters and the
    desktop is busy, so that fallback keeps a denser fill. */
 @supports not (

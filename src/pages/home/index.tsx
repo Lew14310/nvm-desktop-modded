@@ -154,7 +154,8 @@ const Home: React.FC = () => {
       <div
         className={cn(
           'relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl',
-          bgState.enabled && 'nvmd-video-bg',
+          // 开视频背景 → 玻璃压在视频上；关掉 → 不铺底，直接透出桌面
+          bgState.enabled ? 'nvmd-video-bg' : 'nvmd-clear-bg',
         )}
       >
         {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
