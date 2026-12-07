@@ -20,14 +20,16 @@ Work on a legacy service, a new application, and a collection of related reposit
 
 Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in your terminal for commands and scripts.
 
-| Capability         | What it gives you                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| Version management | Browse releases, choose an architecture, install, and uninstall Node.js.                        |
-| Project runtimes   | Assign a version to a project folder instead of changing the global default.                    |
-| Project groups     | Keep related projects on a shared version and change it from one place.                         |
-| GUI and CLI        | Manage versions visually or from the terminal.                                                  |
-| Appearance         | Light, dark, and system modes with base palettes, accents, full themes, and adjustable corners. |
-| Configuration      | Customize mirrors, proxies, project defaults, and import/export options.                        |
+| Capability         | What it gives you                                                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Version management | Browse releases, choose an architecture, install, and uninstall Node.js.                                                           |
+| Project runtimes   | Assign a version to a project folder instead of changing the global default.                                                       |
+| Project groups     | Keep related projects on a shared version and change it from one place.                                                            |
+| GUI and CLI        | Manage versions visually or from the terminal.                                                                                     |
+| Bookmarks          | Site icons cached locally, drag-to-reorder, pinnable as navigation entries.                                                        |
+| Memos              | Multiple Markdown notes, auto-saved, ready when you are.                                                                           |
+| Appearance         | Light / dark / system modes, base palettes, accents, full themes, adjustable corners, and a video background with tunable opacity. |
+| Configuration      | Customize mirrors, proxies, project defaults, and import/export options.                                                           |
 
 ## What this fork adds
 
@@ -35,16 +37,19 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 
 ### Already shipped
 
-| Area            | What changed                                                                                                                                                                                                                                                   |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Interface       | Glass main window (native frost + translucent panels), card-based version / project / group lists, page and drawer animations, theme panel moved into a right drawer, default theme applied on first launch, updater repointed to this repo's GitHub Releases. |
-| Version catalog | Cards grouped by major release with a drawer for the patch releases; the data source (`nodejs.org/dist/index.json`) is shown in the footer; refresh, install, uninstall and version switching still work as before.                                            |
-| Installed       | Card list with apply / uninstall on the card itself; uninstalling asks for confirmation.                                                                                                                                                                       |
-| Projects        | Custom display name (the folder keeps its real name), alias and project name shown together, Chinese date format, open in WebStorm / VS Code, package manager detected from the lockfile, and a terminal button that can run any `package.json` script.        |
-| Groups          | Card-based groups with drag-to-reorder, creation and shared version switching.                                                                                                                                                                                 |
-| Cloud projects  | Multiple Git accounts matched by host with a default fallback, GitHub / Gitee repository lists with one-click clone, workspace scanning, frontend / Java detection, removal to the recycle bin, and a browser link per repository.                             |
-| Novels          | Import local `.txt` files or a whole folder, automatic chapter detection (GBK and UTF-8), per-chapter reading percentage, whole-book progress weighted by chapter length, auto-advance at the end of a chapter, and a resizable / collapsible shelf.           |
-| JDK             | Oracle JDK and OpenJDK (Eclipse Temurin) side by side, major cards with a patch-release drawer, and **in-app downloads** with byte-level progress into `~/.nvmd/jdk`; installed / projects / groups tabs are next.                                             |
+| Area             | What changed                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Interface        | Glass main window over a looping video background (turn the video off and the panel goes fully transparent), card-based version / project / group lists, page and drawer motion, theme panel moved into a right drawer with language and light/dark switching, global shortcut, updater repointed to this repo's GitHub Releases. |
+| Bookmarks        | Locally cached site icons, drag-to-reorder, pin to the navigation bar, browser-bookmark import, and grouping. Opened as the default page.                                                                                                                                                                                         |
+| Memos            | Multiple Markdown notes with a list + editor split view, auto-save, and file export.                                                                                                                                                                                                                                              |
+| Video background | Bundled default clip plus an online wallpaper list downloaded on demand, or your own local video; panel / card opacity and background blur are adjustable, and turning it off makes the window see-through.                                                                                                                       |
+| Version catalog  | Cards grouped by major release with a drawer for the patch releases; the data source (`nodejs.org/dist/index.json`) is shown in the footer; refresh, install, uninstall and version switching still work as before.                                                                                                               |
+| Installed        | Card list with apply / uninstall on the card itself; uninstalling asks for confirmation.                                                                                                                                                                                                                                          |
+| Projects         | Custom display name (the folder keeps its real name), alias and project name shown together, Chinese date format, open in WebStorm / VS Code, package manager detected from the lockfile, and a terminal button that can run any `package.json` script.                                                                           |
+| Groups           | Card-based groups with drag-to-reorder, creation and shared version switching.                                                                                                                                                                                                                                                    |
+| Cloud projects   | Multiple Git accounts matched by host with a default fallback, GitHub / Gitee repository lists with one-click clone, workspace scanning, frontend / Java detection, removal to the recycle bin, and a browser link per repository.                                                                                                |
+| Novels           | Import local `.txt` files or a whole folder, automatic chapter detection (GBK and UTF-8), per-chapter reading percentage, whole-book progress weighted by chapter length, auto-advance at the end of a chapter, and a resizable / collapsible shelf.                                                                              |
+| JDK              | Oracle JDK and OpenJDK (Eclipse Temurin) side by side, major cards with a patch-release drawer, and **in-app downloads** with byte-level progress into `~/.nvmd/jdk`; installed / projects / groups tabs are next.                                                                                                                |
 
 ### Roadmap
 
@@ -59,38 +64,37 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 
 ## Screenshots
 
-**Screenshots of this fork**
+**Bookmarks — the default page, icons cached locally and pinnable**
 
 <p align="center">
-  <img src="./docs/images/fork/panel.png" alt="Main panel — pops out at the bottom-right" width="80%" />
+  <img src="./docs/images/fork/bookmarks.jpg" alt="Bookmarks — default page with cached icons and pinned navigation" width="80%" />
 </p>
 
 **Node.js: all versions / installed**
 
 <p align="center">
-  <img src="./docs/images/fork/versions.png" alt="All versions — card catalog" width="49%" />
-  <img src="./docs/images/fork/installed.png" alt="Installed — card list" width="49%" />
+  <img src="./docs/images/fork/versions.jpg" alt="All versions — card catalog grouped by major release" width="49%" />
+  <img src="./docs/images/fork/installed.jpg" alt="Installed — local versions with one-click switching" width="49%" />
 </p>
 
 **Projects and groups**
 
 <p align="center">
-  <img src="./docs/images/fork/projects.png" alt="Projects — custom names, editors and terminal" width="49%" />
-  <img src="./docs/images/fork/groups.png" alt="Groups — card-based groups" width="49%" />
+  <img src="./docs/images/fork/projects.jpg" alt="Projects — custom names, editors and terminal" width="49%" />
+  <img src="./docs/images/fork/groups.jpg" alt="Groups — card-based groups" width="49%" />
 </p>
 
-**Cloud projects and Git accounts**
+**Cloud projects and memos**
 
 <p align="center">
-  <img src="./docs/images/fork/cloud-projects.png" alt="Cloud projects — remote repository list" width="49%" />
-  <img src="./docs/images/fork/git-accounts.png" alt="Accounts — multiple Git accounts and a default" width="49%" />
+  <img src="./docs/images/fork/cloud-projects.png" alt="Cloud projects — remote repositories with one-click clone" width="49%" />
+  <img src="./docs/images/fork/memos.png" alt="Memos — Markdown editor" width="49%" />
 </p>
 
-**JDK and novels**
+**Novels**
 
 <p align="center">
-  <img src="./docs/images/fork/jdk.png" alt="JDK — Oracle and OpenJDK catalog" width="49%" />
-  <img src="./docs/images/fork/novels.png" alt="Novels — local shelf with reading progress" width="49%" />
+  <img src="./docs/images/fork/novels.jpg" alt="Novels — local shelf with reading progress" width="80%" />
 </p>
 
 ## Quick start
@@ -180,11 +184,11 @@ After changing versions in the terminal, refresh the relevant page in the app to
 
 ## Make it yours
 
-The controls at the bottom of the sidebar open appearance, Tip, configuration, settings, and app updates.
+The controls at the bottom of the sidebar open theme, Tip, configuration, settings, and app updates.
 
-**Appearance.** Use a Base Color on its own, add an Accent Color, or choose a Full Theme. Accent colors and full themes are alternative choices. Adjust the corner radius in the theme customizer and choose light, dark, or system mode in Settings.
+**Theme.** The theme drawer on the right switches language and light / dark / system mode, lets you use a Base Color on its own or pick a Full Theme, and adjusts the corner radius. The same panel holds the **video background**: toggle it on or off, drag panel opacity, card opacity, and background blur, pick a wallpaper from the online list (downloaded on demand), or choose a local video file. The reset button restores the default look.
 
-**Settings.** Configure language, window-close behavior, the editor command, project version filename, installation directory, download mirrors, and proxy access.
+**Settings.** Configure window size, the global shortcut (default `Alt+Space`; a shortcut-triggered panel lands horizontally centered and slightly below the middle of the screen, while the tray icon still opens it at the bottom-right), window-close behavior, the editor command, project version filename, installation directory, download mirrors, and proxy access.
 
 **Configuration.** Export your settings, appearance, and project/group configuration, or import a saved configuration. Project import can optionally synchronize version files. Configuration export is not a backup of installed Node.js runtimes or project source files.
 
@@ -244,6 +248,10 @@ pnpm dev
 ```
 
 `pnpm check` prepares the bundled command-line resources. It also generates `runtime-manifest.json`; startup compares its bundle ID with the local `runtime-state.json` and synchronizes missing or outdated runtime files without hashing binaries. Use `pnpm check --force` to refresh cached resources. `pnpm dev` launches the desktop development app. For frontend-only work, use `pnpm ui:dev`; native Tauri operations require the desktop app.
+
+<p align="center">
+  <img src="./docs/images/fork/dev-setup.jpg" alt="Local development — the desktop app running under Tauri dev" width="80%" />
+</p>
 
 Before submitting a pull request:
 
