@@ -1,15 +1,40 @@
 /**
  * 面板显隐动画。
  *
- * 只动 opacity / transform：视频背景上还有 backdrop-filter，动滤镜会让整窗重绘。
- * 用 animation + `both` 而不是 transition —— 首帧就落在 from 上，不会先闪一整帧完整内容；
- * 万一事件没到，class 不存在，面板也是正常可见的，不会卡在透明状态。
+ * 只动 opacity / transform：视频背景上有 backdrop-filter，用 3D 变换（rotateX）
+ * 会把毛玻璃拍平，所以全部走 2D，靠「大位移 + 弹性过冲 + 内容错峰」出效果。
+ *
+ * 用 animation + `both` 而不是常驻 transition：首帧就落在 from 上，不会先闪一整帧
+ * 完整内容；万一信号没到，class 不存在，面板也是正常可见的，不会卡成透明。
+ *
+ * 不做 prefers-reduced-motion 降级：这里是纯位移/缩放、没有旋转和视差，是产品
+ * 明确要求的强动效。系统关掉动画时也照样播，否则面板会像被硬拍出来。
  */
 
+/* 外壳：从下方狠狠弹起来，冲过目标再落回 */
 @keyframes nvmd-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateY(64px) scale(0.84);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.03);
+  }
+  78% {
+    transform: translateY(4px) scale(0.993);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 内容比外壳晚一步落位，形成层次 */
+@keyframes nvmd-panel-content-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.972);
+    transform: translateY(18px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -17,34 +42,30 @@
   }
 }
 
-/* 收起要干脆，比进场快 */
+/* 收起：加速下坠，干脆 */
 @keyframes nvmd-panel-out {
-  from {
+  0% {
     opacity: 1;
     transform: none;
   }
-  to {
+  100% {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(36px) scale(0.9);
   }
 }
 
 .nvmd-panel-enter #root {
-  animation: nvmd-panel-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: nvmd-panel-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nvmd-panel-enter #root main {
+  animation: nvmd-panel-content-in 380ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .nvmd-panel-leaving #root {
-  animation: nvmd-panel-out 130ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: nvmd-panel-out 200ms cubic-bezier(0.7, 0, 0.84, 0) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nvmd-panel-enter #root,
-  .nvmd-panel-leaving #root {
-    animation: none;
-    transform: none;
-  }
-
-  .nvmd-panel-leaving #root {
-    opacity: 0;
-  }
+.nvmd-panel-leaving #root main {
+  animation: nvmd-panel-out 160ms cubic-bezier(0.7, 0, 0.84, 0) both;
 }

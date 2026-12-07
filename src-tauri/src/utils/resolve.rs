@@ -25,7 +25,7 @@ const TRAY_PANEL_GAP: f64 = 8.0;
 /// 失焦收起后，忽略紧接着的托盘点击，避免面板关不掉
 const TOGGLE_GUARD_MS: u64 = 300;
 /// 退场动画时长（毫秒），必须与 `src/styles/panel-motion.css` 里的过渡时间一致
-const PANEL_HIDE_ANIM_MS: u64 = 130;
+const PANEL_HIDE_ANIM_MS: u64 = 200;
 /// 面板显示时前端要播进场动画
 pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
 /// 面板即将隐藏，前端先播退场动画
@@ -145,6 +145,7 @@ pub async fn create_window() -> Result<()> {
 
         trace_err!(window.show(), "set win visible");
         trace_err!(window.set_focus(), "set win focus");
+        let _ = window.emit(PANEL_SHOWN_EVENT, ());
         return Ok(());
     }
 
@@ -294,12 +295,6 @@ pub fn hide_panel() {
     AsyncHandler::spawn(|| async {
         tokio::time::sleep(Duration::from_millis(PANEL_HIDE_ANIM_MS)).await;
         if let Some(window) = handle::Handle::global().get_main_window() {
-            // 退场这 130ms 里用户又把面板点回来了，就别藏了，播一次进场收场
-            if window.is_focused().unwrap_or(false) {
-                HIDING.store(false, Ordering::Relaxed);
-                let _ = window.emit(PANEL_SHOWN_EVENT, ());
-                return;
-            }
             let _ = window.hide();
         }
         HIDING.store(false, Ordering::Relaxed);

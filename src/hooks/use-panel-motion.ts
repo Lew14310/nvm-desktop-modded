@@ -1,11 +1,16 @@
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect } from 'react';
 
 const ENTER = 'nvmd-panel-enter';
 const LEAVING = 'nvmd-panel-leaving';
 
-/** 与 `panel-motion.css` 的退场时长一致（130ms，留 30ms 余量） */
-const LEAVE_MS = 160;
+/** 与后端 PANEL_HIDE_ANIM_MS / CSS 退场时长一致（200ms，留 30ms 余量） */
+const LEAVE_MS = 230;
+
+/** 多个信号（后端事件 / 焦点 / 可见性）可能同时到，只播一次 */
+const TRIGGER_GAP_MS = 180;
+let lastTriggered = 0;
 
 /**
  * 重播一次 CSS animation：移除 → 强制重排 → 加回，否则同名 class 不会重新触发。
@@ -18,16 +23,29 @@ function replay(state: string) {
   root.classList.add(state);
 }
 
+/** 面板重新出现时播进场；节流掉重复信号 */
+function playEnter() {
+  const now = Date.now();
+  if (now - lastTriggered < TRIGGER_GAP_MS) return;
+  lastTriggered = now;
+  replay(ENTER);
+}
+
 /** StrictMode 下 effect 会跑两遍，首屏动画只播一次 */
 let booted = false;
 
 /**
  * 托盘 / 快捷键唤起面板时的进出场动画。
  *
- * 后端在 show 之后发 `nvmd-panel-shown`，在 hide 之前发 `nvmd-panel-leaving`
- * 并等 130ms 再真正隐藏窗口，这样退场动画才看得见。
+ * 进场挂了四路信号，任何一路到达都能播：
+ *   1. 后端 show 之后的 `nvmd-panel-shown`
+ *   2. Tauri 窗口 `onFocusChanged`（Rust 侧窗口事件，最稳）
+ *   3. DOM `window.focus`
+ *   4. `visibilitychange` 回到 visible
  *
- * 即使事件全丢了也不会坏：没有 class 时面板就是正常显示的样子。
+ * 退场只能靠后端：`nvmd-panel-leaving` 发完要等 200ms 才真正 hide，动画才看得见。
+ *
+ * 即使信号全丢也不会坏：没有 class 时面板就是正常显示的样子。
  */
 export function usePanelMotion() {
   useEffect(() => {
@@ -35,11 +53,24 @@ export function usePanelMotion() {
     let disposed = false;
     const unlistens: Array<() => void> = [];
 
+    const onFocus = () => playEnter();
+    const onVisible = () => {
+      if (!document.hidden) playEnter();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+
     void (async () => {
-      const offShown = await listen('nvmd-panel-shown', () => {
-        window.clearTimeout(timer);
-        replay(ENTER);
-      });
+      // 任何一路监听失败都不该拖垮其余的，逐个兜住
+      const noop = () => {};
+      const offShown = await listen('nvmd-panel-shown', playEnter).catch(
+        () => noop,
+      );
+      const offFocus = await getCurrentWindow()
+        .onFocusChanged(({ payload: focused }) => {
+          if (focused) playEnter();
+        })
+        .catch(() => noop);
       const offLeaving = await listen('nvmd-panel-leaving', () => {
         replay(LEAVING);
         // 窗口这时已经藏了，把 class 清掉留住正常态
@@ -51,10 +82,11 @@ export function usePanelMotion() {
 
       if (disposed) {
         offShown();
+        offFocus();
         offLeaving();
         return;
       }
-      unlistens.push(offShown, offLeaving);
+      unlistens.push(offShown, offFocus, offLeaving);
 
       // 首屏也来一下，窗口出来时不至于硬邦邦地砸在屏幕上
       if (!booted) {
@@ -66,6 +98,8 @@ export function usePanelMotion() {
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
       unlistens.forEach((off) => off());
     };
   }, []);
