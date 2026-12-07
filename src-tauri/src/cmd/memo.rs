@@ -53,9 +53,53 @@ fn memo_path(name: &str) -> Result<PathBuf> {
 #[tauri::command]
 pub fn memo_list() -> CmdResult<Vec<MemoItem>> {
     let dir = memos_dir().stringify_err()?;
-    let mut items = Vec::new();
+    list_inner(&dir)
+}
 
-    for entry in fs::read_dir(&dir).stringify_err()?.flatten() {
+#[tauri::command]
+pub fn memo_read(name: String) -> CmdResult<String> {
+    fs::read_to_string(memo_path(&name).stringify_err()?).stringify_err()
+}
+
+/// write the memo body, return the stored file stem for the UI to select
+#[tauri::command]
+pub fn memo_save(name: String, content: String) -> CmdResult<String> {
+    let path = memo_path(&name).stringify_err()?;
+    fs::write(&path, content).stringify_err()?;
+    Ok(path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string())
+}
+
+/// import picked .md files by absolute path (the HTML file input is
+/// unreliable inside the WebView, so the dialog plugin yields paths);
+/// returns the refreshed shelf, newest first
+#[tauri::command]
+pub fn memo_import(paths: Vec<String>) -> CmdResult<Vec<MemoItem>> {
+    let dir = memos_dir().stringify_err()?;
+    for raw in &paths {
+        let source = PathBuf::from(raw);
+        let stem = source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(str::to_string)
+            .unwrap_or_default();
+        let Ok(cleaned) = sanitize(&stem) else {
+            continue;
+        };
+        let bytes = fs::read(&source).map_err(|e| format!("{cleaned}: {e}"))?;
+        let content = String::from_utf8_lossy(&bytes).into_owned();
+        fs::write(dir.join(format!("{cleaned}.md")), content)
+            .map_err(|e| format!("{cleaned}: {e}"))?;
+    }
+    list_inner(&dir)
+}
+
+fn list_inner(dir: &std::path::Path) -> CmdResult<Vec<MemoItem>> {
+    let mut items = Vec::new();
+    for entry in fs::read_dir(dir).stringify_err()?.flatten() {
         let path = entry.path();
         let is_md = path
             .extension()
@@ -79,26 +123,8 @@ pub fn memo_list() -> CmdResult<Vec<MemoItem>> {
             updated,
         });
     }
-
     items.sort_by(|a, b| b.updated.cmp(&a.updated).then(a.name.cmp(&b.name)));
     Ok(items)
-}
-
-#[tauri::command]
-pub fn memo_read(name: String) -> CmdResult<String> {
-    fs::read_to_string(memo_path(&name).stringify_err()?).stringify_err()
-}
-
-/// write the memo body, return the stored file stem for the UI to select
-#[tauri::command]
-pub fn memo_save(name: String, content: String) -> CmdResult<String> {
-    let path = memo_path(&name).stringify_err()?;
-    fs::write(&path, content).stringify_err()?;
-    Ok(path
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_string())
 }
 
 #[tauri::command]

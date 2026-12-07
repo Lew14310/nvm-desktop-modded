@@ -557,3 +557,12 @@ export function memoSave(name: string, content: string) {
 export function memoDelete(name: string) {
   return invoke<void>('memo_delete', { name });
 }
+
+/**
+ * @description: Import picked .md files by absolute path; returns the shelf.
+ * @param {string[]} paths absolute file paths from the dialog plugin
+ * @return {Promise<Nvmd.MemoItem[]>}
+ */
+export function memoImport(paths: string[]) {
+  return invoke<Nvmd.MemoItem[]>('memo_import', { paths });
+}

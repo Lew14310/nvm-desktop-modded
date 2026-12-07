@@ -8,6 +8,7 @@ import {
   NotebookPen,
   Trash2,
 } from 'lucide-react';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import Vditor from 'vditor';
@@ -22,7 +23,13 @@ import {
   Button,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { memoDelete, memoList, memoRead, memoSave } from '@/services/cmds';
+import {
+  memoDelete,
+  memoImport,
+  memoList,
+  memoRead,
+  memoSave,
+} from '@/services/cmds';
 
 /** autosave fires once typing has been quiet for this long */
 const SAVE_DELAY = 800;
@@ -50,7 +57,6 @@ export const Component: React.FC = () => {
   const activeRef = useRef<string | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   const timerRef = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refreshList = useCallback(async () => {
     setMemos(await memoList());
@@ -243,31 +249,28 @@ export const Component: React.FC = () => {
     }
   }, [refreshList, saveNow, uniqueName]);
 
-  const importFiles = useCallback(
-    async (files: FileList | null) => {
-      if (!files?.length) return;
-      await saveNow();
-      let firstImported: string | null = null;
-      for (const file of Array.from(files)) {
-        try {
-          const content = await file.text();
-          const stem = file.name.replace(/\.(md|markdown)$/i, '');
-          const stored = await memoSave(stem, content);
-          firstImported ??= stored;
-        } catch (error) {
-          toast.error(`导入 ${file.name} 失败：${String(error)}`);
-        }
+  const importFiles = useCallback(async () => {
+    const picked = await openDialog({
+      title: '导入 Markdown 文件',
+      multiple: true,
+      filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+    });
+    if (!picked) return;
+    await saveNow();
+    try {
+      const list = await memoImport(Array.isArray(picked) ? picked : [picked]);
+      await refreshList();
+      if (list.length) {
+        const first = list[0].name;
+        activeRef.current = first;
+        setActive(first);
+        await loadMemo(first);
       }
-      if (firstImported) {
-        await refreshList();
-        activeRef.current = firstImported;
-        setActive(firstImported);
-        await loadMemo(firstImported);
-        toast.success('导入成功');
-      }
-    },
-    [loadMemo, refreshList, saveNow],
-  );
+      toast.success('导入成功');
+    } catch (error) {
+      toast.error(`导入失败：${String(error)}`);
+    }
+  }, [loadMemo, refreshList, saveNow]);
 
   const exportMemo = useCallback(() => {
     const name = activeRef.current;
@@ -322,7 +325,7 @@ export const Component: React.FC = () => {
               variant='ghost'
               className='size-7'
               title='导入 .md 文件'
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => void importFiles()}
             >
               <FolderUp className='size-4' aria-hidden='true' />
             </Button>
@@ -406,18 +409,6 @@ export const Component: React.FC = () => {
           <div ref={editorRef} className='absolute inset-1' />
         </div>
       </section>
-
-      <input
-        ref={fileInputRef}
-        type='file'
-        accept='.md,.markdown'
-        multiple
-        className='hidden'
-        onChange={(event) => {
-          void importFiles(event.target.files);
-          event.target.value = '';
-        }}
-      />
 
       <AlertDialog
         open={pendingRemove !== null}
