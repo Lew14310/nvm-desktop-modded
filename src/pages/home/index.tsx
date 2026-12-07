@@ -1,6 +1,7 @@
 import { ThemeCustomizer } from '@/components/theme-customizer';
 import { GlobalEnvironment } from '@/components/global-environment';
 import { UpdateButton } from '@/components/update-button';
+import { EnvVarsButton } from '@/components/env-vars-button';
 import { Button } from '@/components/ui';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import {
@@ -170,6 +171,9 @@ const Home: React.FC = () => {
             {platform !== 'macos' && (
               <div className='flex'>
                 {[
+                  ...(platform === 'windows'
+                    ? [{ key: 'env-vars', component: <EnvVarsButton /> }]
+                    : []),
                   {
                     key: 'update',
                     component: <UpdateButton />,

@@ -17,3 +17,16 @@ pub fn get_system_theme() -> CmdResult<String> {
 pub fn restart(app_handle: tauri::AppHandle) -> CmdResult {
     app::restart(&app_handle).stringify_err()
 }
+
+/// quit the application completely (bypassing the close-button preference)
+#[tauri::command]
+pub fn exit_app() -> CmdResult<()> {
+    app::exit_app();
+    Ok(())
+}
+
+/// open the Windows environment variables settings dialog (no-op elsewhere)
+#[tauri::command]
+pub fn open_env_variables() -> CmdResult<()> {
+    app::open_env_variables().stringify_err()
+}

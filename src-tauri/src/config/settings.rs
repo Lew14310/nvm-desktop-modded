@@ -28,8 +28,20 @@ pub struct ISettings {
     /// `en` or `zh-CN`
     pub locale: Option<String>,
 
-    /// download url
+    /// node download url
     pub mirror: Option<String>,
+
+    /// JDK catalog API base url
+    pub jdk_api: Option<String>,
+
+    /// GitHub API base url (used to list remote repositories)
+    pub github_api: Option<String>,
+
+    /// Gitee API base url
+    pub gitee_api: Option<String>,
+
+    /// optional origin prefix applied to `git clone` urls
+    pub clone_prefix: Option<String>,
 
     /// proxy ip & ip
     pub proxy: Option<Proxy>,
@@ -67,6 +79,14 @@ fn default_embed_server_port() -> Option<u16> {
     Some(53333)
 }
 
+/// Default download / API endpoints. Kept as `pub const` so every core module
+/// shares one source of truth when a user has not configured an override.
+pub const DEFAULT_NODE_MIRROR: &str = "https://nodejs.org/dist";
+pub const DEFAULT_JDK_API: &str = "https://api.foojay.io/disco/v3.0";
+pub const DEFAULT_GITHUB_API: &str = "https://api.github.com";
+pub const DEFAULT_GITEE_API: &str = "https://gitee.com/api/v5";
+pub const DEFAULT_CLONE_PREFIX: &str = "";
+
 impl ISettings {
     pub async fn new() -> Self {
         match dirs::settings_path() {
@@ -93,12 +113,40 @@ impl ISettings {
             enable_silent_start: Some(false),
             locale: Some("en".into()),
             proxy: None,
-            mirror: Some("https://nodejs.org/dist".into()),
+            mirror: Some(DEFAULT_NODE_MIRROR.into()),
+            jdk_api: Some(DEFAULT_JDK_API.into()),
+            github_api: Some(DEFAULT_GITHUB_API.into()),
+            gitee_api: Some(DEFAULT_GITEE_API.into()),
+            clone_prefix: Some(DEFAULT_CLONE_PREFIX.into()),
             no_proxy: Some(false),
             theme: Some("system".into()),
             node_version_file: Some(".nvmdrc".into()),
             ..Self::default()
         }
+    }
+
+    /// Effective values, falling back to the built-in defaults when a field is
+    /// missing (e.g. an older settings.json written before these existed).
+    pub fn get_mirror(&self) -> String {
+        self.mirror.clone().unwrap_or_else(|| DEFAULT_NODE_MIRROR.into())
+    }
+    pub fn get_jdk_api(&self) -> String {
+        self.jdk_api.clone().unwrap_or_else(|| DEFAULT_JDK_API.into())
+    }
+    pub fn get_github_api(&self) -> String {
+        self.github_api
+            .clone()
+            .unwrap_or_else(|| DEFAULT_GITHUB_API.into())
+    }
+    pub fn get_gitee_api(&self) -> String {
+        self.gitee_api
+            .clone()
+            .unwrap_or_else(|| DEFAULT_GITEE_API.into())
+    }
+    pub fn get_clone_prefix(&self) -> String {
+        self.clone_prefix
+            .clone()
+            .unwrap_or_else(|| DEFAULT_CLONE_PREFIX.into())
     }
 
     pub fn into_response(&self) -> ISettingsResponse {
@@ -140,6 +188,10 @@ impl ISettings {
         patch!(enable_silent_start);
         patch!(locale);
         patch!(mirror);
+        patch!(jdk_api);
+        patch!(github_api);
+        patch!(gitee_api);
+        patch!(clone_prefix);
         patch!(node_version_file);
         patch!(proxy);
         patch!(no_proxy);
@@ -156,6 +208,10 @@ pub struct ISettingsResponse {
     pub enable_silent_start: Option<bool>,
     pub locale: Option<String>,
     pub mirror: Option<String>,
+    pub jdk_api: Option<String>,
+    pub github_api: Option<String>,
+    pub gitee_api: Option<String>,
+    pub clone_prefix: Option<String>,
     pub proxy: Option<Proxy>,
     pub no_proxy: Option<bool>,
     pub theme: Option<String>,
@@ -172,6 +228,10 @@ impl From<ISettings> for ISettingsResponse {
             enable_silent_start: settings.enable_silent_start,
             locale: settings.locale,
             mirror: settings.mirror,
+            jdk_api: settings.jdk_api,
+            github_api: settings.github_api,
+            gitee_api: settings.gitee_api,
+            clone_prefix: settings.clone_prefix,
             proxy: settings.proxy,
             no_proxy: settings.no_proxy,
             theme: settings.theme,

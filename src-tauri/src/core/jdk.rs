@@ -5,6 +5,7 @@
 //! `jdk-*.zip` artifacts and Eclipse Temurin's OpenJDK builds alike.
 
 use crate::{
+    config::{Config, DEFAULT_JDK_API},
     core::handle,
     utils::{dirs as nvmd_dirs, help},
 };
@@ -13,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Emitter;
 
-const API: &str = "https://api.foojay.io/disco/v3.0/packages";
 /// A cached catalog older than this is refreshed on the next load.
 const CACHE_TTL_SECONDS: u64 = 60 * 60 * 12;
 /// Streamed while an archive is written to disk.
@@ -143,10 +143,13 @@ fn map_release(item: &serde_json::Value, vendor: &str) -> Option<JdkRelease> {
 }
 
 async fn fetch_vendor(distribution: &str, vendor: &str) -> Result<Vec<JdkRelease>> {
+    let api = Config::settings().await.data_arc().get_jdk_api();
+    let api = api.trim().trim_end_matches('/');
+    let api = if api.is_empty() { DEFAULT_JDK_API } else { api.as_ref() };
     // Every GA archive, not just the newest build per major: the draw-down
     // list shows the patch releases the same way the node page does.
     let url = format!(
-        "{API}?distribution={distribution}&operating_system={}&architecture={}&package_type=jdk&release_status=ga&archive_type=zip",
+        "{api}?distribution={distribution}&operating_system={}&architecture={}&package_type=jdk&release_status=ga&archive_type=zip",
         platform_os(),
         platform_arch()
     );

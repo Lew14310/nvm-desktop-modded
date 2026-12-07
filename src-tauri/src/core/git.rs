@@ -1,5 +1,8 @@
 use crate::{
-    config::{Group, IProjects, Project},
+    config::{
+        Config, IProjects, Project,
+        DEFAULT_GITHUB_API, DEFAULT_GITEE_API,
+    },
     core::{group, handle, project},
     logging,
     utils::{dirs as nvmd_dirs, help, logging::Type},
@@ -593,13 +596,24 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
             )
         })?;
 
+    let settings = Config::settings().await;
+    let settings = settings.data_arc();
+    let (github_base, gitee_base) = (
+        settings.get_github_api(),
+        settings.get_gitee_api(),
+    );
+    let github_base = github_base.trim().trim_end_matches('/');
+    let gitee_base = gitee_base.trim().trim_end_matches('/');
+    let github_base = if github_base.is_empty() { DEFAULT_GITHUB_API } else { github_base };
+    let gitee_base = if gitee_base.is_empty() { DEFAULT_GITEE_API } else { gitee_base };
+
     let mut repos = Vec::new();
 
     for page in 1..=REMOTE_MAX_PAGES {
         let (code, body) = match provider {
             Provider::GitHub => {
                 let url = format!(
-                    "https://api.github.com/user/repos?per_page={REMOTE_PAGE_SIZE}&page={page}&sort=updated&affiliation=owner"
+                    "{github_base}/user/repos?per_page={REMOTE_PAGE_SIZE}&page={page}&sort=updated&affiliation=owner"
                 );
                 curl_get(
                     &url,
@@ -614,7 +628,7 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
             }
             Provider::Gitee => {
                 let url = format!(
-                    "https://gitee.com/api/v5/user/repos?access_token={}&per_page={REMOTE_PAGE_SIZE}&page={page}&sort=updated",
+                    "{gitee_base}/user/repos?access_token={}&per_page={REMOTE_PAGE_SIZE}&page={page}&sort=updated",
                     encode_userinfo(&token)
                 );
                 curl_get(
@@ -877,9 +891,20 @@ pub async fn clone_repo(
     root: Option<String>,
     account_id: Option<String>,
 ) -> Result<ClonedProject> {
-    let url = url.trim().to_string();
+    let mut url = url.trim().to_string();
     if url.is_empty() {
         bail!("repository url must not be empty");
+    }
+
+    // A bare `owner/repo` (or `repo`) is expanded with the configured clone
+    // prefix. Full URLs are left untouched, so this is purely additive.
+    if !url.contains("://") && !url.contains('@') {
+        let settings = Config::settings().await;
+        let prefix = settings.data_arc().get_clone_prefix();
+        let prefix = prefix.trim().trim_end_matches('/');
+        if !prefix.is_empty() {
+            url = format!("{prefix}/{}", url.trim_start_matches('/'));
+        }
     }
 
     let config = load_config().await;

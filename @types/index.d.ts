@@ -56,6 +56,13 @@ declare global {
       total: number;
     }
 
+    interface PnpmProgress {
+      version: string;
+      stage: 'start' | 'running' | 'complete' | 'failed';
+      percent: number;
+      message: string;
+    }
+
     interface Proxy {
       enabled?: boolean;
       ip?: string;
@@ -69,6 +76,10 @@ declare global {
       enable_silent_start?: boolean;
       locale: string;
       mirror: string;
+      jdk_api?: string;
+      github_api?: string;
+      gitee_api?: string;
+      clone_prefix?: string;
       proxy?: Proxy;
       no_proxy?: boolean;
       theme: Themes;
@@ -92,6 +103,11 @@ declare global {
     interface ProjectScript {
       name: string;
       script: string;
+    }
+
+    interface DataDirInfo {
+      current: string;
+      default: string;
     }
 
     interface PInfo {

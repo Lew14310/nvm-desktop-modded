@@ -42,10 +42,13 @@ import {
   FileCode2,
   Folder,
   Globe2,
+  HardDrive,
   InfoIcon,
   LoaderCircle,
   Network,
   Palette,
+  Power,
+  RotateCcw,
   SettingsIcon,
   SlidersHorizontal,
   SquarePenIcon,
@@ -57,6 +60,15 @@ import { useAppContext } from '@/app-context';
 import { UpdatePanel } from '@/components/update-panel';
 import { compareObject } from '@/lib/utils';
 import { z } from '@/lib/zod';
+import {
+  getDataDirInfo,
+  relaunch,
+  resetDataDir,
+  setDataDir,
+  gitConfigGet,
+  gitRootSet,
+  quitApp,
+} from '@/services/cmds';
 import { Closer, Themes } from '@/types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -114,6 +126,16 @@ const DefMirrors = [
   'https://npmmirror.com/mirrors/node',
 ];
 
+// Built-in defaults for the download / API endpoints. Mirrors the Rust
+// `DEFAULT_*` constants so the UI can offer an obvious "reset" value.
+export const DefaultEndpoints = {
+  mirror: 'https://nodejs.org/dist',
+  jdkApi: 'https://api.foojay.io/disco/v3.0',
+  githubApi: 'https://api.github.com',
+  giteeApi: 'https://gitee.com/api/v5',
+  clonePrefix: '',
+};
+
 const formSchema = z.object({
   locale: z.string(),
   theme: z.enum(Themes),
@@ -124,6 +146,10 @@ const formSchema = z.object({
   mirror: z.url({
     message: 'Invalid mirror url',
   }),
+  jdk_api: z.url({ message: 'Invalid JDK API url' }),
+  github_api: z.url({ message: 'Invalid GitHub API url' }),
+  gitee_api: z.url({ message: 'Invalid Gitee API url' }),
+  clone_prefix: z.string(),
   proxy: z
     .object({
       enabled: z.boolean().default(false).optional(),
@@ -170,6 +196,9 @@ const Setting: React.FC<Props> = () => {
   const [open, setOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [dataDirInfo, setDataDirInfo] = useState<Nvmd.DataDirInfo | null>(null);
+  const [workspaceRoot, setWorkspaceRoot] = useState<string>('');
+  const [pathBusy, setPathBusy] = useState<'data' | 'workspace' | null>(null);
 
   const [versionFileOpts, setVersionFileOptions] = useState<string[]>(() => {
     const optStr = localStorage.getItem('nvmd-version-file');
@@ -186,6 +215,10 @@ const Setting: React.FC<Props> = () => {
   const defaultSettings = {
     ...settings,
     node_version_file: settings.node_version_file ?? '.nvmdrc',
+    jdk_api: settings.jdk_api ?? DefaultEndpoints.jdkApi,
+    github_api: settings.github_api ?? DefaultEndpoints.githubApi,
+    gitee_api: settings.gitee_api ?? DefaultEndpoints.giteeApi,
+    clone_prefix: settings.clone_prefix ?? DefaultEndpoints.clonePrefix,
     proxy: settings.proxy || {
       enabled: false,
       ip: '',
@@ -214,6 +247,10 @@ const Setting: React.FC<Props> = () => {
       node_version_file: newNodeVersionFile,
       directory: newDirectory,
       mirror: newMirror,
+      jdk_api: newJdkApi,
+      github_api: newGithubApi,
+      gitee_api: newGiteeApi,
+      clone_prefix: newClonePrefix,
       proxy: newProxy,
       embed_server_port: newEmbedServerPort,
     } = values;
@@ -225,6 +262,11 @@ const Setting: React.FC<Props> = () => {
       settings.node_version_file === newNodeVersionFile &&
       settings.directory === newDirectory &&
       settings.mirror === newMirror &&
+      (settings.jdk_api ?? DefaultEndpoints.jdkApi) === newJdkApi &&
+      (settings.github_api ?? DefaultEndpoints.githubApi) === newGithubApi &&
+      (settings.gitee_api ?? DefaultEndpoints.giteeApi) === newGiteeApi &&
+      (settings.clone_prefix ?? DefaultEndpoints.clonePrefix) ===
+        newClonePrefix &&
       compareObject(settings.proxy, newProxy) &&
       settings.embed_server_port === newEmbedServerPort
     ) {
@@ -272,6 +314,10 @@ const Setting: React.FC<Props> = () => {
         node_version_file: newNodeVersionFile,
         directory: newDirectory,
         mirror: newMirror,
+        jdk_api: newJdkApi,
+        github_api: newGithubApi,
+        gitee_api: newGiteeApi,
+        clone_prefix: newClonePrefix,
         proxy: newProxy,
         embed_server_port: newEmbedServerPort,
       });
@@ -280,6 +326,62 @@ const Setting: React.FC<Props> = () => {
       toast.error(error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const pickDirectory = () =>
+    openDialog({ title: t('Directory-Select'), directory: true });
+
+  const onChangeDataDir = async () => {
+    if (pathBusy) return;
+    const chosen = await pickDirectory();
+    if (!chosen) return;
+    setPathBusy('data');
+    try {
+      const info = await setDataDir(chosen);
+      setDataDirInfo(info);
+      // Directory change needs a restart to reload cached paths.
+      toast.success(t('Data-Dir-Changed'), {
+        description: t('Data-Dir-Restart-Hint'),
+        action: { label: t('Update-Restart'), onClick: () => void relaunch() },
+      });
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setPathBusy(null);
+    }
+  };
+
+  const onResetDataDir = async () => {
+    if (pathBusy) return;
+    setPathBusy('data');
+    try {
+      const info = await resetDataDir();
+      setDataDirInfo(info);
+      toast.success(t('Data-Dir-Changed'), {
+        description: t('Data-Dir-Restart-Hint'),
+        action: { label: t('Update-Restart'), onClick: () => void relaunch() },
+      });
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setPathBusy(null);
+    }
+  };
+
+  const onChangeWorkspaceRoot = async () => {
+    if (pathBusy) return;
+    const chosen = await pickDirectory();
+    if (!chosen) return;
+    setPathBusy('workspace');
+    try {
+      const cfg = await gitRootSet(chosen);
+      setWorkspaceRoot(cfg.root ?? '');
+      toast.success(t('Workspace-Root-Change-Success'));
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setPathBusy(null);
     }
   };
 
@@ -316,10 +418,22 @@ const Setting: React.FC<Props> = () => {
       autoFocus
       dismissible={!loading}
       open={open}
-      onOpenChange={(open) => {
+      onOpenChange={async (open) => {
         if (loading) return;
-        if (open) form.reset(defaultSettings);
-        else setLanguageOpen(false);
+        if (open) {
+          form.reset(defaultSettings);
+          // Paths are managed by dedicated commands, not the settings form.
+          try {
+            const [dirInfo, gitCfg] = await Promise.all([
+              getDataDirInfo(),
+              gitConfigGet(),
+            ]);
+            setDataDirInfo(dirInfo);
+            setWorkspaceRoot(gitCfg.root ?? '');
+          } catch {
+            // Ignore — the section will show empty until reopened.
+          }
+        } else setLanguageOpen(false);
         setOpen(open);
       }}
     >
@@ -733,6 +847,174 @@ const Setting: React.FC<Props> = () => {
               </section>
               <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
                 <h3 className='flex items-center gap-2 text-xs font-semibold'>
+                  <HardDrive className='size-3.5 text-muted-foreground' />
+                  {t('Settings-Storage')}
+                </h3>
+
+                {/* Data root — managed by dedicated commands, not the form */}
+                <Field>
+                  <FieldLabel className='text-xs font-medium'>
+                    {t('Data-Dir')}
+                  </FieldLabel>
+                  <div className='flex min-w-0 items-center gap-2 rounded-lg bg-inset-70 p-2.5'>
+                    <span className='min-w-0 flex-1 break-all font-mono text-xs leading-5'>
+                      {dataDirInfo?.current || '—'}
+                    </span>
+                    <Button
+                      size='xs'
+                      type='button'
+                      variant='ghost'
+                      title={t('Data-Dir-Change')}
+                      aria-label={t('Data-Dir-Change')}
+                      disabled={installBusy || pathBusy !== null}
+                      onClick={() => void onChangeDataDir()}
+                    >
+                      <SquarePenIcon />
+                    </Button>
+                    {dataDirInfo &&
+                      dataDirInfo.current !== dataDirInfo.default && (
+                        <Button
+                          size='xs'
+                          type='button'
+                          variant='ghost'
+                          title={t('Data-Dir-Reset')}
+                          aria-label={t('Data-Dir-Reset')}
+                          disabled={installBusy || pathBusy !== null}
+                          onClick={() => void onResetDataDir()}
+                        >
+                          <X />
+                        </Button>
+                      )}
+                  </div>
+                  <FieldDescription className='text-xs'>
+                    {t('Data-Dir-Tip')}
+                  </FieldDescription>
+                </Field>
+
+                {/* Workspace root for cloned projects */}
+                <Field>
+                  <FieldLabel className='text-xs font-medium'>
+                    {t('Workspace-Root')}
+                  </FieldLabel>
+                  <div className='flex min-w-0 items-center gap-2 rounded-lg bg-inset-70 p-2.5'>
+                    <span className='min-w-0 flex-1 break-all font-mono text-xs leading-5'>
+                      {workspaceRoot || '—'}
+                    </span>
+                    <Button
+                      size='xs'
+                      type='button'
+                      variant='ghost'
+                      title={t('Workspace-Root-Change')}
+                      aria-label={t('Workspace-Root-Change')}
+                      disabled={pathBusy !== null}
+                      onClick={() => void onChangeWorkspaceRoot()}
+                    >
+                      <SquarePenIcon />
+                    </Button>
+                  </div>
+                </Field>
+
+                <FieldGroup className='gap-4'>
+                  <Controller
+                    name='jdk_api'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor='form-setting-jdk-api'
+                          className='text-xs font-medium'
+                        >
+                          {t('Jdk-Api-Url')}
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id='form-setting-jdk-api'
+                          className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          aria-invalid={fieldState.invalid}
+                        />
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
+                  <Controller
+                    name='github_api'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor='form-setting-github-api'
+                          className='text-xs font-medium'
+                        >
+                          {t('Github-Api-Url')}
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id='form-setting-github-api'
+                          className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          aria-invalid={fieldState.invalid}
+                        />
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
+                  <Controller
+                    name='gitee_api'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor='form-setting-gitee-api'
+                          className='text-xs font-medium'
+                        >
+                          {t('Gitee-Api-Url')}
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id='form-setting-gitee-api'
+                          className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          aria-invalid={fieldState.invalid}
+                        />
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
+                  <Controller
+                    name='clone_prefix'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor='form-setting-clone-prefix'
+                          className='text-xs font-medium'
+                        >
+                          {t('Clone-Prefix')}
+                        </FieldLabel>
+                        <Input
+                          {...field}
+                          id='form-setting-clone-prefix'
+                          className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          aria-invalid={fieldState.invalid}
+                          placeholder={t('Clone-Prefix-Placeholder')}
+                        />
+                        <FieldDescription className='text-xs'>
+                          {t('Clone-Prefix-Tip')}
+                        </FieldDescription>
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
+                </FieldGroup>
+              </section>
+              <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+                <h3 className='flex items-center gap-2 text-xs font-semibold'>
                   <Network className='size-3.5 text-muted-foreground' />
                   {t('Settings-Network')}
                 </h3>
@@ -916,21 +1198,51 @@ const Setting: React.FC<Props> = () => {
             <UpdatePanel />
           </div>
         </div>
-        <DrawerFooter className='shrink-0 flex-row items-center justify-end gap-2 rounded-b-2xl bg-surface-40 px-5 py-4 sm:px-6'>
-          <DrawerClose asChild>
-            <Button variant='ghost' disabled={loading}>
-              {t('Cancel')}
+        <DrawerFooter className='shrink-0 flex-row items-center justify-between gap-2 rounded-b-2xl bg-surface-40 px-5 py-4 sm:px-6'>
+          <div className='flex items-center gap-1'>
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              className='gap-1.5 px-2 text-xs'
+              title={t('Restart-App')}
+              aria-label={t('Restart-App')}
+              onClick={() => void relaunch()}
+            >
+              <RotateCcw className='size-3.5' />
+              {t('Restart-App')}
             </Button>
-          </DrawerClose>
-          <Button
-            disabled={loading}
-            type='submit'
-            form='form-setting'
-            className='min-w-28 border-0'
-          >
-            {loading ? <LoaderCircle className='animate-spin' /> : <Check />}
-            {t('Settings-Save')}
-          </Button>
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              className='gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+              title={t('Quit-App-Now')}
+              aria-label={t('Quit-App-Now')}
+              onClick={() => {
+                if (window.confirm(t('Quit-Confirm'))) void quitApp();
+              }}
+            >
+              <Power className='size-3.5' />
+              {t('Quit-App-Now')}
+            </Button>
+          </div>
+          <div className='flex items-center gap-2'>
+            <DrawerClose asChild>
+              <Button variant='ghost' disabled={loading}>
+                {t('Cancel')}
+              </Button>
+            </DrawerClose>
+            <Button
+              disabled={loading}
+              type='submit'
+              form='form-setting'
+              className='min-w-28 border-0'
+            >
+              {loading ? <LoaderCircle className='animate-spin' /> : <Check />}
+              {t('Settings-Save')}
+            </Button>
+          </div>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

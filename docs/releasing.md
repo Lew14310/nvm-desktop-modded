@@ -4,8 +4,9 @@
 `https://github.com/Lew14310/nvm-desktop/releases/latest/download/latest.json`，
 对比版本后下载带签名的安装包并安装。
 
-发布由 `.github/workflows/release.yml` 完成：推送 `v*.*.*` tag → GitHub Actions 在
-Windows 上构建 NSIS 安装包 → 上传到对应 Release → 同时生成 `latest.json`。
+发布由 `.github/workflows/release.yml` 完成：推送 `v*.*.*` tag → GitHub Actions 并行构建
+Windows NSIS、macOS DMG（Apple Silicon + Intel）和 Linux DEB → 上传到对应 Release →
+最后单独一步汇总所有平台的签名，生成同一个 `latest.json`。
 
 ## 一次性配置
 
@@ -20,10 +21,10 @@ Windows 上构建 NSIS 安装包 → 上传到对应 Release → 同时生成 `l
 
 在 GitHub 仓库 → Settings → Secrets and variables → Actions 新建：
 
-| Secret | 值 |
-| --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | `~/.nvmd-keys/nvmd.key` 的文件内容（单行 base64） |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 生成时未设密码则留空或不建 |
+| Secret                               | 值                                                |
+| ------------------------------------ | ------------------------------------------------- |
+| `TAURI_SIGNING_PRIVATE_KEY`          | `~/.nvmd-keys/nvmd.key` 的文件内容（单行 base64） |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 生成时未设密码则留空或不建                        |
 
 > 私钥丢失后已发布的旧版本将无法再收到更新，只能让用户手动重装。建议把
 > `nvmd.key` 备份到密码管理器。
@@ -70,11 +71,13 @@ workflow 用 `${{ github.repository }}` 自动适配，推到哪个仓库就跑�
    git push origin v4.5.3
    ```
 
-4. 打开 Actions → `Release`，等待 Windows 构建完成。Release 里应包含：
+4. 打开 Actions → `Release`，等待全部构建完成。Release 里应包含：
 
-   - `NVM Desktop_4.5.3_x64-setup.exe`
-   - 同名 `.exe.sig`
-   - `latest.json`
+   - `NVM Desktop_4.5.3_x64-setup.exe` + `.sig`（Windows x64）
+   - `NVM Desktop_4.5.3_aarch64.app.tar.gz` + `.sig`（macOS Apple Silicon，供自动更新）
+   - `NVM Desktop_4.5.3_x64.app.tar.gz` + `.sig`（macOS Intel，供自动更新）
+   - `NVM Desktop_4.5.3_amd64.deb` + `.sig`（Linux x86_64）
+   - `latest.json`（由 `publish-updater-json` job 汇总生成）
 
 5. 已安装旧版本的客户端下次启动会提示有新版本；也可以打开设置 → 版本与更新手动检查。
 
@@ -85,8 +88,9 @@ workflow 用 `${{ github.repository }}` 自动适配，推到哪个仓库就跑�
 curl -L https://github.com/Lew14310/nvm-desktop/releases/latest/download/latest.json
 ```
 
-清单里的 `version` 应等于刚发布的版本，`platforms.windows-x86_64.url` 应指向本次的
-`x64-setup.exe`。
+清单里的 `version` 应等于刚发布的版本；至少应同时存在
+`platforms.windows-x86_64`、`platforms.darwin-aarch64`、`platforms.darwin-x86_64`、
+`platforms.linux-x86_64` 四类条目。macOS 自动更新使用 `.app.tar.gz`，DMG 仅用于手动安装。
 
 本地打包（需要签名密钥才会生成 updater 产物）：
 
@@ -99,5 +103,9 @@ TAURI_SIGNING_PRIVATE_KEY="$HOME/.nvmd-keys/nvmd.key" pnpm tauri build --bundles
 - **客户端提示「更新失败」**：`pubkey` 与私钥不配对，或 Release 里的 `.sig` 不是这次构建生成的。
 - **检查更新没有反应**：Release 仍是 draft、`latest.json` 未上传，或当前网络访问不了 GitHub。
 - **开发模式（`pnpm dev`）不检查更新**：updater 在 dev 进程里不会安装更新，请用打包版本验证。
-- **只有 Windows 构建**：`latest.json` 若由多个平台并行写入会互相覆盖，因此当前 workflow 只跑
-  Windows x64。需要 macOS/Linux 时，应改为单 job 汇总清单，而不是直接加矩阵。
+- **macOS 更新后没有反应**：自动更新使用 `.app.tar.gz`，不是 DMG；确认 Release 里同时存在
+  `.app.tar.gz` 和对应 `.sig`，并且 `latest.json` 里有对应 `darwin-*` 条目。
+- **Linux ARM 没有安装包**：当前 workflow 只产出 x86_64 DEB；ARM 设备需手动扩展矩阵并自行准备
+  对应系统依赖和 nvmd 运行时。
+- **更新清单只覆盖部分平台**：检查 `publish-updater-json` job 是否成功，且 `.sig` 文件已上传到
+  Release；各平台 job 的 `includeUpdaterJson` 必须为 `false`，否则并行写入会互相覆盖。

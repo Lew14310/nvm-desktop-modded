@@ -73,6 +73,10 @@ pub fn run() {
             // setting
             cmd::setting::read_settings,
             cmd::setting::update_settings,
+            // data directory
+            cmd::data_dir::get_data_dir_info,
+            cmd::data_dir::set_data_dir,
+            cmd::data_dir::reset_data_dir,
             // node
             cmd::node::current,
             cmd::node::set_current,
@@ -113,6 +117,9 @@ pub fn run() {
             cmd::novel::novel_chapter,
             cmd::novel::novel_progress_set,
             cmd::novel::novel_remove,
+            // per-version global pnpm
+            cmd::pnpm::pnpm_versions,
+            cmd::pnpm::pnpm_install,
             // jdk releases
             cmd::jdk::jdk_version_list,
             cmd::jdk::jdk_downloaded,
@@ -128,6 +135,8 @@ pub fn run() {
             // app
             cmd::app::open_dir,
             cmd::app::restart,
+            cmd::app::exit_app,
+            cmd::app::open_env_variables,
             cmd::app::get_system_theme,
         ]);
 

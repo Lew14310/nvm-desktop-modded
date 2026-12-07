@@ -19,6 +19,27 @@ export async function updateSettings(payload: Nvmd.Setting) {
 }
 
 /**
+ * @description: Get current data directory and the built-in default
+ */
+export async function getDataDirInfo() {
+  return invoke<Nvmd.DataDirInfo>('get_data_dir_info');
+}
+
+/**
+ * @description: Move the data root to a new (ASCII-only) directory
+ */
+export async function setDataDir(target: string) {
+  return invoke<Nvmd.DataDirInfo>('set_data_dir', { target });
+}
+
+/**
+ * @description: Reset the data root back to the built-in default
+ */
+export async function resetDataDir() {
+  return invoke<Nvmd.DataDirInfo>('reset_data_dir');
+}
+
+/**
  * @description: Get the current global node version
  * @param {boolean} fetch whether to read the latest value from the file
  * @return {Promise<string>} node version
@@ -82,6 +103,20 @@ export function installNode(version: string, arch?: string) {
  */
 export function installNodeCancel() {
   return invoke<void>('install_node_cancel');
+}
+
+/**
+ * @description: Installed global pnpm versions keyed by Node version
+ */
+export function pnpmVersions() {
+  return invoke<Record<string, string>>('pnpm_versions');
+}
+
+/**
+ * @description: Install global pnpm into one installed Node version
+ */
+export function pnpmInstall(version: string, pnpmVersion: string) {
+  return invoke<string>('pnpm_install', { version, pnpmVersion });
 }
 
 /**
@@ -366,6 +401,22 @@ export function getSystemTheme() {
  */
 export function relaunch() {
   return invoke<void>('restart');
+}
+
+/**
+ * @description: Quit the application completely
+ * @returns {Promise<void>}
+ */
+export function quitApp() {
+  return invoke<void>('exit_app');
+}
+
+/**
+ * @description: Open the Windows environment variables settings dialog
+ * @returns {Promise<void>}
+ */
+export function openEnvVariables() {
+  return invoke<void>('open_env_variables');
 }
 
 /**

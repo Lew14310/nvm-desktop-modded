@@ -112,7 +112,7 @@ pub async fn get_version_list_with_sync() -> Result<Option<Vec<NVersion>>> {
     let settings = Config::settings().await.data_arc();
     // fetch list data from remote
     let list = version_list::<Vec<NVersion>>(ListConfig {
-        mirror: settings.mirror.clone(),
+        mirror: Some(settings.get_mirror()),
         proxy: settings.proxy.clone(),
         no_proxy: settings.no_proxy,
         connect_timeout: None,
@@ -262,13 +262,14 @@ pub async fn uninstall_node(version: String) -> Result<()> {
         return Ok(());
     };
 
-    let node_dir = PathBuf::from(directory).join(version);
+    let node_dir = PathBuf::from(directory).join(&version);
     if !tokio::fs::try_exists(&node_dir).await.unwrap_or(false) {
         return Ok(());
     }
     tokio::fs::remove_dir_all(&node_dir)
         .await
         .with_context(|| format!("Failed to remove version directory: {}", node_dir.display()))?;
+    super::pnpm::forget(&version).await;
 
     Ok(())
 }

@@ -7,6 +7,8 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  Input,
+  Progress,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -16,10 +18,11 @@ import {
   HardDrive,
   LoaderCircle,
   MousePointerClick,
+  Package,
   RefreshCw,
   Trash,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 
@@ -28,6 +31,8 @@ import { getCurrent } from '@/services/api';
 import {
   installedList,
   installedListWithTray,
+  pnpmInstall,
+  pnpmVersions,
   uninstallNode,
   vCurrent,
   versionList,
@@ -82,6 +87,12 @@ export const Component: React.FC = () => {
   );
   const [loading, setLoading] = useState<boolean>(false);
   const [pendingUninstall, setPendingUninstall] = useState<string | null>(null);
+  const [pnpmMap, setPnpmMap] = useState<Record<string, string>>({});
+  const [pendingPnpm, setPendingPnpm] = useState<string | null>(null);
+  const [pnpmSpec, setPnpmSpec] = useState('latest');
+  const [pnpmProgress, setPnpmProgress] = useState<Nvmd.PnpmProgress>();
+  const [pnpmBusy, setPnpmBusy] = useState(false);
+  const pendingPnpmRef = useRef<string | null>(null);
 
   const { settings } = useAppContext();
   const { directory } = settings;
@@ -129,16 +140,39 @@ export const Component: React.FC = () => {
       );
     };
     fetcher();
+    pnpmVersions()
+      .then(setPnpmMap)
+      .catch(() => {});
   }, [directory, allVersions]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    getCurrent()
+      .listen<Nvmd.PnpmProgress>(
+        'nvm-desktop://pnpm-install-progress',
+        ({ payload }) => {
+          if (payload.version === pendingPnpmRef.current)
+            setPnpmProgress(payload);
+        },
+      )
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   const onPageReload = async () => {
     setLoading(true);
     try {
-      const [currentVersion, versions, installeds] = await Promise.all([
+      const [currentVersion, versions, installeds, pnpm] = await Promise.all([
         vCurrent(true),
         versionList(),
         installedList(true),
+        pnpmVersions(),
       ]);
+      setPnpmMap(pnpm);
       setCurrent(currentVersion);
       setVersions(
         versions.filter(({ version }) => installeds.includes(version.slice(1))),
@@ -177,6 +211,30 @@ export const Component: React.FC = () => {
       toast.success(t('Tip-Uninstall', { version }));
     } catch (err) {
       toast.error(err);
+    }
+  };
+
+  const onPnpmInstall = async () => {
+    const version = pendingPnpm;
+    if (!version || pnpmBusy || !pnpmSpec.trim()) return;
+    setPnpmBusy(true);
+    setPnpmProgress({
+      version,
+      stage: 'start',
+      percent: 5,
+      message: t('Pnpm-Preparing'),
+    });
+    try {
+      const installed = await pnpmInstall(version, pnpmSpec.trim());
+      setPnpmMap((current) => ({ ...current, [version]: installed }));
+      toast.success(t('Pnpm-Success', { version: installed }));
+      setPendingPnpm(null);
+      pendingPnpmRef.current = null;
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setPnpmBusy(false);
+      setPnpmProgress(undefined);
     }
   };
 
@@ -261,6 +319,22 @@ export const Component: React.FC = () => {
           >
             <Trash className='size-3' />
             {t('Uninstall')}
+          </Button>
+          <Button
+            size='xs'
+            variant='ghost'
+            className='h-6 gap-1 rounded-md px-2 text-[0.6875rem] font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary'
+            title={`${t('Pnpm-Install')} ${version}`}
+            aria-label={`${t('Pnpm-Install')} ${version}`}
+            onClick={() => {
+              pendingPnpmRef.current = version;
+              setPendingPnpm(version);
+              setPnpmSpec('latest');
+              setPnpmProgress(undefined);
+            }}
+          >
+            <Package className='size-3' />
+            {pnpmMap[version] ? `pnpm ${pnpmMap[version]}` : 'pnpm'}
           </Button>
           {isCurrent ? (
             <span className='inline-flex h-6 items-center gap-1 rounded-md bg-primary/12 px-2 text-[0.6875rem] font-medium text-primary'>
@@ -353,6 +427,69 @@ export const Component: React.FC = () => {
             >
               <Trash />
               {t('Uninstall')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!pendingPnpm}
+        onOpenChange={(open) => {
+          if (open || pnpmBusy) return;
+          setPendingPnpm(null);
+          pendingPnpmRef.current = null;
+          setPnpmProgress(undefined);
+        }}
+      >
+        <AlertDialogContent size='sm'>
+          <AlertDialogTitle>
+            {t('Pnpm-Install')} · v{pendingPnpm}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {t('Pnpm-Install-Tip')}
+          </AlertDialogDescription>
+          <div className='space-y-3 py-1'>
+            <label htmlFor='pnpm-version' className='block text-xs font-medium'>
+              {t('Pnpm-Version')}
+            </label>
+            <Input
+              id='pnpm-version'
+              value={pnpmSpec}
+              onChange={(event) => setPnpmSpec(event.target.value)}
+              placeholder='latest'
+              disabled={pnpmBusy}
+              className='h-9 font-mono text-sm'
+            />
+            {(pnpmBusy || pnpmProgress) && (
+              <div className='space-y-2'>
+                <Progress
+                  value={pnpmProgress?.percent ?? 0}
+                  aria-label={t('Pnpm-Install')}
+                  className='h-2 bg-primary/10'
+                />
+                <p
+                  role='status'
+                  className='truncate text-xs text-muted-foreground'
+                >
+                  {pnpmProgress?.message || t('Pnpm-Preparing')}
+                </p>
+              </div>
+            )}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pnpmBusy}>
+              {t('Cancel')}
+            </AlertDialogCancel>
+            <Button
+              disabled={pnpmBusy || !pnpmSpec.trim()}
+              onClick={() => void onPnpmInstall()}
+            >
+              {pnpmBusy ? (
+                <LoaderCircle className='animate-spin' />
+              ) : (
+                <Package />
+              )}
+              {pnpmBusy ? t('Pnpm-Installing') : t('Pnpm-Start')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

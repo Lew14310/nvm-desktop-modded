@@ -41,6 +41,24 @@ pub fn get_system_theme() -> Result<String> {
     Ok(theme.to_string())
 }
 
+/// Open the Windows Environment Variables settings dialog.
+///
+/// Uses `rundll32 sysdm.cpl,EditEnvironmentVariables`, which brings up the
+/// user/system environment variables editor directly. No-op on other
+/// platforms (the UI hides the button there anyway).
+pub fn open_env_variables() -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        std::process::Command::new("rundll32.exe")
+            .args(["sysdm.cpl,EditEnvironmentVariables"])
+            .creation_flags(DETACHED_PROCESS)
+            .spawn()?;
+    }
+    Ok(())
+}
+
 pub fn open_devtools() {
     if let Some(window) = handle::Handle::global().get_main_window() {
         window.open_devtools();

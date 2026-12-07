@@ -18,9 +18,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    # Windows-only keeps latest.json in a single job, so the updater manifest
-    # is never overwritten by a parallel platform build.
+  # Each platform only uploads bundles + signatures. A final job merges all
+  # signatures into one latest.json so Windows/macOS/Linux can all auto-update
+  # from the same URL without parallel jobs overwriting the manifest.
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +44,7 @@ jobs:
       # `src-tauri/resources` is gitignored; the build script fails with
       # "resource path `resources` doesn't exist" unless this runs first.
       - name: Prepare bundled runtime resources
-        run: pnpm check
+        run: pnpm check x86_64-pc-windows-msvc
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -57,4 +58,115 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: --bundles nsis
-          includeUpdaterJson: true
+          includeUpdaterJson: false
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+          - target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: pnpm install --frozen-lockfile
+
+      # Fetch the nvmd runtime matching the target, not the runner's own arch.
+      - name: Prepare bundled runtime resources
+        run: pnpm check ${{ matrix.target }}
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: 'NVM Desktop ${{ inputs.tag || github.ref_name }}'
+          releaseBody: '更新内容见 UPDATELOG.md。'
+          releaseDraft: false
+          prerelease: false
+          args: --target ${{ matrix.target }} --bundles dmg
+          includeUpdaterJson: false
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prepare bundled runtime resources
+        run: pnpm check x86_64-unknown-linux-gnu
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: 'NVM Desktop ${{ inputs.tag || github.ref_name }}'
+          releaseBody: '更新内容见 UPDATELOG.md。'
+          releaseDraft: false
+          prerelease: false
+          args: --bundles deb
+          includeUpdaterJson: false
+
+  publish-updater-json:
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Merge all platform signatures into latest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/merge-updater.mjs
+
+      - name: Upload merged updater manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" latest.json --clobber
