@@ -121,6 +121,51 @@ const languageItems = languageOptions.map(({ value, short, label }) => ({
 
 type Props = unknown;
 
+/** 全局快捷键默认值，与后端 DEFAULT_SHORTCUT 保持一致 */
+const DEFAULT_SHORTCUT = 'Alt+Space';
+
+const MODIFIER_KEYS = new Set([
+  'Control',
+  'Alt',
+  'Shift',
+  'Meta',
+  'CapsLock',
+  'Dead',
+]);
+
+const NAMED_KEYS: Record<string, string> = {
+  ' ': 'Space',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  '+': 'Plus',
+};
+
+/** 键盘事件 → Tauri 加速键（如 Alt+Space）；只按修饰键或落到裸字母时返回空串 */
+function toAccelerator(event: React.KeyboardEvent): string {
+  if (MODIFIER_KEYS.has(event.key)) return '';
+
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push('Control');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  if (event.metaKey) parts.push('Super');
+
+  const key =
+    NAMED_KEYS[event.key] ??
+    (event.key.length === 1 ? event.key.toUpperCase() : event.key);
+
+  // 裸字母会抢掉系统里所有按键，只放行 F1-F12
+  if (parts.length === 0 && !/^F\d{1,2}$/.test(key)) return '';
+
+  return [...parts, key].join('+');
+}
+
 const DefNodeVersionFiles = ['.nvmrc', '.nvmdrc', '.node-version'];
 const DefMirrors = [
   'https://nodejs.org/dist',
@@ -202,6 +247,7 @@ const formSchema = z.object({
     .int('Height must be an integer')
     .min(300, 'Height must be between 300 and 1400.')
     .max(1400, 'Height must be between 300 and 1400.'),
+  shortcut: z.string(),
 });
 
 const Setting: React.FC<Props> = () => {
@@ -240,6 +286,7 @@ const Setting: React.FC<Props> = () => {
     nav_position: settings.nav_position ?? NavPosition.Left,
     window_width: settings.window_width ?? 650,
     window_height: settings.window_height ?? 550,
+    shortcut: settings.shortcut ?? DEFAULT_SHORTCUT,
   };
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -271,6 +318,7 @@ const Setting: React.FC<Props> = () => {
       embed_server_port: newEmbedServerPort,
       window_width: newWindowWidth,
       window_height: newWindowHeight,
+      shortcut: newShortcut,
     } = values;
     if (
       settings.locale === newLocale &&
@@ -289,7 +337,8 @@ const Setting: React.FC<Props> = () => {
       compareObject(settings.proxy, newProxy) &&
       settings.embed_server_port === newEmbedServerPort &&
       (settings.window_width ?? 650) === newWindowWidth &&
-      (settings.window_height ?? 550) === newWindowHeight
+      (settings.window_height ?? 550) === newWindowHeight &&
+      (settings.shortcut ?? DEFAULT_SHORTCUT) === newShortcut
     ) {
       setLoading(false);
       setOpen(false);
@@ -344,6 +393,7 @@ const Setting: React.FC<Props> = () => {
         embed_server_port: newEmbedServerPort,
         window_width: newWindowWidth,
         window_height: newWindowHeight,
+        shortcut: newShortcut,
       });
       // 尺寸变了立即生效，不用重启
       if (
@@ -759,6 +809,60 @@ const Setting: React.FC<Props> = () => {
                       )}
                     />
                   </div>
+                  <Controller
+                    name='shortcut'
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel
+                          htmlFor='form-setting-shortcut'
+                          className='text-xs font-medium'
+                        >
+                          {t('Shortcut')}
+                        </FieldLabel>
+                        <div className='flex items-center gap-2'>
+                          <Input
+                            id='form-setting-shortcut'
+                            readOnly
+                            value={field.value}
+                            placeholder={DEFAULT_SHORTCUT}
+                            aria-invalid={fieldState.invalid}
+                            onKeyDown={(event) => {
+                              // 直接吃掉按键，避免快捷键在输入框里触发
+                              event.preventDefault();
+                              if (
+                                event.key === 'Backspace' ||
+                                event.key === 'Delete'
+                              ) {
+                                field.onChange('');
+                                return;
+                              }
+                              const next = toAccelerator(event);
+                              if (next) field.onChange(next);
+                            }}
+                            className='h-9 flex-1 cursor-pointer border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          />
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='sm'
+                            title={t('Shortcut-Reset')}
+                            aria-label={t('Shortcut-Reset')}
+                            className='h-9 px-2'
+                            onClick={() => field.onChange(DEFAULT_SHORTCUT)}
+                          >
+                            <RotateCcw className='size-3.5' />
+                          </Button>
+                        </div>
+                        <FieldDescription className='text-[0.625rem]'>
+                          {t('Shortcut-Hint')}
+                        </FieldDescription>
+                        {fieldState.invalid && (
+                          <FieldError errors={[fieldState.error]} />
+                        )}
+                      </Field>
+                    )}
+                  />
                   <Controller
                     name='closer'
                     control={form.control}

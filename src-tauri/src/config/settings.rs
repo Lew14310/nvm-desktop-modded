@@ -73,6 +73,10 @@ pub struct ISettings {
 
     /// tray panel height in logical pixels
     pub window_height: Option<f64>,
+
+    /// global shortcut that pops the panel near the middle of the screen.
+    /// Empty string disables it. Accelerator format, e.g. `Alt+Space`.
+    pub shortcut: Option<String>,
 }
 
 #[cfg(windows)]
@@ -98,6 +102,9 @@ pub const DEFAULT_GITEE_API: &str = "https://gitee.com/api/v5";
 pub const DEFAULT_CLONE_PREFIX: &str = "";
 pub const DEFAULT_WINDOW_WIDTH: f64 = 650.0;
 pub const DEFAULT_WINDOW_HEIGHT: f64 = 550.0;
+
+/// 唤起面板的默认全局快捷键（Alt+Space 在各平台都不太冲突）
+pub const DEFAULT_SHORTCUT: &str = "Alt+Space";
 
 impl ISettings {
     pub async fn new() -> Self {
@@ -136,6 +143,7 @@ impl ISettings {
             nav_position: Some("left".into()),
             window_width: Some(DEFAULT_WINDOW_WIDTH),
             window_height: Some(DEFAULT_WINDOW_HEIGHT),
+            shortcut: Some(DEFAULT_SHORTCUT.into()),
             ..Self::default()
         }
     }
@@ -200,6 +208,13 @@ impl ISettings {
         self.window_height.unwrap_or(DEFAULT_WINDOW_HEIGHT)
     }
 
+    /// 全局快捷键；空串表示不注册
+    pub fn get_shortcut(&self) -> String {
+        self.shortcut
+            .clone()
+            .unwrap_or_else(|| DEFAULT_SHORTCUT.into())
+    }
+
     /// update settings config
     pub fn patch_settings(&mut self, patch: &Self) {
         macro_rules! patch {
@@ -228,6 +243,7 @@ impl ISettings {
         patch!(nav_position);
         patch!(window_width);
         patch!(window_height);
+        patch!(shortcut);
     }
 }
 
@@ -251,6 +267,7 @@ pub struct ISettingsResponse {
     pub nav_position: Option<String>,
     pub window_width: Option<f64>,
     pub window_height: Option<f64>,
+    pub shortcut: Option<String>,
 }
 
 impl From<ISettings> for ISettingsResponse {
@@ -274,6 +291,7 @@ impl From<ISettings> for ISettingsResponse {
             nav_position: settings.nav_position,
             window_width: settings.window_width,
             window_height: settings.window_height,
+            shortcut: settings.shortcut,
         }
     }
 }

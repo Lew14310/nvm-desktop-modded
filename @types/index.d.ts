@@ -88,6 +88,8 @@ declare global {
       nav_position?: NavPosition;
       window_width?: number;
       window_height?: number;
+      /** 全局快捷键，加速键格式如 `Alt+Space`；空串表示关闭 */
+      shortcut?: string;
     }
 
     // type UpdateInfo = ElectronUpdateInfo | "update-not-available";
@@ -111,6 +113,12 @@ declare global {
     interface DataDirInfo {
       current: string;
       default: string;
+    }
+
+    /** 在线动态背景视频（wetab 壁纸接口） */
+    interface WallpaperVideo {
+      id: string;
+      src: string;
     }
 
     interface PInfo {

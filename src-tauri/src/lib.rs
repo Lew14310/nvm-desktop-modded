@@ -35,6 +35,21 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        // 全局快捷键唤起面板：从屏幕偏中下弹出，区别于托盘的右下角
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|_app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        AsyncHandler::spawn(|| async {
+                            logging_error!(
+                                Type::Window,
+                                resolve::toggle_panel_centered().await
+                            );
+                        });
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_shell::init())
         // Ensure single instance operation
         .plugin(
@@ -118,6 +133,9 @@ pub fn run() {
             cmd::novel::novel_chapter,
             cmd::novel::novel_progress_set,
             cmd::novel::novel_remove,
+            // dynamic backgrounds (online video list + on-demand download)
+            cmd::background::background_video_list,
+            cmd::background::background_video_download,
             // memos (markdown notes)
             cmd::memo::memo_list,
             cmd::memo::memo_read,

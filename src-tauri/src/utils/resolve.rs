@@ -36,6 +36,8 @@ pub fn resolve_setup_async() {
         );
 
         init_window().await;
+        // 全局快捷键：设置里的组合键，空串则不注册
+        logging_error!(Type::Setup, register_shortcut().await);
 
         // Start the embedded server
         server::start_embed_server();
@@ -266,6 +268,99 @@ pub async fn toggle_panel(anchor: PhysicalPosition<f64>) -> Result<()> {
 
     window.show()?;
     window.set_focus()?;
+    Ok(())
+}
+
+/// 快捷键唤起：复用托盘开关逻辑，但把面板摆到屏幕水平居中、垂直偏中下
+pub async fn toggle_panel_centered() -> Result<()> {
+    let app_handle = handle::Handle::app_handle();
+
+    if handle::Handle::global().get_main_window().is_none() {
+        create_window().await?;
+    }
+
+    let Some(window) = handle::Handle::global().get_main_window() else {
+        return Ok(());
+    };
+
+    if window.is_visible().unwrap_or(false) {
+        hide_panel();
+        return Ok(());
+    }
+
+    if now_ms().saturating_sub(LAST_HIDDEN_MS.load(Ordering::Relaxed)) < TOGGLE_GUARD_MS {
+        return Ok(());
+    }
+
+    // 快捷键可能在任何屏幕上触发，跟着鼠标走
+    let cursor = app_handle
+        .cursor_position()
+        .unwrap_or(PhysicalPosition::new(0.0, 0.0));
+
+    if let Some(monitor) = app_handle
+        .monitor_from_point(cursor.x, cursor.y)?
+        .or(app_handle.primary_monitor()?)
+    {
+        position_panel_centered(&window, &monitor)?;
+    }
+
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
+}
+
+/// 水平居中，垂直让面板中心落在工作区约 62% 高度处（偏中下）
+fn position_panel_centered(
+    window: &tauri::WebviewWindow,
+    monitor: &tauri::Monitor,
+) -> Result<()> {
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+
+    let left = work.position.x as f64 / scale;
+    let right = (work.position.x as f64 + work.size.width as f64) / scale;
+    let top = work.position.y as f64 / scale;
+    let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
+
+    let size = window.inner_size()?;
+    let width = size.width as f64 / scale;
+    let height = size.height as f64 / scale;
+
+    let x = ((left + right) / 2.0 - width / 2.0)
+        .clamp(left + TRAY_PANEL_GAP, (right - width - TRAY_PANEL_GAP).max(left + TRAY_PANEL_GAP));
+    let center_y = top + (bottom - top) * 0.62;
+    let y = (center_y - height / 2.0)
+        .clamp(top + TRAY_PANEL_GAP, (bottom - height - TRAY_PANEL_GAP).max(top + TRAY_PANEL_GAP));
+
+    window.set_position(tauri::LogicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/// 读取设置并（重新）注册全局快捷键；空串表示关闭
+pub async fn register_shortcut() -> Result<()> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+    let accelerator = Config::settings().await.data_arc().into_response().shortcut;
+    let accelerator = accelerator
+        .unwrap_or_else(|| crate::config::DEFAULT_SHORTCUT.into())
+        .trim()
+        .to_string();
+
+    let app_handle = handle::Handle::app_handle();
+    let manager = app_handle.global_shortcut();
+    // 改绑前先清空，避免旧组合键残留
+    let _ = manager.unregister_all();
+    if accelerator.is_empty() {
+        return Ok(());
+    }
+    manager
+        .register(accelerator.as_str())
+        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    logging!(
+        info,
+        Type::Setup,
+        "Global shortcut registered: {accelerator}"
+    );
     Ok(())
 }
 

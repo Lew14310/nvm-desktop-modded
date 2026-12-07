@@ -2,6 +2,7 @@ pub type CmdResult<T = ()> = Result<T, String>;
 
 // Command modules
 pub mod app;
+pub mod background;
 pub mod bookmark;
 pub mod configuration;
 pub mod data_dir;

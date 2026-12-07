@@ -672,3 +672,21 @@ export function bookmarkFetchIcon(url: string) {
 export function bookmarkCacheIcons(entries: { id: string; icon: string }[]) {
   return invoke<Nvmd.Bookmark[]>('bookmark_cache_icons', { entries });
 }
+
+/**
+ * @description: 在线动态背景视频列表（接口分页已在本端合并）。
+ * @return {Promise<Nvmd.WallpaperVideo[]>}
+ */
+export function backgroundVideoList() {
+  return invoke<Nvmd.WallpaperVideo[]>('background_video_list');
+}
+
+/**
+ * @description: 下载背景视频到本地缓存，已下载过直接返回缓存路径。
+ * @param {string} id 视频 id，用作缓存文件名
+ * @param {string} src 视频直链
+ * @return {Promise<string>} 本地绝对路径
+ */
+export function backgroundVideoDownload(id: string, src: string) {
+  return invoke<string>('background_video_download', { id, src });
+}

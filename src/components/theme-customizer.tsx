@@ -1,6 +1,17 @@
-import { Check, Palette, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import {
+  Check,
+  Download,
+  FolderOpen,
+  LoaderCircle,
+  Palette,
+  RotateCcw,
+  Video,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import {
   Button,
   Drawer,
@@ -14,16 +25,19 @@ import {
 } from './ui';
 
 import { useAppContext } from '@/app-context';
-import { BACKGROUND_VIDEOS } from '@/data/backgrounds';
 import { DEFAULT_COLOR } from '@/hooks';
 import {
-  backgroundSrc,
   backgroundState,
+  cacheBackground,
+  readBackgroundCache,
   setBackgroundEnabled,
   setBackgroundVideo,
+  setBlur,
   setCardAlpha,
+  setCustomVideo,
   setPanelAlpha,
 } from '@/lib/background';
+import { backgroundVideoDownload, backgroundVideoList } from '@/services/cmds';
 import { cn } from '@/lib/utils';
 
 const BASE_COLOR_DATA = [
@@ -348,20 +362,96 @@ function ThemePreview() {
   );
 }
 
+/** 在线视频有几十个，缩略图滚到可见才挂 src，避免一次性拉几十个视频 */
+function LazyVideo({ src }: { src: string }) {
+  const [el, setEl] = useState<HTMLVideoElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!el || visible) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '160px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, visible]);
+
+  return (
+    <video
+      ref={setEl}
+      src={visible ? src : undefined}
+      muted
+      playsInline
+      preload='metadata'
+      className='size-full object-cover'
+    />
+  );
+}
+
 export function ThemeCustomizer() {
   const { color, updateColor } = useAppContext();
   const { t } = useTranslation();
   const [bg, setBg] = useState(backgroundState);
+  const [videos, setVideos] = useState<Nvmd.WallpaperVideo[]>([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [cache, setCache] = useState(readBackgroundCache);
+  const [busyId, setBusyId] = useState('');
   useEffect(() => {
     const onChange = () => setBg(backgroundState());
     window.addEventListener('nvmd-background-change', onChange);
     return () => window.removeEventListener('nvmd-background-change', onChange);
   }, []);
+
+  const loadVideos = async () => {
+    setListLoading(true);
+    try {
+      setVideos(await backgroundVideoList());
+    } catch {
+      setVideos([]);
+    } finally {
+      setListLoading(false);
+    }
+  };
+
+  // 面板第一次打开时再拉列表，别在启动时就发请求
+  const listRequested = useRef(false);
+  const onDrawerOpen = (open: boolean) => {
+    if (!open || listRequested.current) return;
+    listRequested.current = true;
+    void loadVideos();
+  };
+
+  /** 点选远端视频：已缓存直接切，没缓存先下载到本地再切 */
+  const applyVideo = async (video: Nvmd.WallpaperVideo) => {
+    if (busyId) return;
+    const cached = cache[video.id];
+    if (cached) {
+      setBackgroundVideo(video.src, cached);
+      return;
+    }
+    setBusyId(video.id);
+    try {
+      const path = await backgroundVideoDownload(video.id, video.src);
+      cacheBackground(video.id, path);
+      setCache(readBackgroundCache());
+      setBackgroundVideo(video.src, path);
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setBusyId('');
+    }
+  };
   const selectionClassName =
     'outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover';
 
   return (
-    <Drawer direction='right' handleOnly>
+    <Drawer direction='right' handleOnly onOpenChange={onDrawerOpen}>
       <DrawerTrigger asChild>
         <Button
           id='theme-customizer'
@@ -641,50 +731,154 @@ export function ThemeCustomizer() {
                     }}
                     className='w-full accent-[var(--primary)]'
                   />
+                  <label className='flex items-center justify-between text-xs'>
+                    <span>{t('Dynamic-Background-Blur')}</span>
+                    <span className='tabular-nums text-muted-foreground'>
+                      {bg.blur}px
+                    </span>
+                  </label>
+                  <input
+                    type='range'
+                    min={0}
+                    max={60}
+                    value={bg.blur}
+                    aria-label={t('Dynamic-Background-Blur')}
+                    onChange={(event) => {
+                      setBlur(Number(event.target.value));
+                      setBg(backgroundState());
+                    }}
+                    className='w-full accent-[var(--primary)]'
+                  />
                 </div>
 
-                <p className='text-[0.625rem] text-muted-foreground'>
-                  {t('Dynamic-Background-Select')}
-                </p>
-                <div className='grid grid-cols-4 gap-1.5 @min-[28rem]:grid-cols-6'>
-                  {BACKGROUND_VIDEOS.map((video, index) => {
-                    const isActive = video.name === bg.video;
-                    return (
-                      <button
-                        key={video.name}
-                        type='button'
-                        title={video.name}
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          setBackgroundVideo(video.name);
+                <div className='flex items-center justify-between gap-2'>
+                  <p className='text-[0.625rem] text-muted-foreground'>
+                    {t('Dynamic-Background-Select')}
+                  </p>
+                  <div className='flex items-center gap-1'>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      title={t('Dynamic-Background-Default')}
+                      className='h-7 gap-1 px-2 text-[0.625rem]'
+                      onClick={() => {
+                        setBackgroundVideo('');
+                        setBg(backgroundState());
+                      }}
+                    >
+                      <RotateCcw className='size-3' />
+                      {t('Dynamic-Background-Default')}
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-[0.625rem]'
+                      onClick={async () => {
+                        const picked = await openDialog({
+                          multiple: false,
+                          filters: [
+                            {
+                              name: t('Dynamic-Background-Video'),
+                              extensions: ['mp4', 'webm', 'mov', 'm4v'],
+                            },
+                          ],
+                        });
+                        if (typeof picked === 'string' && picked) {
+                          setCustomVideo(picked);
                           setBg(backgroundState());
-                        }}
-                        className={cn(
-                          selectionClassName,
-                          'group relative aspect-video cursor-pointer overflow-hidden rounded-md border border-border/60 bg-muted transition-colors',
-                          isActive &&
-                            'ring-2 ring-primary ring-offset-1 ring-offset-popover',
-                        )}
-                      >
-                        <video
-                          src={backgroundSrc(video.name)}
-                          muted
-                          playsInline
-                          preload='metadata'
-                          className='size-full object-cover'
-                        />
-                        <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        {isActive && (
-                          <span className='absolute top-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground'>
-                            <Check className='size-2.5' strokeWidth={3} />
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                        }
+                      }}
+                    >
+                      <FolderOpen className='size-3' />
+                      {t('Dynamic-Background-Custom')}
+                    </Button>
+                  </div>
                 </div>
+
+                {bg.custom && (
+                  <div className='flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5'>
+                    <Video className='size-3.5 shrink-0 text-primary' />
+                    <span className='min-w-0 flex-1 truncate text-[0.625rem]'>
+                      {t('Dynamic-Background-Custom')}:{' '}
+                      {bg.custom.split(/[\\/]/).pop()}
+                    </span>
+                    <button
+                      type='button'
+                      aria-label={t('Dynamic-Background-Custom-Clear')}
+                      title={t('Dynamic-Background-Custom-Clear')}
+                      onClick={() => {
+                        setCustomVideo('');
+                        setBg(backgroundState());
+                      }}
+                      className='cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+                    >
+                      <X className='size-3' />
+                    </button>
+                  </div>
+                )}
+
+                {listLoading ? (
+                  <div className='flex h-16 items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground'>
+                    <LoaderCircle className='size-3.5 animate-spin' />
+                    {t('Dynamic-Background-Loading')}
+                  </div>
+                ) : videos.length === 0 ? (
+                  <button
+                    type='button'
+                    onClick={() => void loadVideos()}
+                    className='flex h-16 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground hover:text-foreground'
+                  >
+                    <RotateCcw className='size-3.5' />
+                    {t('Dynamic-Background-Retry')}
+                  </button>
+                ) : (
+                  <div className='grid grid-cols-4 gap-1.5 @min-[28rem]:grid-cols-6'>
+                    {videos.map((video, index) => {
+                      const isActive = !bg.custom && bg.remote === video.src;
+                      const isBusy = busyId === video.id;
+                      const isCached = Boolean(cache[video.id]);
+                      return (
+                        <button
+                          key={video.id}
+                          type='button'
+                          title={t('Dynamic-Background-Select')}
+                          aria-pressed={isActive}
+                          aria-busy={isBusy}
+                          disabled={Boolean(busyId)}
+                          onClick={() => void applyVideo(video)}
+                          className={cn(
+                            selectionClassName,
+                            'group relative aspect-video cursor-pointer overflow-hidden rounded-md border border-border/60 bg-muted transition-colors disabled:cursor-progress',
+                            isActive &&
+                              'ring-2 ring-primary ring-offset-1 ring-offset-popover',
+                          )}
+                        >
+                          <LazyVideo src={video.src} />
+                          <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          {!isCached && !isBusy && !isActive && (
+                            <span className='absolute bottom-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'>
+                              <Download className='size-2' strokeWidth={3} />
+                            </span>
+                          )}
+                          {isBusy && (
+                            <span className='absolute inset-0 grid place-items-center bg-background/60'>
+                              <LoaderCircle className='size-4 animate-spin text-primary' />
+                            </span>
+                          )}
+                          {isActive && (
+                            <span className='absolute top-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground'>
+                              <Check className='size-2.5' strokeWidth={3} />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </>
             )}
           </fieldset>

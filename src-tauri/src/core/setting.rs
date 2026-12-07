@@ -56,6 +56,11 @@ pub async fn patch_settings(patch: &ISettings, need_save_file: bool) -> Result<(
         settings_data.save_file().await?;
     }
 
+    // 快捷键改了立即改绑，不用重启
+    if patch.shortcut.is_some() {
+        crate::utils::resolve::register_shortcut().await?;
+    }
+
     Ok(())
 }
 

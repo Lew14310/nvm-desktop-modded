@@ -19,8 +19,8 @@ import { toast } from 'sonner';
 import { cn, getSystem } from '@/lib/utils';
 import {
   applyBackgroundAlpha,
-  backgroundSrc,
   backgroundState,
+  currentBackgroundSrc,
 } from '@/lib/background';
 import { getCurrent } from '@/services/api';
 import { useAppContext } from '@/app-context';
@@ -160,9 +160,9 @@ const Home: React.FC = () => {
         {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
         {bgState.enabled && (
           <video
-            key={bgState.video}
+            key={currentBackgroundSrc(bgState)}
             className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
-            src={backgroundSrc(bgState.video)}
+            src={currentBackgroundSrc(bgState)}
             autoPlay
             loop
             muted
