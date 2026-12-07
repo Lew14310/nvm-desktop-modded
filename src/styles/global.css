@@ -9,6 +9,7 @@
 @import './surfaces.css';
 @import './drawer.css';
 @import './glass-panel.css';
+@import './panel-motion.css';
 @import './transitions.css';
 
 @custom-variant dark (&:is(.dark *));

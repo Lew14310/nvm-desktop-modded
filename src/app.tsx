@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AppProvider } from '@/app-context';
+import { usePanelMotion } from '@/hooks/use-panel-motion';
 import { checkForUpdatesInBackground } from '@/lib/update';
 import { router } from '@/routes';
 import { SystemTheme } from '@/types';
@@ -17,6 +18,9 @@ export default function App({
   settings: Nvmd.Setting;
   sysTheme: SystemTheme;
 }) {
+  // 托盘 / 快捷键唤起时的进出场动画
+  usePanelMotion();
+
   /// Disable right-click context menu
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {

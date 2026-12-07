@@ -1,0 +1,50 @@
+/**
+ * 面板显隐动画。
+ *
+ * 只动 opacity / transform：视频背景上还有 backdrop-filter，动滤镜会让整窗重绘。
+ * 用 animation + `both` 而不是 transition —— 首帧就落在 from 上，不会先闪一整帧完整内容；
+ * 万一事件没到，class 不存在，面板也是正常可见的，不会卡在透明状态。
+ */
+
+@keyframes nvmd-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 收起要干脆，比进场快 */
+@keyframes nvmd-panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+.nvmd-panel-enter #root {
+  animation: nvmd-panel-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nvmd-panel-leaving #root {
+  animation: nvmd-panel-out 130ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvmd-panel-enter #root,
+  .nvmd-panel-leaving #root {
+    animation: none;
+    transform: none;
+  }
+
+  .nvmd-panel-leaving #root {
+    opacity: 0;
+  }
+}

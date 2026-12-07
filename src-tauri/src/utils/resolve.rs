@@ -8,10 +8,10 @@ use crate::{
 };
 use anyhow::Result;
 use dark_light::{Mode as SystemTheme, detect as detect_system_theme};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{PhysicalPosition, Theme};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{Emitter, PhysicalPosition, Theme};
 
 /// 托盘面板统一无边框
 const DEFAULT_DECORATIONS: bool = false;
@@ -24,8 +24,16 @@ pub const TRAY_PANEL_HEIGHT: f64 = 550.0;
 const TRAY_PANEL_GAP: f64 = 8.0;
 /// 失焦收起后，忽略紧接着的托盘点击，避免面板关不掉
 const TOGGLE_GUARD_MS: u64 = 300;
+/// 退场动画时长（毫秒），必须与 `src/styles/panel-motion.css` 里的过渡时间一致
+const PANEL_HIDE_ANIM_MS: u64 = 130;
+/// 面板显示时前端要播进场动画
+pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
+/// 面板即将隐藏，前端先播退场动画
+pub const PANEL_LEAVING_EVENT: &str = "nvmd-panel-leaving";
 
 static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
+/// 退场动画正在播，防止重复触发导致窗口藏不掉
+static HIDING: AtomicBool = AtomicBool::new(false);
 /// 上次注册快捷键的失败原因，设置页会读出来提示"被占用"
 static SHORTCUT_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
@@ -269,14 +277,33 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// 隐藏托盘面板，并记录时间用于抵消「失焦 + 点击托盘」的重复触发
+/// 隐藏托盘面板，并记录时间用于抵消「失焦 + 点击托盘」的重复触发。
+///
+/// 不是立刻 hide：先让前端播完退场动画，窗口再消失，避免「啪」一下消失。
 pub fn hide_panel() {
-    if let Some(window) = handle::Handle::global().get_main_window() {
-        if window.is_visible().unwrap_or(false) {
-            LAST_HIDDEN_MS.store(now_ms(), Ordering::Relaxed);
+    let Some(window) = handle::Handle::global().get_main_window() else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false) || HIDING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+
+    LAST_HIDDEN_MS.store(now_ms(), Ordering::Relaxed);
+    let _ = window.emit(PANEL_LEAVING_EVENT, ());
+
+    AsyncHandler::spawn(|| async {
+        tokio::time::sleep(Duration::from_millis(PANEL_HIDE_ANIM_MS)).await;
+        if let Some(window) = handle::Handle::global().get_main_window() {
+            // 退场这 130ms 里用户又把面板点回来了，就别藏了，播一次进场收场
+            if window.is_focused().unwrap_or(false) {
+                HIDING.store(false, Ordering::Relaxed);
+                let _ = window.emit(PANEL_SHOWN_EVENT, ());
+                return;
+            }
             let _ = window.hide();
         }
-    }
+        HIDING.store(false, Ordering::Relaxed);
+    });
 }
 
 /// 面板失焦即收起，点击窗口外部就会隐藏。devtools 是独立窗口，打开后会抢走焦点，
@@ -314,8 +341,10 @@ pub async fn toggle_panel(anchor: PhysicalPosition<f64>) -> Result<()> {
         position_panel(&window, &monitor, anchor)?;
     }
 
+    HIDING.store(false, Ordering::Relaxed);
     window.show()?;
     window.set_focus()?;
+    let _ = window.emit(PANEL_SHOWN_EVENT, ());
     Ok(())
 }
 
@@ -352,8 +381,10 @@ pub async fn toggle_panel_centered() -> Result<()> {
         position_panel_centered(&window, &monitor)?;
     }
 
+    HIDING.store(false, Ordering::Relaxed);
     window.show()?;
     window.set_focus()?;
+    let _ = window.emit(PANEL_SHOWN_EVENT, ());
     Ok(())
 }
 

@@ -67,7 +67,8 @@ const routes: RouteObject[] = [
 ];
 
 const router = createMemoryRouter(routes, {
-  initialEntries: ['/versions'],
+  // 默认落在收藏夹
+  initialEntries: ['/bookmarks'],
 });
 
 export { router };
