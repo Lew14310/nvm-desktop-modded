@@ -40,6 +40,32 @@
     0 18px 48px -26px rgb(0 0 0 / 0.65);
 }
 
+/* Dynamic video background: thin the panels over the video so its motion
+   shows through, while the 24px blur keeps text legible. */
+.nvmd-video-bg .glass-panel {
+  --glass-tint: color-mix(in oklab, var(--card) 58%, transparent);
+  --glass-hue: color-mix(in oklab, var(--chart-1) 9%, var(--glass-tint));
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+
+/* 视频背景：卡片改成半透明玻璃，透出底层光晕；hover 略加深保留层次。
+   用属性选择器覆盖 Tailwind 的 bg-surface-* 与 hover:bg-surface-* 变体。 */
+.nvmd-video-bg [class*='bg-surface-'] {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) 46%,
+    transparent
+  ) !important;
+}
+.nvmd-video-bg [class*='bg-surface-']:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) 60%,
+    transparent
+  ) !important;
+}
+
 /* A 70% sheet is unreadable when the engine ignores backdrop filters and the
    desktop is busy, so that fallback keeps a denser fill. */
 @supports not (

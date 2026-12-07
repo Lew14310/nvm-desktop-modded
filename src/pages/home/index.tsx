@@ -30,6 +30,12 @@ const Setting = lazy(() => import('./setting'));
 const surfaceClassName = 'glass-panel';
 
 const RUNTIME_TABS = [
+  {
+    key: 'bookmark',
+    label: '收藏夹',
+    icon: Star,
+    translation: true,
+  },
   { key: 'node', label: 'NODE', icon: Terminal, translation: false },
   { key: 'jdk', label: 'JDK', icon: Coffee, translation: false },
   {
@@ -48,12 +54,6 @@ const RUNTIME_TABS = [
     key: 'feHelper',
     label: 'FeHelper',
     icon: Puzzle,
-    translation: true,
-  },
-  {
-    key: 'bookmark',
-    label: '收藏夹',
-    icon: Star,
     translation: true,
   },
   {
@@ -133,14 +133,26 @@ const Home: React.FC = () => {
 
   return (
     <SidebarProvider className='h-svh min-h-0 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
-      <div className='flex min-h-0 min-w-0 flex-1 gap-2 p-2 md:pl-0'>
+      <div className='nvmd-video-bg relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl'>
+        {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
+        <video
+          className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
+          src='/bg.mp4'
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload='metadata'
+        />
         {navPosition === NavPosition.Left && (
-          <HeaderNav activeRuntime={activeRuntime} />
+          <HeaderNav activeRuntime={activeRuntime} navSide='left' />
         )}
         <main
           className={cn(
             surfaceClassName,
-            'min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl px-4 pt-2',
+            'min-h-0 min-w-0 flex-1 overflow-hidden px-4 pt-2',
+            navPosition === NavPosition.Left && 'border-l border-border/60',
+            navPosition === NavPosition.Right && 'border-r border-border/60',
           )}
         >
           {/* Cap reading width on wide windows while preserving the full table height. */}
@@ -153,14 +165,20 @@ const Home: React.FC = () => {
           </div>
         </main>
         {navPosition === NavPosition.Right && (
-          <HeaderNav activeRuntime={activeRuntime} />
+          <HeaderNav activeRuntime={activeRuntime} navSide='right' />
         )}
       </div>
     </SidebarProvider>
   );
 };
 
-function HeaderNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
+function HeaderNav({
+  activeRuntime,
+  navSide,
+}: {
+  activeRuntime: RuntimeTab;
+  navSide: 'left' | 'right';
+}) {
   const platform = getSystem();
 
   return (
@@ -168,7 +186,8 @@ function HeaderNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
       data-tauri-drag-region
       className={cn(
         surfaceClassName,
-        'flex h-full w-40 shrink-0 select-none flex-col rounded-xl p-2',
+        'flex h-full w-40 shrink-0 select-none flex-col p-2',
+        navSide === 'left' ? 'rounded-l-xl' : 'rounded-r-xl',
       )}
     >
       <RuntimeNav activeRuntime={activeRuntime} />

@@ -44,3 +44,6 @@ skills-lock.json
 .vitest/
 test-results/
 coverage/
+
+# 动态背景视频（本地素材，不入库）
+public/bg.mp4

@@ -423,7 +423,7 @@ export const Component: React.FC = () => {
         </Button>
       </header>
 
-      <div className='min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pb-4'>
+      <div className='scrollbar-hidden min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pb-4'>
         <section className='flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-surface-40 px-3 py-2.5 text-xs'>
           <span className='flex min-w-0 items-center gap-1.5'>
             {gitReady ? (
