@@ -122,6 +122,7 @@ pub fn run() {
             cmd::memo::memo_list,
             cmd::memo::memo_read,
             cmd::memo::memo_save,
+            cmd::memo::memo_rename,
             cmd::memo::memo_import,
             cmd::memo::memo_delete,
             // per-version global pnpm

@@ -566,3 +566,13 @@ export function memoDelete(name: string) {
 export function memoImport(paths: string[]) {
   return invoke<Nvmd.MemoItem[]>('memo_import', { paths });
 }
+
+/**
+ * @description: Rename a memo file on disk; returns the stored file stem.
+ * @param {string} name current memo file stem
+ * @param {string} newName requested new stem (`.md` is added if missing)
+ * @return {Promise<string>}
+ */
+export function memoRename(name: string, newName: string) {
+  return invoke<string>('memo_rename', { name, newName });
+}

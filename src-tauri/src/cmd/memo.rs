@@ -73,6 +73,27 @@ pub fn memo_save(name: String, content: String) -> CmdResult<String> {
         .to_string())
 }
 
+/// rename a memo file on disk; refuses to overwrite an existing one so a
+/// typo can never swallow another memo. returns the stored file stem
+#[tauri::command]
+pub fn memo_rename(name: String, new_name: String) -> CmdResult<String> {
+    let from = memo_path(&name).stringify_err()?;
+    let to = memo_path(&new_name).stringify_err()?;
+    let stem = to
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    if from == to {
+        return Ok(stem);
+    }
+    if to.exists() {
+        return Err(format!("已存在同名备忘录「{stem}」"));
+    }
+    fs::rename(&from, &to).stringify_err()?;
+    Ok(stem)
+}
+
 /// import picked .md files by absolute path (the HTML file input is
 /// unreliable inside the WebView, so the dialog plugin yields paths);
 /// returns the refreshed shelf, newest first

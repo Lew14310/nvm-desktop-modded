@@ -1,0 +1,32 @@
+/* vditor 默认工具栏又高又带分隔线，窄面板里会换行把编辑区挤到只剩一半。
+   这里压成紧凑单行：无分隔线、22px 图标按钮、hover 圆角。 */
+.memos-editor .vditor {
+  --toolbar-height: 30px;
+  height: 100%;
+  border: 0;
+}
+
+.memos-editor .vditor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px;
+  border-bottom-color: var(--border-color);
+}
+
+.memos-editor .vditor-toolbar__item {
+  display: flex;
+  float: none;
+}
+
+.memos-editor .vditor-toolbar__item .vditor-tooltipped {
+  width: 22px;
+  padding: 9px 0;
+  border-radius: 4px;
+}
+
+/* 正文左右留白略收，窄面板里多留些书写宽度 */
+.memos-editor .vditor-reset {
+  padding: 10px 12px;
+}

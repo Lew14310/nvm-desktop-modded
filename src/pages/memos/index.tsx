@@ -1,4 +1,5 @@
 import 'vditor/dist/index.css';
+import './index.css';
 
 import {
   Download,
@@ -6,6 +7,7 @@ import {
   FolderUp,
   LoaderCircle,
   NotebookPen,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
@@ -28,6 +30,7 @@ import {
   memoImport,
   memoList,
   memoRead,
+  memoRename,
   memoSave,
 } from '@/services/cmds';
 
@@ -48,6 +51,10 @@ export const Component: React.FC = () => {
   const [active, setActive] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** inline rename state for the editor header */
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const renameCancelledRef = useRef(false);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const vditorRef = useRef<Vditor | null>(null);
@@ -148,23 +155,14 @@ export const Component: React.FC = () => {
         'bold',
         'italic',
         'strike',
-        '|',
         'list',
         'ordered-list',
         'check',
         'quote',
-        '|',
         'code',
-        'inline-code',
         'link',
-        'table',
-        '|',
         'undo',
-        'redo',
-        '|',
-        'fullscreen',
         'edit-mode',
-        'export',
       ],
       toolbarConfig: { pin: true },
       placeholder: '开始写点什么…',
@@ -287,6 +285,32 @@ export const Component: React.FC = () => {
     }
   }, [refreshList, saveNow, uniqueName]);
 
+  const startRename = useCallback(() => {
+    const name = activeRef.current;
+    if (!name) return;
+    renameCancelledRef.current = false;
+    setDraftName(name);
+    setRenaming(true);
+  }, []);
+
+  const commitRename = useCallback(async () => {
+    const current = activeRef.current;
+    const next = draftName.trim();
+    setRenaming(false);
+    if (!current || !next || next === current) return;
+    try {
+      // 先把未落盘的内容写到旧文件，改名时一起搬过去，不丢字
+      await saveNow();
+      const stored = await memoRename(current, next);
+      activeRef.current = stored;
+      setActive(stored);
+      await refreshList();
+      toast.success('已重命名');
+    } catch (error) {
+      toast.error(`重命名失败：${String(error)}`);
+    }
+  }, [draftName, refreshList, saveNow]);
+
   const importFiles = useCallback(async () => {
     const picked = await openDialog({
       title: '导入 Markdown 文件',
@@ -348,8 +372,8 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 gap-2'>
-      <aside className='flex w-56 min-h-0 shrink-0 flex-col rounded-lg border border-border/60 bg-background/40'>
-        <div className='flex items-center gap-1 border-b border-border/50 px-2 py-1.5'>
+      <aside className='flex w-44 min-h-0 shrink-0 flex-col rounded-lg border border-border/60 bg-background/40'>
+        <div className='flex h-8 items-center gap-1 border-b border-border/50 px-2'>
           <NotebookPen
             className='size-3.5 text-muted-foreground'
             aria-hidden='true'
@@ -385,7 +409,7 @@ export const Component: React.FC = () => {
               type='button'
               onClick={() => void selectMemo(memo.name)}
               className={cn(
-                'flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors',
+                'flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1 text-left transition-colors',
                 'hover:bg-muted/60',
                 active === memo.name && 'bg-muted text-foreground',
               )}
@@ -409,17 +433,58 @@ export const Component: React.FC = () => {
       </aside>
 
       <section className='flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border/60 bg-background/40'>
-        <div className='flex items-center gap-2 border-b border-border/50 px-3 py-1.5'>
-          <span className='truncate text-xs font-medium'>
-            {active ?? '未选择备忘录'}
-          </span>
+        <div className='flex h-8 shrink-0 items-center gap-1 border-b border-border/50 px-1.5'>
+          {renaming ? (
+            <input
+              autoFocus
+              value={draftName}
+              aria-label='备忘录名称'
+              onChange={(event) => setDraftName(event.target.value)}
+              onFocus={(event) => event.currentTarget.select()}
+              onBlur={() => {
+                if (renameCancelledRef.current) {
+                  renameCancelledRef.current = false;
+                  setRenaming(false);
+                  return;
+                }
+                void commitRename();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  renameCancelledRef.current = true;
+                  event.currentTarget.blur();
+                }
+              }}
+              className='h-6 min-w-0 flex-1 rounded border border-border/70 bg-background/70 px-1.5 text-xs outline-none focus:border-primary/60'
+            />
+          ) : (
+            <button
+              type='button'
+              disabled={!active}
+              title={active ? '点击重命名' : undefined}
+              onClick={startRename}
+              className='group -ml-0.5 flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium transition-colors hover:bg-muted/60 disabled:cursor-default disabled:hover:bg-transparent'
+            >
+              <span className='truncate'>{active ?? '未选择备忘录'}</span>
+              {active && (
+                <Pencil
+                  className='size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'
+                  aria-hidden='true'
+                />
+              )}
+            </button>
+          )}
           {saving && (
             <LoaderCircle
-              className='size-3.5 animate-spin text-muted-foreground'
+              className='size-3.5 shrink-0 animate-spin text-muted-foreground'
               aria-hidden='true'
             />
           )}
-          <span className='ml-auto flex gap-0.5'>
+          <span className='flex shrink-0 items-center gap-0.5'>
             <Button
               size='icon'
               variant='ghost'
@@ -442,7 +507,7 @@ export const Component: React.FC = () => {
             </Button>
           </span>
         </div>
-        <div className='relative min-h-0 flex-1'>
+        <div className='memos-editor relative min-h-0 flex-1'>
           {/* 绝对定位撑满父级，编辑器 height:100% 不会因 flex 百分比链失效而塌缩 */}
           <div ref={editorRef} className='absolute inset-1' />
         </div>
