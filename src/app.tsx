@@ -44,7 +44,14 @@ export default function App({
           <RouterProvider router={router} />
         </InstallTasksProvider>
       </TooltipProvider>
-      <Toaster position='top-center' richColors />
+      {/* 提示固定在左侧导航栏底部，3 秒自动消失 */}
+      <Toaster
+        position='bottom-left'
+        richColors
+        duration={3000}
+        offset={16}
+        gap={8}
+      />
     </AppProvider>
   );
 }

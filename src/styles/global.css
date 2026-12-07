@@ -132,3 +132,12 @@
 .dark.beauty-scrollbar ::-webkit-scrollbar-thumb:hover {
   background-color: #b9b9b9;
 }
+
+/* 提示框：贴左侧导航栏底部，宽度收窄，长文案自动换行不铺到正文上 */
+[data-sonner-toast].nvmd-toast {
+  --width: 13rem;
+  width: 13rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  border-radius: 0.625rem;
+}

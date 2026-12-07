@@ -5,8 +5,8 @@ import { useEffect } from 'react';
 const ENTER = 'nvmd-panel-enter';
 const LEAVING = 'nvmd-panel-leaving';
 
-/** 与后端 PANEL_HIDE_ANIM_MS / CSS 退场时长一致（200ms，留 30ms 余量） */
-const LEAVE_MS = 230;
+/** 与后端 PANEL_HIDE_ANIM_MS / CSS 退场时长一致（220ms，留 30ms 余量） */
+const LEAVE_MS = 250;
 
 /** 多个信号（后端事件 / 焦点 / 可见性）可能同时到，只播一次 */
 const TRIGGER_GAP_MS = 180;
@@ -43,7 +43,7 @@ let booted = false;
  *   3. DOM `window.focus`
  *   4. `visibilitychange` 回到 visible
  *
- * 退场只能靠后端：`nvmd-panel-leaving` 发完要等 200ms 才真正 hide，动画才看得见。
+ * 退场只能靠后端：`nvmd-panel-leaving` 发完要等 220ms 才真正 hide，动画才看得见。
  *
  * 即使信号全丢也不会坏：没有 class 时面板就是正常显示的样子。
  */

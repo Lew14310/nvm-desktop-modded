@@ -1,8 +1,9 @@
 /**
  * 面板显隐动画。
  *
- * 只动 opacity / transform：视频背景上有 backdrop-filter，用 3D 变换（rotateX）
- * 会把毛玻璃拍平，所以全部走 2D，靠「大位移 + 弹性过冲 + 内容错峰」出效果。
+ * 只动 opacity / transform / 伪元素：视频背景上有 backdrop-filter，用 3D 变换
+ * （rotateX / perspective）会把毛玻璃拍平，所以全部走 2D，靠「大位移 + 多段弹性
+ * 回弹 + 内容错峰 + 双高光扫过」出效果。
  *
  * 用 animation + `both` 而不是常驻 transition：首帧就落在 from 上，不会先闪一整帧
  * 完整内容；万一信号没到，class 不存在，面板也是正常可见的，不会卡成透明。
@@ -11,18 +12,28 @@
  * 明确要求的强动效。系统关掉动画时也照样播，否则面板会像被硬拍出来。
  */
 
-/* 外壳：从下方狠狠弹起来，冲过目标再落回 */
+/* 外壳：从屏幕下方狠狠弹起来，连续回弹三次才落位 */
 @keyframes nvmd-panel-in {
   0% {
     opacity: 0;
-    transform: translateY(64px) scale(0.84);
+    transform: translateY(180px) scale(0.66);
+    animation-timing-function: cubic-bezier(0.16, 0.95, 0.26, 1);
   }
-  55% {
+  58% {
     opacity: 1;
-    transform: translateY(-10px) scale(1.03);
+    transform: translateY(-26px) scale(1.075);
+    animation-timing-function: cubic-bezier(0.34, 0, 0.42, 1);
   }
-  78% {
-    transform: translateY(4px) scale(0.993);
+  74% {
+    transform: translateY(13px) scale(0.972);
+    animation-timing-function: cubic-bezier(0.34, 0, 0.42, 1);
+  }
+  87% {
+    transform: translateY(-6px) scale(1.013);
+    animation-timing-function: cubic-bezier(0.34, 0, 0.42, 1);
+  }
+  95% {
+    transform: translateY(2px) scale(0.997);
   }
   100% {
     opacity: 1;
@@ -30,42 +41,136 @@
   }
 }
 
-/* 内容比外壳晚一步落位，形成层次 */
-@keyframes nvmd-panel-content-in {
-  from {
+/* 导航条：外壳落位前先到，从下方带一点放大浮上来 */
+@keyframes nvmd-panel-nav-in {
+  0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translateY(60px) scale(0.86);
+    animation-timing-function: cubic-bezier(0.16, 0.95, 0.26, 1);
   }
-  to {
+  72% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.015);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
 }
 
-/* 收起：加速下坠，干脆 */
+/* 正文：最后落位，形成「外壳 → 导航 → 内容」的下坠层次 */
+@keyframes nvmd-panel-content-in {
+  0% {
+    opacity: 0;
+    transform: translateY(44px) scale(0.93);
+    animation-timing-function: cubic-bezier(0.16, 0.95, 0.26, 1);
+  }
+  74% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 收起：微微一抬蓄力，再加速甩下去 */
 @keyframes nvmd-panel-out {
   0% {
     opacity: 1;
     transform: none;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.75, 0.55);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.014);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.92, 0.35);
   }
   100% {
     opacity: 0;
-    transform: translateY(36px) scale(0.9);
+    transform: translateY(140px) scale(0.8);
+  }
+}
+
+/* 两道斜向高光：宽的铺底，窄的跑得更快，交错扫过 */
+@keyframes nvmd-sheen-wide {
+  0% {
+    opacity: 0;
+    transform: translateX(-78%) skewX(-12deg);
+  }
+  20% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(80%) skewX(-12deg);
+  }
+}
+
+@keyframes nvmd-sheen-thin {
+  0% {
+    opacity: 0;
+    transform: translateX(-88%) skewX(-14deg);
+  }
+  24% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(96%) skewX(-14deg);
   }
 }
 
 .nvmd-panel-enter #root {
-  animation: nvmd-panel-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  position: relative;
+  animation: nvmd-panel-in 600ms linear both;
+}
+
+/* 高光层：绝对定位，不吃点击也不参与布局 */
+.nvmd-panel-enter #root::before,
+.nvmd-panel-enter #root::after {
+  content: '';
+  position: absolute;
+  inset: -30% -50%;
+  pointer-events: none;
+}
+
+.nvmd-panel-enter #root::before {
+  z-index: 59;
+  background: linear-gradient(
+    100deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.5) 50%,
+    transparent 62%
+  );
+  animation: nvmd-sheen-wide 780ms 80ms cubic-bezier(0.28, 0.72, 0.34, 1) both;
+}
+
+.nvmd-panel-enter #root::after {
+  z-index: 60;
+  background: linear-gradient(
+    104deg,
+    transparent 45%,
+    rgb(255 255 255 / 0.8) 50%,
+    transparent 55%
+  );
+  animation: nvmd-sheen-thin 640ms 170ms cubic-bezier(0.3, 0.7, 0.36, 1) both;
+}
+
+/* 导航条靠 data-tauri-drag-region 定位，不会误伤页面里的其它 header */
+.nvmd-panel-enter #root header[data-tauri-drag-region] {
+  animation: nvmd-panel-nav-in 520ms 50ms linear both;
 }
 
 .nvmd-panel-enter #root main {
-  animation: nvmd-panel-content-in 380ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: nvmd-panel-content-in 480ms 120ms linear both;
 }
 
 .nvmd-panel-leaving #root {
-  animation: nvmd-panel-out 200ms cubic-bezier(0.7, 0, 0.84, 0) both;
+  animation: nvmd-panel-out 220ms linear both;
 }
 
 .nvmd-panel-leaving #root main {
-  animation: nvmd-panel-out 160ms cubic-bezier(0.7, 0, 0.84, 0) both;
+  animation: nvmd-panel-out 150ms linear both;
 }

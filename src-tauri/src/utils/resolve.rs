@@ -25,7 +25,7 @@ const TRAY_PANEL_GAP: f64 = 8.0;
 /// 失焦收起后，忽略紧接着的托盘点击，避免面板关不掉
 const TOGGLE_GUARD_MS: u64 = 300;
 /// 退场动画时长（毫秒），必须与 `src/styles/panel-motion.css` 里的过渡时间一致
-const PANEL_HIDE_ANIM_MS: u64 = 200;
+const PANEL_HIDE_ANIM_MS: u64 = 220;
 /// 面板显示时前端要播进场动画
 pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
 /// 面板即将隐藏，前端先播退场动画
