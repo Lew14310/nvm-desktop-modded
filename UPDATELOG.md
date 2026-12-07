@@ -1,3 +1,17 @@
+## v1.0.5
+
+This release adds Windows/macOS/Linux installers with merged auto-update manifests, configurable storage and download sources, per-version pnpm, and quick access to system environment variables.
+
+### Features
+
+- Ship Windows (NSIS), macOS (Apple Silicon + Intel DMG), and Linux (DEB) installers with a single merged `latest.json` for auto-update
+- Make data directory, workspace directory, and Node/JDK/GitHub/Gitee/clone download sources configurable with defaults
+- Add per-Node-version global pnpm install button with progress
+- Add Windows environment variables shortcut in the header
+- Add restart / quit buttons in settings
+
+---
+
 ## v4.5.2
 
 This patch release fixes remote Node.js version list refresh failures caused by missing metadata in release entries.
