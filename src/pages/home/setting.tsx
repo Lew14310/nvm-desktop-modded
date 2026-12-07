@@ -71,7 +71,7 @@ import { toast } from 'sonner';
 type Props = unknown;
 
 /** 全局快捷键默认值，与后端 DEFAULT_SHORTCUT 保持一致 */
-const DEFAULT_SHORTCUT = 'Alt+Shift+Space';
+const DEFAULT_SHORTCUT = 'Alt+Space';
 
 const MODIFIER_KEYS = new Set([
   'Control',
