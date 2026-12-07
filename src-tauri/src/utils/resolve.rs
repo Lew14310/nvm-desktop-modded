@@ -17,7 +17,7 @@ const DEFAULT_DECORATIONS: bool = false;
 
 /// 托盘面板尺寸（逻辑像素），可在设置中修改；这里是未配置时的默认值
 /// 面板是右下角的小弹窗，不是主窗口：控制在半屏宽以内，避免挡住桌面
-pub const TRAY_PANEL_WIDTH: f64 = 650.0;
+pub const TRAY_PANEL_WIDTH: f64 = 1000.0;
 pub const TRAY_PANEL_HEIGHT: f64 = 550.0;
 /// 面板与屏幕边缘的间距
 const TRAY_PANEL_GAP: f64 = 8.0;
