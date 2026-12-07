@@ -2,7 +2,6 @@ mod cmd;
 mod config;
 mod core;
 mod fehelper;
-mod it_tools;
 mod process;
 mod utils;
 
@@ -27,7 +26,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     utils::linux::workarounds::apply_nvidia_dmabuf_renderer_workaround();
 
-    let mut builder = fehelper::register(it_tools::register(tauri::Builder::default()))
+    let mut builder = fehelper::register(tauri::Builder::default())
         // 托盘面板的位置由托盘图标决定，不能让插件还原上次的窗口位置
         .plugin(
             tauri_plugin_window_state::Builder::default()

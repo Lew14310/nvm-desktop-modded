@@ -19,7 +19,7 @@
         "style-src-elem": "'self' 'unsafe-inline'",
         "style-src-attr": "'self' 'unsafe-inline'",
         "connect-src": "ipc: http://ipc.localhost",
-        "frame-src": "'self' http: https: fhx: itools:"
+        "frame-src": "'self' http: https: fhx:"
       },
       "assetProtocol": {
         "enable": true,
