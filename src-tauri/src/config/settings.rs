@@ -100,8 +100,8 @@ pub const DEFAULT_JDK_API: &str = "https://api.foojay.io/disco/v3.0";
 pub const DEFAULT_GITHUB_API: &str = "https://api.github.com";
 pub const DEFAULT_GITEE_API: &str = "https://gitee.com/api/v5";
 pub const DEFAULT_CLONE_PREFIX: &str = "";
-pub const DEFAULT_WINDOW_WIDTH: f64 = 650.0;
-pub const DEFAULT_WINDOW_HEIGHT: f64 = 550.0;
+pub const DEFAULT_WINDOW_WIDTH: f64 = 800.0;
+pub const DEFAULT_WINDOW_HEIGHT: f64 = 600.0;
 
 /// 唤起面板的默认全局快捷键（Alt+Space 在各平台都不太冲突）
 pub const DEFAULT_SHORTCUT: &str = "Alt+Space";
@@ -130,7 +130,7 @@ impl ISettings {
             coder: default_coder(),
             directory: Some(dirs::default_install_dir().to_string_lossy().to_string()),
             enable_silent_start: Some(false),
-            locale: Some("en".into()),
+            locale: Some("zh-CN".into()),
             proxy: None,
             mirror: Some(DEFAULT_NODE_MIRROR.into()),
             jdk_api: Some(DEFAULT_JDK_API.into()),

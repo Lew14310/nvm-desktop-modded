@@ -15,6 +15,7 @@ pub mod novel;
 pub mod pnpm;
 pub mod project;
 pub mod setting;
+pub mod tools;
 
 pub trait StringifyErr<T> {
     fn stringify_err(self) -> CmdResult<T>;

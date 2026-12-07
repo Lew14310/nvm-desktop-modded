@@ -119,6 +119,8 @@ declare global {
     interface WallpaperVideo {
       id: string;
       src: string;
+      /** 接口建议的封面时间点（秒），用来把首帧定格成缩略图 */
+      coverTime?: string;
     }
 
     interface PInfo {
@@ -282,19 +284,6 @@ declare global {
       added: number;
       skipped: number;
       items: Bookmark[];
-    }
-
-    interface FeHelperTool {
-      /** folder inside the extension, also the iframe path segment */
-      key: string;
-      /** page `<title>`, used when the local catalog has no entry */
-      title: string;
-    }
-
-    interface FeHelperInfo {
-      root: string;
-      version: string;
-      tools: FeHelperTool[];
     }
 
     interface ConfigurationExport {

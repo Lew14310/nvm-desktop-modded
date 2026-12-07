@@ -1,7 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
-import '@/services/i18n';
+import i18n from '@/services/i18n';
+
+// 应用默认语言是中文，这些断言找的是英文文案，固定成英文。
+await i18n.changeLanguage('en');
 import {
   InstallTasksButton,
   InstallTasksProvider,

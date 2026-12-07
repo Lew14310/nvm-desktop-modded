@@ -9,18 +9,15 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
   Button,
   Drawer,
   DrawerContent,
-  DrawerDescription,
-  DrawerHandle,
-  DrawerHeader,
-  DrawerTitle,
   DrawerTrigger,
+  Input,
   Switch,
 } from './ui';
 
@@ -38,8 +35,13 @@ import {
   setCustomVideo,
   setPanelAlpha,
 } from '@/lib/background';
-import { backgroundVideoDownload, backgroundVideoList } from '@/services/cmds';
-import { Themes } from '@/types';
+import {
+  applyWindowSize,
+  backgroundVideoDownload,
+  backgroundVideoList,
+} from '@/services/cmds';
+import { PageHeader } from '@/components/page-header';
+import { NavPosition, Themes } from '@/types';
 import { cn } from '@/lib/utils';
 
 const LANGUAGE_OPTIONS = [
@@ -371,11 +373,15 @@ function ThemePreview() {
 }
 
 /** 在线视频有几十个，缩略图滚到可见才挂 src，避免一次性拉几十个视频 */
-function LazyVideo({ src }: { src: string }) {
-  const [el, setEl] = useState<HTMLVideoElement | null>(null);
+/** 列表缩略图：把视频定格到接口给的封面时间点，当静态图用（不播放）。 */
+function LazyVideo({ src, coverTime }: { src: string; coverTime?: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
 
+  // 进入视口才挂 src，避免一次把整页视频都拉下来
   useEffect(() => {
+    const el = videoRef.current;
     if (!el || visible) return;
     const io = new IntersectionObserver(
       ([entry]) => {
@@ -388,21 +394,135 @@ function LazyVideo({ src }: { src: string }) {
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [el, visible]);
+  }, [visible]);
+
+  // 元数据到了就 seek 到封面点：帧画出来之前先垫一块底色，避免闪黑
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !visible) return;
+    const seek = () => {
+      const parsed = Number(coverTime);
+      // 接口常给 "0"，但不少视频开头是黑场，往后挪一点点更稳
+      el.currentTime = Number.isFinite(parsed) && parsed > 0 ? parsed : 0.08;
+    };
+    const reveal = () => setReady(true);
+    if (el.readyState >= 1) seek();
+    el.addEventListener('loadedmetadata', seek);
+    el.addEventListener('seeked', reveal);
+    el.addEventListener('loadeddata', reveal);
+    return () => {
+      el.removeEventListener('loadedmetadata', seek);
+      el.removeEventListener('seeked', reveal);
+      el.removeEventListener('loadeddata', reveal);
+    };
+  }, [visible, coverTime]);
 
   return (
-    <video
-      ref={setEl}
-      src={visible ? src : undefined}
-      muted
-      playsInline
-      preload='metadata'
-      className='size-full object-cover'
-    />
+    <>
+      <video
+        ref={videoRef}
+        src={visible ? src : undefined}
+        muted
+        playsInline
+        preload='auto'
+        className={cn(
+          'size-full object-cover transition-opacity duration-500',
+          ready ? 'opacity-100' : 'opacity-0',
+        )}
+      />
+      {!ready && (
+        <span
+          aria-hidden='true'
+          className='absolute inset-0 animate-pulse bg-muted/70'
+        />
+      )}
+    </>
   );
 }
 
 export function ThemeCustomizer() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Drawer direction='right' handleOnly open={open} onOpenChange={setOpen}>
+      <DrawerTrigger asChild>
+        <Button
+          id='theme-customizer'
+          size='sm'
+          title={t('Theme')}
+          aria-label={t('Theme')}
+          variant='ghost'
+        >
+          <Palette />
+        </Button>
+      </DrawerTrigger>
+      <DrawerContent className='gap-0' aria-label={t('Theme')}>
+        <ThemeBody />
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+/**
+ * 内容体：抽屉里和独立页面里共用同一份实现。
+ * 上层决定是否加外壳（Drawer）以及滚动容器；`tabs` 由页面注入（「设置」的二级菜单），
+ * 抽屉版不传就不出现。
+ */
+/**
+ * 窗口尺寸输入：回车或失焦才提交。
+ * 每敲一个数字就 resize 一次会把窗口抖得没法看；`defaultValue` + `key` 让它只在
+ * 外部值变化时重挂载，输入过程不进 state，也就绕开了 effect 里同步 state 的写法。
+ */
+function SizeInput({
+  id,
+  label,
+  value,
+  min,
+  max,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (next: number) => void;
+}) {
+  return (
+    <label className='min-w-0 space-y-1.5' htmlFor={id}>
+      <span className='block text-[0.6875rem] text-muted-foreground'>
+        {label}
+      </span>
+      <Input
+        key={value}
+        id={id}
+        type='number'
+        min={min}
+        max={max}
+        step={1}
+        defaultValue={value}
+        className='h-8 bg-surface-40 text-xs'
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+        onBlur={(event) => {
+          const el = event.currentTarget;
+          const next = Math.round(Number(el.value));
+          if (el.value.trim() === '' || !Number.isFinite(next)) {
+            el.value = String(value);
+            return;
+          }
+          const clamped = Math.min(max, Math.max(min, next));
+          el.value = String(clamped);
+          if (clamped !== value) onCommit(clamped);
+        }}
+      />
+    </label>
+  );
+}
+
+export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
   const { color, settings, updateColor, updateSetting } = useAppContext();
   const { t } = useTranslation();
   const [bg, setBg] = useState(backgroundState);
@@ -427,13 +547,12 @@ export function ThemeCustomizer() {
     }
   };
 
-  // 面板第一次打开时再拉列表，别在启动时就发请求
-  const listRequested = useRef(false);
-  const onDrawerOpen = (open: boolean) => {
-    if (!open || listRequested.current) return;
-    listRequested.current = true;
-    void loadVideos();
-  };
+  // 内容体一挂载就拉一次列表（抽屉只在打开时挂载，页面则是常驻）。
+  // 放到下一拍再拉：effect 里同步 setState 会触发级联渲染，React Compiler 也会跳过优化。
+  useEffect(() => {
+    const timer = setTimeout(() => void loadVideos(), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   /** 点选远端视频：已缓存直接切，没缓存先下载到本地再切 */
   const applyVideo = async (video: Nvmd.WallpaperVideo) => {
@@ -462,500 +581,549 @@ export function ThemeCustomizer() {
     );
   };
 
+  /** 窗口尺寸从设置页搬到这里：先落库，再让当前窗口立即跟着变，不用重启 */
+  const commitSize = async (patch: {
+    window_width?: number;
+    window_height?: number;
+  }) => {
+    const width = patch.window_width ?? settings.window_width ?? 800;
+    const height = patch.window_height ?? settings.window_height ?? 600;
+    applySetting({ window_width: width, window_height: height });
+    try {
+      await applyWindowSize(width, height);
+    } catch (err) {
+      toast.error(String(err));
+    }
+  };
+
   const selectionClassName =
     'outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover';
-
   return (
-    <Drawer direction='right' handleOnly onOpenChange={onDrawerOpen}>
-      <DrawerTrigger asChild>
-        <Button
-          id='theme-customizer'
-          size='sm'
-          title={t('Theme')}
-          aria-label={t('Theme')}
-          variant='ghost'
-        >
-          <Palette />
-        </Button>
-      </DrawerTrigger>
-      <DrawerContent className='gap-0' aria-label={t('Theme')}>
-        <DrawerHandle aria-label={t('Drawer-Drag')} />
-        <DrawerHeader className='shrink-0 gap-3 rounded-t-2xl bg-surface-40 bg-linear-to-br from-primary/8 to-transparent p-5 sm:p-6'>
-          <div className='flex items-center justify-between gap-3'>
-            <span className='grid size-10 place-items-center rounded-xl bg-background text-primary shadow-xs'>
-              <Palette className='size-5' />
-            </span>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              title={t('Theme-Reset')}
-              aria-label={t('Theme-Reset')}
-              onClick={() => {
-                // 颜色、圆角、动态背景一次回到初始外观，已下载的背景视频缓存不动
-                updateColor(DEFAULT_COLOR);
-                resetBackground();
-                setBg(backgroundState());
-                toast.success(t('Theme-Reset-Done'));
-              }}
-            >
-              <RotateCcw className='size-3.5' />
-            </Button>
+    <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
+      <PageHeader
+        icon={Palette}
+        title={t('Theme')}
+        description={t('Theme-Tip')}
+        actions={
+          <Button
+            variant='ghost'
+            size='icon-sm'
+            title={t('Theme-Reset')}
+            aria-label={t('Theme-Reset')}
+            onClick={() => {
+              // 颜色、圆角、动态背景一次回到初始外观，已下载的背景视频缓存不动
+              updateColor(DEFAULT_COLOR);
+              resetBackground();
+              setBg(backgroundState());
+              toast.success(t('Theme-Reset-Done'));
+            }}
+          >
+            <RotateCcw className='size-3.5' />
+          </Button>
+        }
+      />
+      {tabs}
+      <div
+        data-slot='panel-scroller'
+        className='scrollbar-hidden @container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-2'
+      >
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>
+            {t('Settings-Appearance')}
+          </legend>
+          <div className='grid grid-cols-3 gap-1.5'>
+            {LANGUAGE_OPTIONS.map(({ value, label }) => {
+              const isActive = settings.locale === value;
+              return (
+                <button
+                  key={value}
+                  type='button'
+                  aria-pressed={isActive}
+                  onClick={() => applySetting({ locale: value })}
+                  className={cn(
+                    selectionClassName,
+                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
+                    isActive &&
+                      'border-primary/50 bg-primary/10 font-medium text-primary',
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
-          <div className='space-y-1.5'>
-            <DrawerTitle className='text-xl font-semibold tracking-tight'>
-              {t('Theme')}
-            </DrawerTitle>
-            <DrawerDescription className='max-w-sm text-xs leading-relaxed'>
-              {t('Theme-Tip')}
-            </DrawerDescription>
+          <div className='grid grid-cols-3 gap-1.5'>
+            {[
+              { value: Themes.System, label: t('System-Default') },
+              { value: Themes.Light, label: t('Light') },
+              { value: Themes.Dark, label: t('Dark') },
+            ].map(({ value, label }) => {
+              const isActive = settings.theme === value;
+              return (
+                <button
+                  key={value}
+                  type='button'
+                  aria-pressed={isActive}
+                  onClick={() => applySetting({ theme: value })}
+                  className={cn(
+                    selectionClassName,
+                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
+                    isActive &&
+                      'border-primary/50 bg-primary/10 font-medium text-primary',
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
-        </DrawerHeader>
-        <div className='@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6'>
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>
-              {t('Settings-Appearance')}
-            </legend>
-            <div className='grid grid-cols-3 gap-1.5'>
-              {LANGUAGE_OPTIONS.map(({ value, label }) => {
-                const isActive = settings.locale === value;
-                return (
-                  <button
-                    key={value}
-                    type='button'
-                    aria-pressed={isActive}
-                    onClick={() => applySetting({ locale: value })}
-                    className={cn(
-                      selectionClassName,
-                      'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
-                      isActive &&
-                        'border-primary/50 bg-primary/10 font-medium text-primary',
-                    )}
+        </fieldset>
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>
+            {t('Settings-Window')}
+          </legend>
+          <div className='grid grid-cols-4 gap-1.5'>
+            {[
+              { value: NavPosition.Left, label: t('Nav-Left') },
+              { value: NavPosition.Right, label: t('Nav-Right') },
+              { value: NavPosition.Top, label: t('Nav-Top') },
+              { value: NavPosition.Bottom, label: t('Nav-Bottom') },
+            ].map(({ value, label }) => {
+              const isActive =
+                (settings.nav_position ?? NavPosition.Left) === value;
+              return (
+                <button
+                  key={value}
+                  type='button'
+                  aria-pressed={isActive}
+                  onClick={() => applySetting({ nav_position: value })}
+                  className={cn(
+                    selectionClassName,
+                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
+                    isActive &&
+                      'border-primary/50 bg-primary/10 font-medium text-primary',
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <div className='grid grid-cols-2 gap-1.5'>
+            <SizeInput
+              id='theme-window-width'
+              label={t('Window-Width')}
+              value={settings.window_width ?? 800}
+              min={400}
+              max={2000}
+              onCommit={(next) => void commitSize({ window_width: next })}
+            />
+            <SizeInput
+              id='theme-window-height'
+              label={t('Window-Height')}
+              value={settings.window_height ?? 600}
+              min={300}
+              max={1400}
+              onCommit={(next) => void commitSize({ window_height: next })}
+            />
+          </div>
+        </fieldset>
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>{t('Base Color')}</legend>
+          <div className='grid grid-cols-7 gap-1.5'>
+            {BASE_COLOR_DATA.map(({ name, label }) => {
+              const isActive = color.baseColor === name;
+              return (
+                <button
+                  key={name}
+                  type='button'
+                  aria-label={label}
+                  aria-pressed={isActive}
+                  title={label}
+                  onClick={() => {
+                    // Full presets override base tokens; leave the preset so the chosen base is visible.
+                    const isFullTheme = FULL_THEME_DATA.some(
+                      ({ name }) => name === color.theme,
+                    );
+                    updateColor({
+                      baseColor: name,
+                      ...(isFullTheme
+                        ? {
+                            theme: '',
+                          }
+                        : {}),
+                    });
+                  }}
+                  className={cn(
+                    selectionClassName,
+                    'flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-lg py-2 hover:bg-muted',
+                    isActive && 'bg-primary/8',
+                  )}
+                >
+                  <span
+                    className={`color-${name} relative flex h-9 w-full overflow-hidden rounded-md shadow-xs`}
                   >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className='grid grid-cols-3 gap-1.5'>
-              {[
-                { value: Themes.System, label: t('System-Default') },
-                { value: Themes.Light, label: t('Light') },
-                { value: Themes.Dark, label: t('Dark') },
-              ].map(({ value, label }) => {
-                const isActive = settings.theme === value;
-                return (
-                  <button
-                    key={value}
-                    type='button'
-                    aria-pressed={isActive}
-                    onClick={() => applySetting({ theme: value })}
-                    className={cn(
-                      selectionClassName,
-                      'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
-                      isActive &&
-                        'border-primary/50 bg-primary/10 font-medium text-primary',
-                    )}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>{t('Base Color')}</legend>
-            <div className='grid grid-cols-7 gap-1.5'>
-              {BASE_COLOR_DATA.map(({ name, label }) => {
-                const isActive = color.baseColor === name;
-                return (
-                  <button
-                    key={name}
-                    type='button'
-                    aria-label={label}
-                    aria-pressed={isActive}
-                    title={label}
-                    onClick={() => {
-                      // Full presets override base tokens; leave the preset so the chosen base is visible.
-                      const isFullTheme = FULL_THEME_DATA.some(
-                        ({ name }) => name === color.theme,
-                      );
-                      updateColor({
-                        baseColor: name,
-                        ...(isFullTheme
-                          ? {
-                              theme: '',
-                            }
-                          : {}),
-                      });
-                    }}
-                    className={cn(
-                      selectionClassName,
-                      'flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-lg py-2 hover:bg-muted',
-                      isActive && 'bg-primary/8',
-                    )}
-                  >
+                    <span aria-hidden='true' className='flex-1 bg-muted' />
+                    <span aria-hidden='true' className='flex-1 bg-border' />
                     <span
-                      className={`color-${name} relative flex h-9 w-full overflow-hidden rounded-md shadow-xs`}
-                    >
-                      <span aria-hidden='true' className='flex-1 bg-muted' />
-                      <span aria-hidden='true' className='flex-1 bg-border' />
-                      <span
-                        aria-hidden='true'
-                        className='flex-1 bg-muted-foreground'
-                      />
-                      {isActive && (
-                        <span className='absolute inset-0 grid place-items-center'>
-                          <span className='grid size-4 place-items-center rounded-full bg-background text-foreground shadow-xs'>
-                            <Check className='size-3' />
-                          </span>
+                      aria-hidden='true'
+                      className='flex-1 bg-muted-foreground'
+                    />
+                    {isActive && (
+                      <span className='absolute inset-0 grid place-items-center'>
+                        <span className='grid size-4 place-items-center rounded-full bg-background text-foreground shadow-xs'>
+                          <Check className='size-3' />
                         </span>
-                      )}
-                    </span>
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      'text-[0.625rem] text-muted-foreground',
+                      isActive && 'font-medium text-foreground',
+                    )}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>{t('Full Theme')}</legend>
+          <div className='grid grid-cols-3 gap-2 @min-[28rem]:grid-cols-5'>
+            {FULL_THEME_DATA.map(({ name, label }) => {
+              const isActive = color.theme === name;
+              return (
+                <button
+                  key={name}
+                  type='button'
+                  aria-pressed={isActive}
+                  onClick={() =>
+                    updateColor({
+                      theme: isActive ? '' : name,
+                    })
+                  }
+                  className={cn(
+                    selectionClassName,
+                    'group cursor-pointer rounded-lg bg-surface-40 p-1.5 text-left hover:bg-muted',
+                    isActive && 'bg-primary/10',
+                  )}
+                >
+                  <span className={`theme-${name} block rounded-md`}>
+                    <ThemePreview />
+                  </span>
+                  <span className='flex items-center justify-between gap-1 px-0.5 pt-2 pb-0.5 text-[0.625rem]'>
                     <span
                       className={cn(
-                        'text-[0.625rem] text-muted-foreground',
+                        'truncate text-muted-foreground group-hover:text-foreground',
                         isActive && 'font-medium text-foreground',
                       )}
                     >
                       {label}
                     </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>{t('Full Theme')}</legend>
-            <div className='grid grid-cols-3 gap-2 @min-[28rem]:grid-cols-5'>
-              {FULL_THEME_DATA.map(({ name, label }) => {
-                const isActive = color.theme === name;
-                return (
-                  <button
-                    key={name}
-                    type='button'
-                    aria-pressed={isActive}
-                    onClick={() =>
-                      updateColor({
-                        theme: isActive ? '' : name,
-                      })
-                    }
+                    <span className='size-3 shrink-0'>
+                      {isActive && <Check className='size-3 text-primary' />}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>{t('Accent-Color')}</legend>
+          <div className='grid grid-cols-8 justify-items-center gap-3 @min-[28rem]:grid-cols-9'>
+            {THEME_DATA.map(({ name, label, activeColor }) => {
+              const isActive = color.theme === name;
+              return (
+                <button
+                  key={name}
+                  type='button'
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={isActive}
+                  onClick={() =>
+                    updateColor({
+                      theme: isActive ? '' : name,
+                    })
+                  }
+                  // CSS variables resolve the swatch mode with the same dark variant as the app, including system mode.
+                  style={
+                    {
+                      '--swatch-light': activeColor.light,
+                      '--swatch-dark': activeColor.dark,
+                    } as React.CSSProperties
+                  }
+                  className={cn(
+                    selectionClassName,
+                    'group grid size-8 cursor-pointer place-items-center rounded-full hover:bg-muted',
+                  )}
+                >
+                  <span
                     className={cn(
-                      selectionClassName,
-                      'group cursor-pointer rounded-lg bg-surface-40 p-1.5 text-left hover:bg-muted',
-                      isActive && 'bg-primary/10',
+                      'grid size-6 place-items-center rounded-full bg-(--swatch-light) text-background shadow-xs transition-[transform,box-shadow] group-hover:scale-110 motion-reduce:transition-none dark:bg-(--swatch-dark)',
+                      isActive &&
+                        'shadow-[0_0_0_0.1875rem_var(--popover),0_0_0_0.3125rem_color-mix(in_oklab,var(--swatch-light),transparent_60%)] dark:shadow-[0_0_0_0.1875rem_var(--popover),0_0_0_0.3125rem_color-mix(in_oklab,var(--swatch-dark),transparent_45%)]',
                     )}
                   >
-                    <span className={`theme-${name} block rounded-md`}>
-                      <ThemePreview />
-                    </span>
-                    <span className='flex items-center justify-between gap-1 px-0.5 pt-2 pb-0.5 text-[0.625rem]'>
-                      <span
+                    {isActive && (
+                      <span className='grid size-3.5 place-items-center rounded-full bg-background text-foreground'>
+                        <Check className='size-2.5' strokeWidth={3} />
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>{t('Radius')}</legend>
+          <div className='grid grid-cols-5 gap-1 rounded-xl bg-surface-60 p-1'>
+            {RADII.map(({ name, label, value }) => {
+              const isActive = (color.radius || 'default') === name;
+              return (
+                <button
+                  key={name}
+                  type='button'
+                  aria-pressed={isActive}
+                  onClick={() =>
+                    updateColor({
+                      radius: name,
+                    })
+                  }
+                  className={cn(
+                    selectionClassName,
+                    'flex cursor-pointer flex-col items-center gap-2 rounded-lg px-1 py-2.5 text-muted-foreground hover:text-foreground',
+                    isActive && 'bg-background text-foreground shadow-xs',
+                  )}
+                >
+                  <span
+                    aria-hidden='true'
+                    className='size-5 bg-current/15'
+                    style={{
+                      borderRadius: value || '0.625rem',
+                    }}
+                  />
+                  <span className='text-[0.625rem]'>{t(label)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* 动态背景：开关 + 透明度 + 视频列表 */}
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>
+            {t('Dynamic-Background')}
+          </legend>
+          <label className='flex cursor-pointer items-center justify-between rounded-lg bg-surface-40 px-3 py-2 text-xs'>
+            <span>{t('Dynamic-Background-Enable')}</span>
+            <Switch
+              checked={bg.enabled}
+              onCheckedChange={(value) => {
+                setBackgroundEnabled(value);
+                setBg(backgroundState());
+              }}
+            />
+          </label>
+
+          {bg.enabled && (
+            <>
+              <div className='space-y-1.5 rounded-lg bg-surface-40 px-3 py-2.5'>
+                <label className='flex items-center justify-between text-xs'>
+                  <span>{t('Dynamic-Background-Panel')}</span>
+                  <span className='tabular-nums text-muted-foreground'>
+                    {bg.panelAlpha}%
+                  </span>
+                </label>
+                <input
+                  type='range'
+                  min={0}
+                  max={100}
+                  value={bg.panelAlpha}
+                  aria-label={t('Dynamic-Background-Panel')}
+                  onChange={(event) => {
+                    setPanelAlpha(Number(event.target.value));
+                    setBg(backgroundState());
+                  }}
+                  className='w-full accent-[var(--primary)]'
+                />
+                <label className='flex items-center justify-between text-xs'>
+                  <span>{t('Dynamic-Background-Card')}</span>
+                  <span className='tabular-nums text-muted-foreground'>
+                    {bg.cardAlpha}%
+                  </span>
+                </label>
+                <input
+                  type='range'
+                  min={0}
+                  max={100}
+                  value={bg.cardAlpha}
+                  aria-label={t('Dynamic-Background-Card')}
+                  onChange={(event) => {
+                    setCardAlpha(Number(event.target.value));
+                    setBg(backgroundState());
+                  }}
+                  className='w-full accent-[var(--primary)]'
+                />
+                <label className='flex items-center justify-between text-xs'>
+                  <span>{t('Dynamic-Background-Blur')}</span>
+                  <span className='tabular-nums text-muted-foreground'>
+                    {bg.blur}px
+                  </span>
+                </label>
+                <input
+                  type='range'
+                  min={0}
+                  max={60}
+                  value={bg.blur}
+                  aria-label={t('Dynamic-Background-Blur')}
+                  onChange={(event) => {
+                    setBlur(Number(event.target.value));
+                    setBg(backgroundState());
+                  }}
+                  className='w-full accent-[var(--primary)]'
+                />
+              </div>
+
+              <div className='flex items-center justify-between gap-2'>
+                <p className='text-[0.625rem] text-muted-foreground'>
+                  {t('Dynamic-Background-Select')}
+                </p>
+                <div className='flex items-center gap-1'>
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    title={t('Dynamic-Background-Default')}
+                    className='h-7 gap-1 px-2 text-[0.625rem]'
+                    onClick={() => {
+                      setBackgroundVideo('');
+                      setBg(backgroundState());
+                    }}
+                  >
+                    <RotateCcw className='size-3' />
+                    {t('Dynamic-Background-Default')}
+                  </Button>
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    className='h-7 gap-1 px-2 text-[0.625rem]'
+                    onClick={async () => {
+                      const picked = await openDialog({
+                        multiple: false,
+                        filters: [
+                          {
+                            name: t('Dynamic-Background-Video'),
+                            extensions: ['mp4', 'webm', 'mov', 'm4v'],
+                          },
+                        ],
+                      });
+                      if (typeof picked === 'string' && picked) {
+                        setCustomVideo(picked);
+                        setBg(backgroundState());
+                      }
+                    }}
+                  >
+                    <FolderOpen className='size-3' />
+                    {t('Dynamic-Background-Custom')}
+                  </Button>
+                </div>
+              </div>
+
+              {bg.custom && (
+                <div className='flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5'>
+                  <Video className='size-3.5 shrink-0 text-primary' />
+                  <span className='min-w-0 flex-1 truncate text-[0.625rem]'>
+                    {t('Dynamic-Background-Custom')}:{' '}
+                    {bg.custom.split(/[\\/]/).pop()}
+                  </span>
+                  <button
+                    type='button'
+                    aria-label={t('Dynamic-Background-Custom-Clear')}
+                    title={t('Dynamic-Background-Custom-Clear')}
+                    onClick={() => {
+                      setCustomVideo('');
+                      setBg(backgroundState());
+                    }}
+                    className='cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+                  >
+                    <X className='size-3' />
+                  </button>
+                </div>
+              )}
+
+              {listLoading ? (
+                <div className='flex h-16 items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground'>
+                  <LoaderCircle className='size-3.5 animate-spin' />
+                  {t('Dynamic-Background-Loading')}
+                </div>
+              ) : videos.length === 0 ? (
+                <button
+                  type='button'
+                  onClick={() => void loadVideos()}
+                  className='flex h-16 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground hover:text-foreground'
+                >
+                  <RotateCcw className='size-3.5' />
+                  {t('Dynamic-Background-Retry')}
+                </button>
+              ) : (
+                <div className='grid grid-cols-4 gap-1.5 @min-[28rem]:grid-cols-6'>
+                  {videos.map((video, index) => {
+                    const isActive = !bg.custom && bg.remote === video.src;
+                    const isBusy = busyId === video.id;
+                    const isCached = Boolean(cache[video.id]);
+                    return (
+                      <button
+                        key={video.id}
+                        type='button'
+                        title={t('Dynamic-Background-Select')}
+                        aria-pressed={isActive}
+                        aria-busy={isBusy}
+                        disabled={Boolean(busyId)}
+                        onClick={() => void applyVideo(video)}
                         className={cn(
-                          'truncate text-muted-foreground group-hover:text-foreground',
-                          isActive && 'font-medium text-foreground',
+                          selectionClassName,
+                          'group relative aspect-video cursor-pointer overflow-hidden rounded-md border border-border/60 bg-muted transition-colors disabled:cursor-progress',
+                          isActive &&
+                            'ring-2 ring-primary ring-offset-1 ring-offset-popover',
                         )}
                       >
-                        {label}
-                      </span>
-                      <span className='size-3 shrink-0'>
-                        {isActive && <Check className='size-3 text-primary' />}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>{t('Accent-Color')}</legend>
-            <div className='grid grid-cols-8 justify-items-center gap-3 @min-[28rem]:grid-cols-9'>
-              {THEME_DATA.map(({ name, label, activeColor }) => {
-                const isActive = color.theme === name;
-                return (
-                  <button
-                    key={name}
-                    type='button'
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={isActive}
-                    onClick={() =>
-                      updateColor({
-                        theme: isActive ? '' : name,
-                      })
-                    }
-                    // CSS variables resolve the swatch mode with the same dark variant as the app, including system mode.
-                    style={
-                      {
-                        '--swatch-light': activeColor.light,
-                        '--swatch-dark': activeColor.dark,
-                      } as React.CSSProperties
-                    }
-                    className={cn(
-                      selectionClassName,
-                      'group grid size-8 cursor-pointer place-items-center rounded-full hover:bg-muted',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'grid size-6 place-items-center rounded-full bg-(--swatch-light) text-background shadow-xs transition-[transform,box-shadow] group-hover:scale-110 motion-reduce:transition-none dark:bg-(--swatch-dark)',
-                        isActive &&
-                          'shadow-[0_0_0_0.1875rem_var(--popover),0_0_0_0.3125rem_color-mix(in_oklab,var(--swatch-light),transparent_60%)] dark:shadow-[0_0_0_0.1875rem_var(--popover),0_0_0_0.3125rem_color-mix(in_oklab,var(--swatch-dark),transparent_45%)]',
-                      )}
-                    >
-                      {isActive && (
-                        <span className='grid size-3.5 place-items-center rounded-full bg-background text-foreground'>
-                          <Check className='size-2.5' strokeWidth={3} />
+                        <LazyVideo
+                          src={video.src}
+                          coverTime={video.coverTime}
+                        />
+                        <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
+                          {String(index + 1).padStart(2, '0')}
                         </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>{t('Radius')}</legend>
-            <div className='grid grid-cols-5 gap-1 rounded-xl bg-surface-60 p-1'>
-              {RADII.map(({ name, label, value }) => {
-                const isActive = (color.radius || 'default') === name;
-                return (
-                  <button
-                    key={name}
-                    type='button'
-                    aria-pressed={isActive}
-                    onClick={() =>
-                      updateColor({
-                        radius: name,
-                      })
-                    }
-                    className={cn(
-                      selectionClassName,
-                      'flex cursor-pointer flex-col items-center gap-2 rounded-lg px-1 py-2.5 text-muted-foreground hover:text-foreground',
-                      isActive && 'bg-background text-foreground shadow-xs',
-                    )}
-                  >
-                    <span
-                      aria-hidden='true'
-                      className='size-5 bg-current/15'
-                      style={{
-                        borderRadius: value || '0.625rem',
-                      }}
-                    />
-                    <span className='text-[0.625rem]'>{t(label)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          {/* 动态背景：开关 + 透明度 + 视频列表 */}
-          <fieldset className='min-w-0 space-y-2'>
-            <legend className='text-xs font-medium'>
-              {t('Dynamic-Background')}
-            </legend>
-            <label className='flex cursor-pointer items-center justify-between rounded-lg bg-surface-40 px-3 py-2 text-xs'>
-              <span>{t('Dynamic-Background-Enable')}</span>
-              <Switch
-                checked={bg.enabled}
-                onCheckedChange={(value) => {
-                  setBackgroundEnabled(value);
-                  setBg(backgroundState());
-                }}
-              />
-            </label>
-
-            {bg.enabled && (
-              <>
-                <div className='space-y-1.5 rounded-lg bg-surface-40 px-3 py-2.5'>
-                  <label className='flex items-center justify-between text-xs'>
-                    <span>{t('Dynamic-Background-Panel')}</span>
-                    <span className='tabular-nums text-muted-foreground'>
-                      {bg.panelAlpha}%
-                    </span>
-                  </label>
-                  <input
-                    type='range'
-                    min={0}
-                    max={100}
-                    value={bg.panelAlpha}
-                    aria-label={t('Dynamic-Background-Panel')}
-                    onChange={(event) => {
-                      setPanelAlpha(Number(event.target.value));
-                      setBg(backgroundState());
-                    }}
-                    className='w-full accent-[var(--primary)]'
-                  />
-                  <label className='flex items-center justify-between text-xs'>
-                    <span>{t('Dynamic-Background-Card')}</span>
-                    <span className='tabular-nums text-muted-foreground'>
-                      {bg.cardAlpha}%
-                    </span>
-                  </label>
-                  <input
-                    type='range'
-                    min={0}
-                    max={100}
-                    value={bg.cardAlpha}
-                    aria-label={t('Dynamic-Background-Card')}
-                    onChange={(event) => {
-                      setCardAlpha(Number(event.target.value));
-                      setBg(backgroundState());
-                    }}
-                    className='w-full accent-[var(--primary)]'
-                  />
-                  <label className='flex items-center justify-between text-xs'>
-                    <span>{t('Dynamic-Background-Blur')}</span>
-                    <span className='tabular-nums text-muted-foreground'>
-                      {bg.blur}px
-                    </span>
-                  </label>
-                  <input
-                    type='range'
-                    min={0}
-                    max={60}
-                    value={bg.blur}
-                    aria-label={t('Dynamic-Background-Blur')}
-                    onChange={(event) => {
-                      setBlur(Number(event.target.value));
-                      setBg(backgroundState());
-                    }}
-                    className='w-full accent-[var(--primary)]'
-                  />
-                </div>
-
-                <div className='flex items-center justify-between gap-2'>
-                  <p className='text-[0.625rem] text-muted-foreground'>
-                    {t('Dynamic-Background-Select')}
-                  </p>
-                  <div className='flex items-center gap-1'>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      title={t('Dynamic-Background-Default')}
-                      className='h-7 gap-1 px-2 text-[0.625rem]'
-                      onClick={() => {
-                        setBackgroundVideo('');
-                        setBg(backgroundState());
-                      }}
-                    >
-                      <RotateCcw className='size-3' />
-                      {t('Dynamic-Background-Default')}
-                    </Button>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      className='h-7 gap-1 px-2 text-[0.625rem]'
-                      onClick={async () => {
-                        const picked = await openDialog({
-                          multiple: false,
-                          filters: [
-                            {
-                              name: t('Dynamic-Background-Video'),
-                              extensions: ['mp4', 'webm', 'mov', 'm4v'],
-                            },
-                          ],
-                        });
-                        if (typeof picked === 'string' && picked) {
-                          setCustomVideo(picked);
-                          setBg(backgroundState());
-                        }
-                      }}
-                    >
-                      <FolderOpen className='size-3' />
-                      {t('Dynamic-Background-Custom')}
-                    </Button>
-                  </div>
-                </div>
-
-                {bg.custom && (
-                  <div className='flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5'>
-                    <Video className='size-3.5 shrink-0 text-primary' />
-                    <span className='min-w-0 flex-1 truncate text-[0.625rem]'>
-                      {t('Dynamic-Background-Custom')}:{' '}
-                      {bg.custom.split(/[\\/]/).pop()}
-                    </span>
-                    <button
-                      type='button'
-                      aria-label={t('Dynamic-Background-Custom-Clear')}
-                      title={t('Dynamic-Background-Custom-Clear')}
-                      onClick={() => {
-                        setCustomVideo('');
-                        setBg(backgroundState());
-                      }}
-                      className='cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground'
-                    >
-                      <X className='size-3' />
-                    </button>
-                  </div>
-                )}
-
-                {listLoading ? (
-                  <div className='flex h-16 items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground'>
-                    <LoaderCircle className='size-3.5 animate-spin' />
-                    {t('Dynamic-Background-Loading')}
-                  </div>
-                ) : videos.length === 0 ? (
-                  <button
-                    type='button'
-                    onClick={() => void loadVideos()}
-                    className='flex h-16 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface-40 text-[0.625rem] text-muted-foreground hover:text-foreground'
-                  >
-                    <RotateCcw className='size-3.5' />
-                    {t('Dynamic-Background-Retry')}
-                  </button>
-                ) : (
-                  <div className='grid grid-cols-4 gap-1.5 @min-[28rem]:grid-cols-6'>
-                    {videos.map((video, index) => {
-                      const isActive = !bg.custom && bg.remote === video.src;
-                      const isBusy = busyId === video.id;
-                      const isCached = Boolean(cache[video.id]);
-                      return (
-                        <button
-                          key={video.id}
-                          type='button'
-                          title={t('Dynamic-Background-Select')}
-                          aria-pressed={isActive}
-                          aria-busy={isBusy}
-                          disabled={Boolean(busyId)}
-                          onClick={() => void applyVideo(video)}
-                          className={cn(
-                            selectionClassName,
-                            'group relative aspect-video cursor-pointer overflow-hidden rounded-md border border-border/60 bg-muted transition-colors disabled:cursor-progress',
-                            isActive &&
-                              'ring-2 ring-primary ring-offset-1 ring-offset-popover',
-                          )}
-                        >
-                          <LazyVideo src={video.src} />
-                          <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
-                            {String(index + 1).padStart(2, '0')}
+                        {!isCached && !isBusy && !isActive && (
+                          <span className='absolute bottom-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'>
+                            <Download className='size-2' strokeWidth={3} />
                           </span>
-                          {!isCached && !isBusy && !isActive && (
-                            <span className='absolute bottom-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'>
-                              <Download className='size-2' strokeWidth={3} />
-                            </span>
-                          )}
-                          {isBusy && (
-                            <span className='absolute inset-0 grid place-items-center bg-background/60'>
-                              <LoaderCircle className='size-4 animate-spin text-primary' />
-                            </span>
-                          )}
-                          {isActive && (
-                            <span className='absolute top-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground'>
-                              <Check className='size-2.5' strokeWidth={3} />
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
-            )}
-          </fieldset>
-        </div>
-      </DrawerContent>
-    </Drawer>
+                        )}
+                        {isBusy && (
+                          <span className='absolute inset-0 grid place-items-center bg-background/60'>
+                            <LoaderCircle className='size-4 animate-spin text-primary' />
+                          </span>
+                        )}
+                        {isActive && (
+                          <span className='absolute top-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground'>
+                            <Check className='size-2.5' strokeWidth={3} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </fieldset>
+      </div>
+    </div>
   );
 }

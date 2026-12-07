@@ -58,8 +58,30 @@ const routes: RouteObject[] = [
         errorElement: <ErrorBoundary />,
       },
       {
-        path: 'fehelper',
-        lazy: () => import('./pages/fehelper'),
+        path: 'tools',
+        lazy: () => import('./pages/tools'),
+        errorElement: <ErrorBoundary />,
+      },
+      // 原来挂在导航底部的浮层入口，现在都是独立页面
+      // （「版本与更新」并进设置页，不再有 /update 路由）
+      {
+        path: 'theme',
+        lazy: () => import('./pages/home/theme'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
+        path: 'tip',
+        lazy: () => import('./pages/home/tip'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
+        path: 'configuration',
+        lazy: () => import('./pages/home/configuration'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
+        path: 'setting',
+        lazy: () => import('./pages/home/setting'),
         errorElement: <ErrorBoundary />,
       },
     ],

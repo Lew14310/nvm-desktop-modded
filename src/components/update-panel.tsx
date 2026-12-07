@@ -142,18 +142,17 @@ export function UpdatePanel() {
             disabled={busy}
             onClick={onCheck}
           >
-            {busy ? (
-              <LoaderCircle className='animate-spin' />
-            ) : (
-              <RefreshCw />
-            )}
+            {busy ? <LoaderCircle className='animate-spin' /> : <RefreshCw />}
             {busy ? t('Update-Checking') : t('Update-Check')}
           </Button>
         )}
       </div>
 
       {status === 'downloading' && (
-        <Progress value={percent} aria-label={t('Update-Downloading', { percent })} />
+        <Progress
+          value={percent}
+          aria-label={t('Update-Downloading', { percent })}
+        />
       )}
 
       {status === 'available' && notes && (

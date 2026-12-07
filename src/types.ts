@@ -17,4 +17,6 @@ export enum Closer {
 export enum NavPosition {
   Left = 'left',
   Right = 'right',
+  Top = 'top',
+  Bottom = 'bottom',
 }

@@ -1,5 +1,5 @@
 use crate::{
-    config::{Config, ISettingsResponse},
+    config::{Config, ISettingsResponse, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH},
     core::{handle, tray},
     log_err, logging, logging_error,
     process::AsyncHandler,
@@ -16,10 +16,7 @@ use tauri::{Emitter, PhysicalPosition, Theme};
 /// 托盘面板统一无边框
 const DEFAULT_DECORATIONS: bool = false;
 
-/// 托盘面板尺寸（逻辑像素），可在设置中修改；这里是未配置时的默认值
-/// 面板是右下角的小弹窗，不是主窗口：控制在半屏宽以内，避免挡住桌面
-pub const TRAY_PANEL_WIDTH: f64 = 1000.0;
-pub const TRAY_PANEL_HEIGHT: f64 = 550.0;
+/// 面板尺寸的默认值统一由 `config::DEFAULT_WINDOW_WIDTH/HEIGHT` 提供
 /// 面板与屏幕边缘的间距
 const TRAY_PANEL_GAP: f64 = 8.0;
 /// 失焦收起后，忽略紧接着的托盘点击，避免面板关不掉
@@ -172,15 +169,16 @@ pub async fn create_window() -> Result<()> {
         _ => "light",
     };
 
-    // 面板尺寸来自设置；手动改 settings.json 写入非法值时回退默认
+    // 面板尺寸来自设置；字段缺失（老配置没写）或手动改 settings.json 写入
+    // 非法值时，统一回退到设置模块的默认尺寸
     let panel_width = settings
         .window_width
         .filter(|value| value.is_finite() && *value > 0.0)
-        .unwrap_or(TRAY_PANEL_WIDTH);
+        .unwrap_or(DEFAULT_WINDOW_WIDTH);
     let panel_height = settings
         .window_height
         .filter(|value| value.is_finite() && *value > 0.0)
-        .unwrap_or(TRAY_PANEL_HEIGHT);
+        .unwrap_or(DEFAULT_WINDOW_HEIGHT);
 
     let initial_script = build_window_initial_script(settings, initial_theme_str);
 

@@ -1,7 +1,6 @@
 mod cmd;
 mod config;
 mod core;
-mod fehelper;
 mod process;
 mod utils;
 
@@ -26,7 +25,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     utils::linux::workarounds::apply_nvidia_dmabuf_renderer_workaround();
 
-    let mut builder = fehelper::register(tauri::Builder::default())
+    let mut builder = tauri::Builder::default()
         // 托盘面板的位置由托盘图标决定，不能让插件还原上次的窗口位置
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -156,8 +155,6 @@ pub fn run() {
             cmd::bookmark::bookmark_icon_data_url,
             cmd::bookmark::bookmark_chrome_profiles,
             cmd::bookmark::bookmark_import,
-            // FeHelper extension pages bridged through the fhx protocol
-            fehelper::fehelper_info,
             // per-version global pnpm
             cmd::pnpm::pnpm_versions,
             cmd::pnpm::pnpm_install,
@@ -173,6 +170,8 @@ pub fn run() {
             // configuration
             cmd::configuration::configuration_export,
             cmd::configuration::configuration_import,
+            // tools
+            cmd::tools::save_text_file,
             // app
             cmd::app::open_dir,
             cmd::app::restart,

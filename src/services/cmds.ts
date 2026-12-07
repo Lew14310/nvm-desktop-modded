@@ -578,14 +578,6 @@ export function memoRename(name: string, newName: string) {
 }
 
 /**
- * @description: Locate the installed FeHelper extension and list its pages.
- * @return {Promise<Nvmd.FeHelperInfo>}
- */
-export function fehelperInfo() {
-  return invoke<Nvmd.FeHelperInfo>('fehelper_info');
-}
-
-/**
  * @description: Saved web links, newest first.
  * @return {Promise<Nvmd.Bookmark[]>}
  */
@@ -697,4 +689,14 @@ export function backgroundVideoDownload(id: string, src: string) {
  */
 export function shortcutStatus() {
   return invoke<string | null>('shortcut_status');
+}
+
+/**
+ * @description: 把工具页生成的内容写到用户选好的路径（配合 dialog 的 save 使用）
+ * @param {string} outputPath 目标文件绝对路径
+ * @param {string} contents 文本内容
+ * @return {Promise<void>}
+ */
+export function saveTextFile(outputPath: string, contents: string) {
+  return invoke<void>('save_text_file', { outputPath, contents });
 }

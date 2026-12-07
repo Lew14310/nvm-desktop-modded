@@ -36,7 +36,8 @@ function DrawerOverlay({
       data-slot='drawer-overlay'
       className={cn(
         'fixed inset-0 z-40 bg-black/20 supports-backdrop-filter:backdrop-blur-xs',
-        className,'hidden'
+        className,
+        'hidden',
       )}
       {...props}
     />

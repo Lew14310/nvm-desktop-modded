@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "NVM Desktop",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "identifier": "io.github.1111mp.nvm-desktop",
   "build": {
     "beforeDevCommand": "pnpm ui:dev",
@@ -19,11 +19,15 @@
         "style-src-elem": "'self' 'unsafe-inline'",
         "style-src-attr": "'self' 'unsafe-inline'",
         "connect-src": "ipc: http://ipc.localhost",
-        "frame-src": "'self' http: https: fhx:"
+        "frame-src": "'self' http: https:"
       },
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/**", "$RESOURCE/../**", "**"]
+        "scope": [
+          "$APPDATA/**",
+          "$RESOURCE/../**",
+          "**"
+        ]
       }
     }
   },
@@ -38,7 +42,10 @@
       "icons/icon.ico",
       "icons/IconAssets.car"
     ],
-    "resources": ["resources", "icons/icon.png"],
+    "resources": [
+      "resources",
+      "icons/icon.png"
+    ],
     "publisher": "NVM Desktop",
     "copyright": "MIT License",
     "licenseFile": "../LICENSE",

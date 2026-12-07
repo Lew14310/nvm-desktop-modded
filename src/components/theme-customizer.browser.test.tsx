@@ -1,8 +1,11 @@
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { expect, test, vi } from 'vitest';
-import '@/services/i18n';
+import i18n from '@/services/i18n';
 import { ThemeCustomizer } from './theme-customizer';
+
+// 应用默认语言是中文，断言里用的是英文文案，这里固定成英文。
+await i18n.changeLanguage('en');
 
 vi.mock('@/app-context', () => ({
   useAppContext: () => ({
@@ -31,8 +34,8 @@ for (const [width, height, fontSize] of [
       )!;
       // The panel itself is the drawer; everything below the header scrolls.
       const scroller = panel.querySelector<HTMLElement>(
-        '[data-slot="drawer-header"]',
-      )!.nextElementSibling as HTMLElement;
+        '[data-slot="panel-scroller"]',
+      )!;
       await vi.waitFor(() => {
         const bounds = panel.getBoundingClientRect();
         expect(bounds.top).toBeGreaterThanOrEqual(0);

@@ -1,27 +1,152 @@
-/* Page switch: the content wrapper is keyed by route + runtime, so remounting
-   replays this animation. Both the four small pages and the NODE <-> JDK
-   runtime switch go through here, so they share one motion language. */
+/* Page switch: the content wrapper is keyed by the top-level nav key, so
+   switching a page replays this animation while sub-tabs inside a page
+   (`/versions` ↔ `/installed` …) stay put. The new page flies in from one of
+   eight random directions, resolving out of a defocused 3D plane while its
+   blocks settle a beat later.
+
+   Direction comes in through `data-enter-dir` (0-7, set per switch in
+   `pages/home/index.tsx`) and drives four custom properties, so one keyframe
+   covers all eight approaches. */
+
+.nvmd-page-enter {
+  --nvmd-dx: 0rem;
+  --nvmd-dy: 3rem;
+  --nvmd-rx: -12deg;
+  --nvmd-ry: 0deg;
+  --nvmd-origin: 50% 0%;
+
+  animation: nvmd-page-in 420ms cubic-bezier(0.22, 0.9, 0.24, 1) both;
+  transform-origin: var(--nvmd-origin);
+  will-change: transform, filter, opacity;
+}
+
+/* 0 上 · 1 右上 · 2 右 · 3 右下 · 4 下 · 5 左下 · 6 左 · 7 左上
+   transform-origin 放在进来的那一侧的对面，3D 倾斜才不会像整块被推开。 */
+.nvmd-page-enter[data-enter-dir='0'] {
+  --nvmd-dx: 0rem;
+  --nvmd-dy: -3.2rem;
+  --nvmd-rx: 14deg;
+  --nvmd-origin: 50% 100%;
+}
+
+.nvmd-page-enter[data-enter-dir='1'] {
+  --nvmd-dx: 2.4rem;
+  --nvmd-dy: -2.4rem;
+  --nvmd-rx: 11deg;
+  --nvmd-ry: -12deg;
+  --nvmd-origin: 0% 100%;
+}
+
+.nvmd-page-enter[data-enter-dir='2'] {
+  --nvmd-dx: 3.2rem;
+  --nvmd-dy: 0rem;
+  --nvmd-ry: -16deg;
+  --nvmd-origin: 0% 50%;
+}
+
+.nvmd-page-enter[data-enter-dir='3'] {
+  --nvmd-dx: 2.4rem;
+  --nvmd-dy: 2.4rem;
+  --nvmd-rx: -11deg;
+  --nvmd-ry: -12deg;
+  --nvmd-origin: 0% 0%;
+}
+
+.nvmd-page-enter[data-enter-dir='4'] {
+  --nvmd-dx: 0rem;
+  --nvmd-dy: 3.2rem;
+  --nvmd-rx: -14deg;
+  --nvmd-origin: 50% 0%;
+}
+
+.nvmd-page-enter[data-enter-dir='5'] {
+  --nvmd-dx: -2.4rem;
+  --nvmd-dy: 2.4rem;
+  --nvmd-rx: -11deg;
+  --nvmd-ry: 12deg;
+  --nvmd-origin: 100% 0%;
+}
+
+.nvmd-page-enter[data-enter-dir='6'] {
+  --nvmd-dx: -3.2rem;
+  --nvmd-dy: 0rem;
+  --nvmd-ry: 16deg;
+  --nvmd-origin: 100% 50%;
+}
+
+.nvmd-page-enter[data-enter-dir='7'] {
+  --nvmd-dx: -2.4rem;
+  --nvmd-dy: -2.4rem;
+  --nvmd-rx: 11deg;
+  --nvmd-ry: 12deg;
+  --nvmd-origin: 100% 100%;
+}
+
 @keyframes nvmd-page-in {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(12px) scale(0.992);
+    filter: blur(16px) saturate(1.7) brightness(1.14);
+    transform: perspective(1400px)
+      translate3d(var(--nvmd-dx), var(--nvmd-dy), -9rem) rotateX(var(--nvmd-rx))
+      rotateY(var(--nvmd-ry)) scale(0.9);
+  }
+
+  52% {
+    opacity: 1;
+    filter: blur(2px) saturate(1.16) brightness(1.04);
+  }
+
+  /* 落点前轻微过冲，再收回原位：整块有“砸下来”的力量感 */
+  80% {
+    transform: perspective(1400px) translate3d(0, 0, 0.05rem) rotateX(0deg)
+      rotateY(0deg) scale(1.012);
   }
 
   /* `none` instead of an identity matrix: with fill-mode `both` an identity
      transform would stay applied and turn this wrapper into a containing block
      for every `fixed` layer the pages render. */
-  to {
+  100% {
     opacity: 1;
+    filter: blur(0) saturate(1) brightness(1);
     transform: none;
   }
 }
 
-/* Symmetric ease-in-out rather than `cubic-bezier(.16,1,.3,1)`: the expo-out
-   curve covers ~80% of the travel in its first third, so lengthening it alone
-   still read as a snap. This one spreads the motion evenly across the duration,
-   with a soft start and a soft landing. */
-.nvmd-page-enter {
-  animation: nvmd-page-in 420ms cubic-bezier(0.45, 0, 0.55, 1) both;
+/* Second beat: the blocks inside the page lift in from the same side the shell
+   came from, so the switch reads as depth instead of one flat fade. */
+@keyframes nvmd-block-rise {
+  0% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translate3d(
+        calc(var(--nvmd-dx) * 0.45),
+        calc(var(--nvmd-dy) * 0.6),
+        -3rem
+      )
+      scale(0.95);
+  }
+
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+.nvmd-page-enter > * {
+  animation: nvmd-block-rise 300ms cubic-bezier(0.2, 1.14, 0.3, 1) both;
+}
+
+.nvmd-page-enter > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.nvmd-page-enter > *:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.nvmd-page-enter > *:nth-child(n + 4) {
+  animation-delay: 95ms;
 }
 
 /* Desktop builds must still feel the switch when the OS reports reduced motion.
@@ -42,6 +167,170 @@
   }
 
   .nvmd-page-enter {
-    animation: nvmd-page-in-reduced 320ms cubic-bezier(0.45, 0, 0.55, 1) both;
+    --nvmd-dx: 0rem;
+    --nvmd-dy: 6px;
+    --nvmd-rx: 0deg;
+    --nvmd-ry: 0deg;
+
+    animation: nvmd-page-in-reduced 240ms cubic-bezier(0.45, 0, 0.55, 1) both;
+  }
+
+  .nvmd-page-enter > * {
+    animation: none;
+  }
+}
+
+/* ---- 导航选中块：会走的「水滴」 ---------------------------------------
+   外层 `.nvmd-tab-droplet` 只负责位移与尺寸，内层沿移动轴拉长再回弹，做出
+   液滴被吸过去又收口的形状。横排（顶部/底部）拉 X 轴、竖排（左右）拉 Y 轴，
+   两套 keyframes 只差一个轴，所以横竖用的是同一套机制。
+
+   ★ 位移和形变必须「同时长、同节奏」，否则会拆成两段：
+     位移用 cubic-bezier(0.55, 0.03, 0.3, 1) —— 前 30% 只走 7%（先抑、蓄势），
+     45% 附近速度见顶（后扬、疾走），最后 40% 缓缓收住（黏性阻尼）。
+     形变峰值就卡在这条曲线的速度峰上（见下面 keyframes 的 52%），
+     中途整块朝目的地抽长、圆角放大成胶囊，看起来才是「一坨水被拉走」。
+     以前用 (0.5, 0, 0.85, 0.3)：半程只走 13%、速度峰在 90%，
+     形变却砸在 80%，观感就是原地鼓一下、等变回原形才飞出去。 */
+
+.nvmd-tab-droplet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 460ms cubic-bezier(0.55, 0.03, 0.3, 1),
+    width 460ms cubic-bezier(0.55, 0.03, 0.3, 1),
+    height 460ms cubic-bezier(0.55, 0.03, 0.3, 1);
+  pointer-events: none;
+  will-change: transform, width, height;
+}
+
+/* 首次就位 / 容器重排：不要过渡，否则它会从 0,0 飞过来 */
+.nvmd-tab-droplet.nvmd-tab-instant {
+  transition: none;
+}
+
+.nvmd-tab-droplet > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--border) 55%, transparent),
+    0 1px 2px oklch(0 0 0 / 0.05);
+  /* 锚点由 JS 放到「后方」：向下/向右走就锚顶部/左边，整块才会朝目的地抽长，
+     像被吸过去；锚在正中就只是原地鼓一下。 */
+  transform-origin: var(--nvmd-tab-origin, 50% 50%);
+}
+
+.nvmd-tab-drop[data-axis='x'] > span {
+  animation: nvmd-tab-drop-x 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.nvmd-tab-drop[data-axis='y'] > span {
+  animation: nvmd-tab-drop-y 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* 时间点跟着位移的速度曲线走（位移在 45% 处最快、38%–62% 是疾走段）：
+   14% 先沿轴回缩——贴紧原页签蓄势；38%–62% 抽到 1.32 倍并维持一段时间，
+   整块被拉成胶囊、朝目的地探出去；80% 之后收口，90% 轻微回弹落定。
+   峰值只有一帧的话太快，看不出流动，所以做成平台。 */
+@keyframes nvmd-tab-drop-x {
+  0% {
+    transform: scale(1, 1);
+    border-radius: 0.5rem;
+  }
+
+  14% {
+    transform: scale(0.94, 1.05);
+    border-radius: 0.55rem;
+  }
+
+  38% {
+    transform: scale(1.18, 0.9);
+    border-radius: 0.85rem;
+  }
+
+  52% {
+    transform: scale(1.32, 0.85);
+    border-radius: 1.05rem;
+  }
+
+  64% {
+    transform: scale(1.26, 0.88);
+    border-radius: 0.98rem;
+  }
+
+  80% {
+    transform: scale(1.06, 0.98);
+    border-radius: 0.68rem;
+  }
+
+  91% {
+    transform: scale(0.98, 1.02);
+    border-radius: 0.55rem;
+  }
+
+  100% {
+    transform: scale(1, 1);
+    border-radius: 0.5rem;
+  }
+}
+
+@keyframes nvmd-tab-drop-y {
+  0% {
+    transform: scale(1, 1);
+    border-radius: 0.5rem;
+  }
+
+  14% {
+    transform: scale(1.05, 0.94);
+    border-radius: 0.55rem;
+  }
+
+  38% {
+    transform: scale(0.9, 1.18);
+    border-radius: 0.85rem;
+  }
+
+  52% {
+    transform: scale(0.85, 1.32);
+    border-radius: 1.05rem;
+  }
+
+  64% {
+    transform: scale(0.88, 1.26);
+    border-radius: 0.98rem;
+  }
+
+  80% {
+    transform: scale(0.98, 1.06);
+    border-radius: 0.68rem;
+  }
+
+  91% {
+    transform: scale(1.02, 0.98);
+    border-radius: 0.55rem;
+  }
+
+  100% {
+    transform: scale(1, 1);
+    border-radius: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 系统开了「减弱动态效果」就不再让色块变形，只留一段短滑动（别做成瞬移） */
+  .nvmd-tab-droplet {
+    transition-duration: 200ms;
+  }
+
+  .nvmd-tab-drop[data-axis] > span {
+    animation: none;
   }
 }

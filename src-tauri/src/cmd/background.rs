@@ -19,6 +19,9 @@ const MAX_PAGES: u32 = 10;
 pub struct WallpaperVideo {
     pub id: String,
     pub src: String,
+    /// 接口建议取封面的时间点（秒）；前端用它把视频首帧定格成缩略图
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_time: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +40,9 @@ struct ListData {
 struct ListItem {
     id: String,
     src: String,
+    /// 接口里是字符串（如 "0"），原样透传给前端，解析失败就当没有
+    #[serde(rename = "coverTime")]
+    cover_time: Option<String>,
 }
 
 fn client() -> Result<reqwest::Client> {
@@ -61,6 +67,7 @@ async fn fetch_page(http: &reqwest::Client, page_no: u32) -> Result<(Vec<Wallpap
         .map(|item| WallpaperVideo {
             id: item.id,
             src: item.src,
+            cover_time: item.cover_time,
         })
         .collect();
     Ok((videos, data.total_pages.unwrap_or(1)))

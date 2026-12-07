@@ -1,8 +1,9 @@
 //! JDK release catalog.
 //!
 //! Oracle has no public download API, and Adoptium only serves OpenJDK builds,
-//! so both vendors are read from the Foojay Disco API — it indexes Oracle's
-//! `jdk-*.zip` artifacts and Eclipse Temurin's OpenJDK builds alike.
+//! so both vendors are read from the Foojay Disco API (`/disco/v3.0/packages`) —
+//! it indexes Oracle's artifacts and Eclipse Temurin's OpenJDK builds alike.
+//! Archives are `zip` on Windows and `tar.gz` everywhere else.
 
 use crate::{
     config::{Config, DEFAULT_JDK_API},
@@ -80,6 +81,30 @@ fn platform_arch() -> &'static str {
     }
 }
 
+/// Foojay serves `zip` for Windows and `tar.gz` (plus `dmg`/`pkg`) for macOS and
+/// Linux. Asking every platform for `zip` silently returns zero rows there, so
+/// the archive type has to follow the OS.
+fn platform_archive() -> &'static str {
+    if std::env::consts::OS == "windows" {
+        "zip"
+    } else {
+        "tar.gz"
+    }
+}
+
+/// `https://api.foojay.io/disco/v3.0` is the **endpoint index** — it answers with
+/// a list of `{"uri": ...}` entries and no release fields at all, which used to
+/// come back as "0 rows, 0 errors". The catalog itself lives under `/packages`;
+/// older configs stored the bare base, so append it unless it is already there.
+fn catalog_endpoint(api: &str) -> String {
+    let api = api.trim().trim_end_matches('/');
+    if api.ends_with("/packages") {
+        api.to_string()
+    } else {
+        format!("{api}/packages")
+    }
+}
+
 async fn curl_json(url: &str) -> Result<String> {
     let output = tokio::process::Command::new("curl")
         .args([
@@ -144,14 +169,16 @@ fn map_release(item: &serde_json::Value, vendor: &str) -> Option<JdkRelease> {
 
 async fn fetch_vendor(distribution: &str, vendor: &str) -> Result<Vec<JdkRelease>> {
     let api = Config::settings().await.data_arc().get_jdk_api();
-    let api = api.trim().trim_end_matches('/');
-    let api = if api.is_empty() { DEFAULT_JDK_API } else { api.as_ref() };
+    let api = api.trim();
+    let api = if api.is_empty() { DEFAULT_JDK_API } else { api };
+    let endpoint = catalog_endpoint(api);
     // Every GA archive, not just the newest build per major: the draw-down
     // list shows the patch releases the same way the node page does.
     let url = format!(
-        "{api}?distribution={distribution}&operating_system={}&architecture={}&package_type=jdk&release_status=ga&archive_type=zip",
+        "{endpoint}?distribution={distribution}&operating_system={}&architecture={}&package_type=jdk&release_status=ga&archive_type={}",
         platform_os(),
-        platform_arch()
+        platform_arch(),
+        platform_archive()
     );
     let body = curl_json(&url).await?;
     let json: serde_json::Value = serde_json::from_str(&body)
@@ -176,6 +203,18 @@ async fn fetch_vendor(distribution: &str, vendor: &str) -> Result<Vec<JdkRelease
             continue;
         }
         releases.push(release);
+    }
+
+    // A 200 with nothing usable is the difference between "the filter is wrong"
+    // and "the network is down"; without this the caller bails with an empty
+    // reason and the page only shows "failed to load the JDK catalog: ".
+    if releases.is_empty() {
+        bail!(
+            "{distribution} returned no {} packages for {}/{} (endpoint: {url})",
+            platform_archive(),
+            platform_os(),
+            platform_arch()
+        );
     }
 
     Ok(releases)
@@ -424,5 +463,36 @@ mod tests {
         assert!(release.lts);
         assert_eq!(release.vendor, "oracle");
         assert_eq!(release.url, "https://api.foojay.io/disco/v3.0/ids/abc/redirect");
+    }
+
+    /// The bare `/disco/v3.0` base is the endpoint *index*; hitting it returns
+    /// `{"result":[{"uri":...}]}` with no release fields, so the catalog has to
+    /// come from `/packages`. Old configs still store the bare base.
+    #[test]
+    fn catalog_endpoint_points_at_packages() {
+        assert_eq!(
+            catalog_endpoint("https://api.foojay.io/disco/v3.0"),
+            "https://api.foojay.io/disco/v3.0/packages"
+        );
+        assert_eq!(
+            catalog_endpoint("https://api.foojay.io/disco/v3.0/"),
+            "https://api.foojay.io/disco/v3.0/packages"
+        );
+        assert_eq!(
+            catalog_endpoint("  https://api.foojay.io/disco/v3.0/packages  "),
+            "https://api.foojay.io/disco/v3.0/packages"
+        );
+    }
+
+    /// macOS/Linux only publish `tar.gz`; asking for `zip` there yields 0 rows.
+    #[test]
+    fn archive_type_follows_the_platform() {
+        let archive = platform_archive();
+        assert!(matches!(archive, "zip" | "tar.gz"), "unexpected {archive}");
+        if std::env::consts::OS == "windows" {
+            assert_eq!(archive, "zip");
+        } else {
+            assert_eq!(archive, "tar.gz");
+        }
     }
 }
