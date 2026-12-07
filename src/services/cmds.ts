@@ -521,3 +521,39 @@ export function jdkDownloadDir() {
 export function jdkDownload(url: string, filename: string, total: number) {
   return invoke<void>('jdk_download', { url, filename, total });
 }
+
+/**
+ * @description: Markdown memos on the shelf, newest first.
+ * @return {Promise<Nvmd.MemoItem[]>}
+ */
+export function memoList() {
+  return invoke<Nvmd.MemoItem[]>('memo_list');
+}
+
+/**
+ * @description: Read one memo's markdown body.
+ * @param {string} name memo file stem
+ * @return {Promise<string>}
+ */
+export function memoRead(name: string) {
+  return invoke<string>('memo_read', { name });
+}
+
+/**
+ * @description: Write a memo body; returns the stored file stem.
+ * @param {string} name memo title / file stem
+ * @param {string} content markdown body
+ * @return {Promise<string>}
+ */
+export function memoSave(name: string, content: string) {
+  return invoke<string>('memo_save', { name, content });
+}
+
+/**
+ * @description: Delete one memo file.
+ * @param {string} name memo file stem
+ * @return {Promise<void>}
+ */
+export function memoDelete(name: string) {
+  return invoke<void>('memo_delete', { name });
+}

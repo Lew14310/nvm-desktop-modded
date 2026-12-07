@@ -236,6 +236,12 @@ declare global {
       percent: number;
     }
 
+    /** one markdown memo in the memos shelf */
+    interface MemoItem {
+      name: string;
+      updated: number;
+    }
+
     interface ConfigurationExport {
       baseColor?: string;
       color?: string;

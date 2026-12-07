@@ -83,6 +83,11 @@ pub fn pnpm_versions_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("pnpm-versions.json"))
 }
 
+/// get the memo directory (one `.md` file per memo)
+pub fn memos_dir() -> Result<PathBuf> {
+    Ok(nvmd_home_dir()?.join("memos"))
+}
+
 /// get the cached JDK release catalog path
 pub fn jdk_versions_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("jdk-versions.json"))

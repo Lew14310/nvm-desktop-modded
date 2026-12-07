@@ -118,6 +118,11 @@ pub fn run() {
             cmd::novel::novel_chapter,
             cmd::novel::novel_progress_set,
             cmd::novel::novel_remove,
+            // memos (markdown notes)
+            cmd::memo::memo_list,
+            cmd::memo::memo_read,
+            cmd::memo::memo_save,
+            cmd::memo::memo_delete,
             // per-version global pnpm
             cmd::pnpm::pnpm_versions,
             cmd::pnpm::pnpm_install,

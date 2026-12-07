@@ -12,7 +12,9 @@ import {
   Folder,
   HardDrive,
   Layers,
+  NotebookPen,
   Terminal,
+  Wrench,
 } from 'lucide-react';
 import { lazy, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -39,6 +41,18 @@ const RUNTIME_TABS = [
     label: 'Cloud project',
     icon: FolderGit2,
     translation: true,
+  },
+  {
+    key: 'itTools',
+    label: 'it-tools工具箱',
+    icon: Wrench,
+    translation: false,
+  },
+  {
+    key: 'memo',
+    label: '备忘录',
+    icon: NotebookPen,
+    translation: false,
   },
   {
     key: 'novel',
@@ -75,13 +89,19 @@ const Home: React.FC = () => {
   const isJdk = pathname.startsWith('/jdk');
   const isCloudProject = pathname.startsWith('/cloud-project');
   const isNovel = pathname.startsWith('/novels');
-  const activeRuntime: RuntimeTab = isNovel
-    ? 'novel'
-    : isCloudProject
-      ? 'cloudProject'
-      : isJdk
-        ? 'jdk'
-        : 'node';
+  const isMemo = pathname.startsWith('/memos');
+  const isItTools = pathname.startsWith('/it-tools');
+  const activeRuntime: RuntimeTab = isItTools
+    ? 'itTools'
+    : isNovel
+      ? 'novel'
+      : isMemo
+        ? 'memo'
+        : isCloudProject
+          ? 'cloudProject'
+          : isJdk
+            ? 'jdk'
+            : 'node';
   const activeRuntimes = RUNTIME_TABS_CONTENT.find(
     ({ path }) => path === pathname,
   )?.key;
@@ -253,6 +273,8 @@ function RuntimeNav({ activeRuntime }: { activeRuntime: RuntimeTab }) {
             onClick={() => {
               if (key === 'jdk') navigate('/jdk');
               else if (key === 'cloudProject') navigate('/cloud-project');
+              else if (key === 'itTools') navigate('/it-tools');
+              else if (key === 'memo') navigate('/memos');
               else if (key === 'novel') navigate('/novels');
               else if (activeRuntime !== 'node') navigate('/versions');
             }}

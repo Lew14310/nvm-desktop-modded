@@ -8,9 +8,12 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
-dist-ssr
+/dist/
+/dist-ssr/
 *.local
+
+# WorkBuddy 本地会话数据（不进仓库）
+.workbuddy/
 
 # Editor directories and files
 .vscode/*
