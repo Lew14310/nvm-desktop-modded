@@ -41,9 +41,19 @@
 }
 
 /* Dynamic video background: thin the panels over the video so its motion
-   shows through, while the 24px blur keeps text legible. */
+   shows through, while the blur keeps text legible. Both alphas are tunable
+   from the theme drawer and land as CSS variables on :root. */
+:root {
+  --nvmd-panel-alpha: 58;
+  --nvmd-card-alpha: 46;
+}
+
 .nvmd-video-bg .glass-panel {
-  --glass-tint: color-mix(in oklab, var(--card) 58%, transparent);
+  --glass-tint: color-mix(
+    in oklab,
+    var(--card) calc(var(--nvmd-panel-alpha) * 1%),
+    transparent
+  );
   --glass-hue: color-mix(in oklab, var(--chart-1) 9%, var(--glass-tint));
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   backdrop-filter: blur(16px) saturate(1.6);
@@ -54,14 +64,14 @@
 .nvmd-video-bg [class*='bg-surface-'] {
   background-color: color-mix(
     in oklab,
-    var(--popover) 46%,
+    var(--popover) calc(var(--nvmd-card-alpha) * 1%),
     transparent
   ) !important;
 }
 .nvmd-video-bg [class*='bg-surface-']:hover {
   background-color: color-mix(
     in oklab,
-    var(--popover) 60%,
+    var(--popover) calc(var(--nvmd-card-alpha) * 1% + 14%),
     transparent
   ) !important;
 }

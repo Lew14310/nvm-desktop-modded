@@ -12,11 +12,16 @@ import {
   Star,
   Terminal,
 } from 'lucide-react';
-import { lazy, useEffect, useRef } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { cn, getSystem } from '@/lib/utils';
+import {
+  applyBackgroundAlpha,
+  backgroundSrc,
+  backgroundState,
+} from '@/lib/background';
 import { getCurrent } from '@/services/api';
 import { useAppContext } from '@/app-context';
 import { NavPosition } from '@/types';
@@ -101,6 +106,19 @@ const Home: React.FC = () => {
   // too, but a leftover element would silently skip the transition, and a hard
   // cut is exactly what this is meant to avoid.
   const contentRef = useRef<HTMLDivElement>(null);
+
+  // 动态背景：主题抽屉改视频/透明度/开关后通过自定义事件通知这里。
+  const [bgState, setBgState] = useState(backgroundState);
+  useEffect(() => {
+    applyBackgroundAlpha();
+    const onChange = () => {
+      applyBackgroundAlpha();
+      setBgState(backgroundState());
+    };
+    window.addEventListener('nvmd-background-change', onChange);
+    return () => window.removeEventListener('nvmd-background-change', onChange);
+  }, []);
+
   useEffect(() => {
     const node = contentRef.current;
     if (!node) return;
@@ -133,17 +151,25 @@ const Home: React.FC = () => {
 
   return (
     <SidebarProvider className='h-svh min-h-0 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
-      <div className='nvmd-video-bg relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl'>
+      <div
+        className={cn(
+          'relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl',
+          bgState.enabled && 'nvmd-video-bg',
+        )}
+      >
         {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
-        <video
-          className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
-          src='/bg.mp4'
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload='metadata'
-        />
+        {bgState.enabled && (
+          <video
+            key={bgState.video}
+            className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
+            src={backgroundSrc(bgState.video)}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload='metadata'
+          />
+        )}
         {navPosition === NavPosition.Left && (
           <HeaderNav activeRuntime={activeRuntime} navSide='left' />
         )}

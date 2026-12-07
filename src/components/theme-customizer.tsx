@@ -1,4 +1,5 @@
 import { Check, Palette, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -9,10 +10,20 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  Switch,
 } from './ui';
 
 import { useAppContext } from '@/app-context';
+import { BACKGROUND_VIDEOS } from '@/data/backgrounds';
 import { DEFAULT_COLOR } from '@/hooks';
+import {
+  backgroundSrc,
+  backgroundState,
+  setBackgroundEnabled,
+  setBackgroundVideo,
+  setCardAlpha,
+  setPanelAlpha,
+} from '@/lib/background';
 import { cn } from '@/lib/utils';
 
 const BASE_COLOR_DATA = [
@@ -340,6 +351,12 @@ function ThemePreview() {
 export function ThemeCustomizer() {
   const { color, updateColor } = useAppContext();
   const { t } = useTranslation();
+  const [bg, setBg] = useState(backgroundState);
+  useEffect(() => {
+    const onChange = () => setBg(backgroundState());
+    window.addEventListener('nvmd-background-change', onChange);
+    return () => window.removeEventListener('nvmd-background-change', onChange);
+  }, []);
   const selectionClassName =
     'outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover';
 
@@ -567,6 +584,109 @@ export function ThemeCustomizer() {
                 );
               })}
             </div>
+          </fieldset>
+
+          {/* 动态背景：开关 + 透明度 + 视频列表 */}
+          <fieldset className='min-w-0 space-y-2'>
+            <legend className='text-xs font-medium'>
+              {t('Dynamic-Background')}
+            </legend>
+            <label className='flex cursor-pointer items-center justify-between rounded-lg bg-surface-40 px-3 py-2 text-xs'>
+              <span>{t('Dynamic-Background-Enable')}</span>
+              <Switch
+                checked={bg.enabled}
+                onCheckedChange={(value) => {
+                  setBackgroundEnabled(value);
+                  setBg(backgroundState());
+                }}
+              />
+            </label>
+
+            {bg.enabled && (
+              <>
+                <div className='space-y-1.5 rounded-lg bg-surface-40 px-3 py-2.5'>
+                  <label className='flex items-center justify-between text-xs'>
+                    <span>{t('Dynamic-Background-Panel')}</span>
+                    <span className='tabular-nums text-muted-foreground'>
+                      {bg.panelAlpha}%
+                    </span>
+                  </label>
+                  <input
+                    type='range'
+                    min={0}
+                    max={100}
+                    value={bg.panelAlpha}
+                    aria-label={t('Dynamic-Background-Panel')}
+                    onChange={(event) => {
+                      setPanelAlpha(Number(event.target.value));
+                      setBg(backgroundState());
+                    }}
+                    className='w-full accent-[var(--primary)]'
+                  />
+                  <label className='flex items-center justify-between text-xs'>
+                    <span>{t('Dynamic-Background-Card')}</span>
+                    <span className='tabular-nums text-muted-foreground'>
+                      {bg.cardAlpha}%
+                    </span>
+                  </label>
+                  <input
+                    type='range'
+                    min={0}
+                    max={100}
+                    value={bg.cardAlpha}
+                    aria-label={t('Dynamic-Background-Card')}
+                    onChange={(event) => {
+                      setCardAlpha(Number(event.target.value));
+                      setBg(backgroundState());
+                    }}
+                    className='w-full accent-[var(--primary)]'
+                  />
+                </div>
+
+                <p className='text-[0.625rem] text-muted-foreground'>
+                  {t('Dynamic-Background-Select')}
+                </p>
+                <div className='grid grid-cols-4 gap-1.5 @min-[28rem]:grid-cols-6'>
+                  {BACKGROUND_VIDEOS.map((video, index) => {
+                    const isActive = video.name === bg.video;
+                    return (
+                      <button
+                        key={video.name}
+                        type='button'
+                        title={video.name}
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setBackgroundVideo(video.name);
+                          setBg(backgroundState());
+                        }}
+                        className={cn(
+                          selectionClassName,
+                          'group relative aspect-video cursor-pointer overflow-hidden rounded-md border border-border/60 bg-muted transition-colors',
+                          isActive &&
+                            'ring-2 ring-primary ring-offset-1 ring-offset-popover',
+                        )}
+                      >
+                        <video
+                          src={backgroundSrc(video.name)}
+                          muted
+                          playsInline
+                          preload='metadata'
+                          className='size-full object-cover'
+                        />
+                        <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        {isActive && (
+                          <span className='absolute top-0.5 left-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground'>
+                            <Check className='size-2.5' strokeWidth={3} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </fieldset>
         </div>
       </DrawerContent>
