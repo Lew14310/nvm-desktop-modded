@@ -1,4 +1,11 @@
-import { AlertTriangle, LoaderCircle, RefreshCw, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  LoaderCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui';
@@ -18,14 +25,24 @@ const IFRAME_BASE = ['macos', 'linux'].includes(getSystem())
   ? 'fhx://localhost'
   : 'http://fhx.localhost';
 
+/** 工具栏折叠状态，重开应用后保持 */
+const COLLAPSE_KEY = 'nvmd.fehelper.collapsed';
+
 export const Component: React.FC = () => {
   const [info, setInfo] = useState<Nvmd.FeHelperInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(COLLAPSE_KEY) === '1',
+  );
   /** bump to re-scan the extension folder */
   const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+  }, [collapsed]);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,111 +120,146 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 gap-2'>
-      <aside className='flex w-52 min-h-0 shrink-0 flex-col rounded-lg border border-border/60 bg-background/40'>
-        <div className='flex h-8 items-center gap-1 border-b border-border/50 px-2'>
-          <span className='text-xs font-medium text-muted-foreground'>
-            FeHelper
-          </span>
-          <span className='text-[10px] text-muted-foreground/70'>
-            {loading ? '检测中' : `${total} 个工具`}
-          </span>
+      {collapsed ? (
+        <aside className='flex w-9 min-h-0 shrink-0 flex-col items-center gap-1 rounded-lg border border-border/60 bg-background/40 py-1'>
           <Button
             size='icon'
             variant='ghost'
-            className='ml-auto size-7'
+            className='size-7'
+            title='展开工具栏'
+            onClick={() => setCollapsed(false)}
+          >
+            <PanelLeftOpen className='size-3.5' aria-hidden='true' />
+          </Button>
+          <Button
+            size='icon'
+            variant='ghost'
+            className='size-7'
             title='重新检测扩展'
             onClick={reload}
           >
             <RefreshCw className='size-3.5' aria-hidden='true' />
           </Button>
-        </div>
-
-        <div className='border-b border-border/50 p-1.5'>
-          <div className='flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5'>
-            <Search
-              className='size-3 shrink-0 text-muted-foreground'
-              aria-hidden='true'
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder='搜索工具'
-              aria-label='搜索 FeHelper 工具'
-              className='h-6 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70'
-            />
+          <span className='mt-1 text-[10px] leading-none text-muted-foreground/70 [writing-mode:vertical-rl]'>
+            {loading ? '检测中' : `${total} 个工具`}
+          </span>
+        </aside>
+      ) : (
+        <aside className='flex w-52 min-h-0 shrink-0 flex-col rounded-lg border border-border/60 bg-background/40'>
+          <div className='flex h-8 items-center gap-1 border-b border-border/50 px-2'>
+            <span className='text-xs font-medium text-muted-foreground'>
+              FeHelper
+            </span>
+            <span className='text-[10px] text-muted-foreground/70'>
+              {loading ? '检测中' : `${total} 个工具`}
+            </span>
+            <Button
+              size='icon'
+              variant='ghost'
+              className='ml-auto size-7'
+              title='重新检测扩展'
+              onClick={reload}
+            >
+              <RefreshCw className='size-3.5' aria-hidden='true' />
+            </Button>
+            <Button
+              size='icon'
+              variant='ghost'
+              className='size-7'
+              title='收起工具栏'
+              onClick={() => setCollapsed(true)}
+            >
+              <PanelLeftClose className='size-3.5' aria-hidden='true' />
+            </Button>
           </div>
-        </div>
 
-        <nav className='min-h-0 flex-1 overflow-y-auto p-1'>
-          {loading && (
-            <div className='flex items-center justify-center gap-2 p-4 text-xs text-muted-foreground'>
-              <LoaderCircle
-                className='size-3.5 animate-spin'
+          <div className='border-b border-border/50 p-1.5'>
+            <div className='flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5'>
+              <Search
+                className='size-3 shrink-0 text-muted-foreground'
                 aria-hidden='true'
               />
-              正在查找扩展…
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder='搜索工具'
+                aria-label='搜索 FeHelper 工具'
+                className='h-6 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70'
+              />
             </div>
-          )}
+          </div>
 
-          {!loading && error && (
-            <div className='flex flex-col gap-2 p-2 text-[11px] leading-5 text-muted-foreground'>
-              <span className='flex items-center gap-1 text-amber-600 dark:text-amber-400'>
-                <AlertTriangle className='size-3.5' aria-hidden='true' />
-                未检测到扩展
-              </span>
-              <p>
-                先在 Chrome / Edge 里安装 FeHelper
-                并打开一次，再点右上角刷新重试。
-              </p>
-              <p className='break-all text-[10px] opacity-70'>{error}</p>
-            </div>
-          )}
-
-          {!loading &&
-            !error &&
-            groups.map((group) => (
-              <div key={group.key} className='mb-1'>
-                <div className='px-2 pt-1 pb-0.5 text-[10px] font-medium tracking-wide text-muted-foreground/70'>
-                  {group.label}
-                </div>
-                {group.tools.map((meta) => (
-                  <button
-                    key={meta.key}
-                    type='button'
-                    title={meta.tip || meta.name}
-                    onClick={() => setActive(meta.key)}
-                    className={cn(
-                      'flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors',
-                      'hover:bg-muted/60',
-                      active === meta.key && 'bg-muted text-foreground',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'grid size-5 shrink-0 place-items-center rounded text-[9px] font-semibold',
-                        active === meta.key
-                          ? 'bg-primary/15 text-primary'
-                          : 'bg-muted/70 text-muted-foreground',
-                      )}
-                      aria-hidden='true'
-                    >
-                      {meta.badge.slice(0, 3)}
-                    </span>
-                    <span className='min-w-0 flex-1 truncate text-xs'>
-                      {meta.name}
-                    </span>
-                  </button>
-                ))}
+          <nav className='min-h-0 flex-1 overflow-y-auto p-1'>
+            {loading && (
+              <div className='flex items-center justify-center gap-2 p-4 text-xs text-muted-foreground'>
+                <LoaderCircle
+                  className='size-3.5 animate-spin'
+                  aria-hidden='true'
+                />
+                正在查找扩展…
               </div>
-            ))}
+            )}
 
-          {!loading && !error && groups.length === 0 && (
-            <div className='p-4 text-center text-xs text-muted-foreground'>
-              没有匹配的工具
-            </div>
-          )}
-        </nav>
-      </aside>
+            {!loading && error && (
+              <div className='flex flex-col gap-2 p-2 text-[11px] leading-5 text-muted-foreground'>
+                <span className='flex items-center gap-1 text-amber-600 dark:text-amber-400'>
+                  <AlertTriangle className='size-3.5' aria-hidden='true' />
+                  未检测到扩展
+                </span>
+                <p>
+                  先在 Chrome / Edge 里安装 FeHelper
+                  并打开一次，再点右上角刷新重试。
+                </p>
+                <p className='break-all text-[10px] opacity-70'>{error}</p>
+              </div>
+            )}
+
+            {!loading &&
+              !error &&
+              groups.map((group) => (
+                <div key={group.key} className='mb-1'>
+                  <div className='px-2 pt-1 pb-0.5 text-[10px] font-medium tracking-wide text-muted-foreground/70'>
+                    {group.label}
+                  </div>
+                  {group.tools.map((meta) => (
+                    <button
+                      key={meta.key}
+                      type='button'
+                      title={meta.tip || meta.name}
+                      onClick={() => setActive(meta.key)}
+                      className={cn(
+                        'flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors',
+                        'hover:bg-muted/60',
+                        active === meta.key && 'bg-muted text-foreground',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid size-5 shrink-0 place-items-center rounded text-[9px] font-semibold',
+                          active === meta.key
+                            ? 'bg-primary/15 text-primary'
+                            : 'bg-muted/70 text-muted-foreground',
+                        )}
+                        aria-hidden='true'
+                      >
+                        {meta.badge.slice(0, 3)}
+                      </span>
+                      <span className='min-w-0 flex-1 truncate text-xs'>
+                        {meta.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+
+            {!loading && !error && groups.length === 0 && (
+              <div className='p-4 text-center text-xs text-muted-foreground'>
+                没有匹配的工具
+              </div>
+            )}
+          </nav>
+        </aside>
+      )}
 
       <section className='flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border/60 bg-background/40'>
         <div className='flex h-8 shrink-0 items-center gap-2 border-b border-border/50 px-2'>
