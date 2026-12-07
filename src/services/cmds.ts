@@ -700,3 +700,30 @@ export function shortcutStatus() {
 export function saveTextFile(outputPath: string, contents: string) {
   return invoke<void>('save_text_file', { outputPath, contents });
 }
+
+export interface HttpRequestSpec {
+  method: string;
+  url: string;
+  headers: [string, string][];
+  body?: string;
+}
+
+export interface HttpRequestResult {
+  status: number;
+  reason: string;
+  headers: [string, string][];
+  body: string;
+  durationMs: number;
+  size: number;
+  truncated: boolean;
+}
+
+/**
+ * @description: 简易 Postman 的请求执行（走 Rust 的 reqwest）。
+ * webview 的 CSP 只放开了 ipc，前端 fetch 发不出去，只能交给后端。
+ * @param {HttpRequestSpec} spec 方法 / 地址 / 请求头 / 请求体
+ * @return {Promise<HttpRequestResult>} 状态码、响应头、响应体、耗时与字节数
+ */
+export function httpRequest(spec: HttpRequestSpec) {
+  return invoke<HttpRequestResult>('http_request', { spec });
+}

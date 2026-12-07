@@ -4,7 +4,9 @@ import {
   Dices,
   FileCode2,
   FileJson2,
+  QrCode,
   Regex,
+  Send,
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -17,6 +19,8 @@ import { EncodeDecodeTool } from './encode-decode';
 import { HtmlMarkdownTool } from './html-markdown';
 import { JsonDiffTool } from './json-diff';
 import { MockDataTool } from './mock-data';
+import { PostmanTool } from './postman';
+import { QrCodeTool } from './qr-code';
 import { RegexTool } from './regexp';
 
 const TOOLS = [
@@ -26,6 +30,8 @@ const TOOLS = [
   { id: 'codec', label: 'Tools-Tab-Codec', icon: Code2 },
   { id: 'time', label: 'Tools-Tab-Time', icon: CalendarClock },
   { id: 'markdown', label: 'Tools-Tab-Markdown', icon: FileCode2 },
+  { id: 'post', label: 'Tools-Tab-Post', icon: Send },
+  { id: 'qr', label: 'Tools-Tab-Qr', icon: QrCode },
 ] as const;
 
 type ToolId = (typeof TOOLS)[number]['id'];
@@ -122,6 +128,22 @@ function ToolsPage() {
         )}
       >
         <HtmlMarkdownTool />
+      </div>
+      <div
+        className={cn(
+          'min-h-0 flex-1 flex-col',
+          active === 'post' ? 'flex' : 'hidden',
+        )}
+      >
+        <PostmanTool />
+      </div>
+      <div
+        className={cn(
+          'min-h-0 flex-1 flex-col',
+          active === 'qr' ? 'flex' : 'hidden',
+        )}
+      >
+        <QrCodeTool />
       </div>
     </div>
   );

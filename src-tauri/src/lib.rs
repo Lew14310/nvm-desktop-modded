@@ -172,6 +172,7 @@ pub fn run() {
             cmd::configuration::configuration_import,
             // tools
             cmd::tools::save_text_file,
+            cmd::tools::http_request,
             // app
             cmd::app::open_dir,
             cmd::app::restart,
