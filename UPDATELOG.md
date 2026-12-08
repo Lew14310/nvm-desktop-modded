@@ -1,5 +1,15 @@
 # 更新日志
 
+## v2.2.1
+
+修复 v2.2.0 的更新与打包问题。
+
+### 优化调整
+
+- 修复应用内更新失败（Could not fetch a valid release JSON）：移除失效的更新端点，只保留有效的 releases 地址
+- macOS 构建同时产出 `.app.tar.gz` 签名包，`latest.json` 补齐 darwin-aarch64 / darwin-x86_64 平台，macOS 支持应用内自动更新
+- 验证：五端构建全绿，`latest.json` 含 Windows / macOS / Linux 全部平台键与签名
+
 ## v2.2.0
 
 这一版补齐云端拉取的 GitLab 生态，并修掉编辑器打开与自定义快捷键的几处痛点。

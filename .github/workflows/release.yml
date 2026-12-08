@@ -103,7 +103,7 @@ jobs:
           releaseBody: '更新内容见 UPDATELOG.md。'
           releaseDraft: false
           prerelease: false
-          args: --target ${{ matrix.target }} --bundles dmg
+          args: --target ${{ matrix.target }} --bundles app,dmg
           includeUpdaterJson: false
 
   linux:
