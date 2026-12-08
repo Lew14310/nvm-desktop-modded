@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -118,6 +118,60 @@ export const Component: React.FC = () => {
   }, [items, query]);
 
   const pinned = useMemo(() => items.filter((item) => item.pinned), [items]);
+
+  /**
+   * 拖拽重排后磁贴会整块瞬移，看着像「没接住」。这里用 FLIP：
+   * 上一次渲染的位置记在 ref 里，这次渲染完量新位置，先反向平移回去，
+   * 再用 Web Animations 播回 0 —— 位移由合成层走，不触发重排。
+   */
+  const gridRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const gridRects = useRef(new Map<string, DOMRect>());
+  const dockRects = useRef(new Map<string, DOMRect>());
+
+  const playFlip = (
+    host: HTMLElement | null,
+    previous: Map<string, DOMRect>,
+    selector: string,
+    attr: string,
+  ) => {
+    if (!host) return new Map<string, DOMRect>();
+    const current = new Map<string, DOMRect>();
+    host.querySelectorAll<HTMLElement>(selector).forEach((node) => {
+      const id = node.dataset[attr];
+      if (!id) return;
+      const rect = node.getBoundingClientRect();
+      current.set(id, rect);
+      const before = previous.get(id);
+      if (!before) return;
+      const dx = before.left - rect.left;
+      const dy = before.top - rect.top;
+      if (!dx && !dy) return;
+      node.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(0.22,1,0.36,1)' },
+      );
+    });
+    return current;
+  };
+
+  useLayoutEffect(() => {
+    gridRects.current = playFlip(
+      gridRef.current,
+      gridRects.current,
+      '[data-bookmark-id]',
+      'bookmarkId',
+    );
+  }, [shown]);
+
+  useLayoutEffect(() => {
+    dockRects.current = playFlip(
+      dockRef.current,
+      dockRects.current,
+      '[data-pin-id]',
+      'pinId',
+    );
+  }, [pinned]);
 
   const launch = async (url: string) => {
     try {
@@ -408,11 +462,11 @@ export const Component: React.FC = () => {
         </form>
       </header>
 
-      {/* the only scrolling area */}
-      <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4'>
+      {/* 卡片本身就是滚动边界：标题行钉在上面，只有下面的磁贴网格滚动 */}
+      <div className='flex min-h-0 flex-1 flex-col pt-4'>
         <div
           className={cn(
-            'rounded-2xl border border-border/50 bg-card/40 p-3 shadow-xs',
+            'flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-card/40 p-3 shadow-xs',
             !items.length &&
               'border-transparent bg-transparent p-0 shadow-none',
           )}
@@ -456,7 +510,7 @@ export const Component: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className='mb-4 flex items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
+              <div className='mb-3 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
                 <div className='flex min-w-0 items-center gap-2'>
                   <span className='truncate text-sm font-semibold text-foreground'>
                     {t('Bookmark-All')}
@@ -526,71 +580,76 @@ export const Component: React.FC = () => {
                 </div>
               </div>
 
-              {shown.length ? (
-                <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
-                  {shown.map((item) => (
-                    <BookmarkTile
-                      key={item.id}
-                      item={item}
-                      dragging={dragId === item.id}
-                      hovered={overId === item.id}
-                      selectMode={selectMode}
-                      selected={selected.has(item.id)}
-                      onOpen={() => void launch(item.url)}
-                      onEdit={() => {
-                        setEditing(item);
-                        setEditorOpen(true);
-                      }}
-                      onDelete={() => setPendingRemove(item)}
-                      onTogglePin={() => void togglePin(item)}
-                      onToggleSelect={() => toggleSelect(item.id)}
-                      onDragStart={(event) => startDrag(event, item.id)}
-                      onDragEnd={() => {
-                        dragRef.current = null;
-                        setDragId(null);
-                        setOverId(null);
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        if (dragId !== item.id) setOverId(item.id);
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        void dropOnTile(item.id);
-                      }}
-                    />
-                  ))}
+              <div className='scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'>
+                {shown.length ? (
+                  <div
+                    ref={gridRef}
+                    className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'
+                  >
+                    {shown.map((item) => (
+                      <BookmarkTile
+                        key={item.id}
+                        item={item}
+                        dragging={dragId === item.id}
+                        hovered={overId === item.id}
+                        selectMode={selectMode}
+                        selected={selected.has(item.id)}
+                        onOpen={() => void launch(item.url)}
+                        onEdit={() => {
+                          setEditing(item);
+                          setEditorOpen(true);
+                        }}
+                        onDelete={() => setPendingRemove(item)}
+                        onTogglePin={() => void togglePin(item)}
+                        onToggleSelect={() => toggleSelect(item.id)}
+                        onDragStart={(event) => startDrag(event, item.id)}
+                        onDragEnd={() => {
+                          dragRef.current = null;
+                          setDragId(null);
+                          setOverId(null);
+                        }}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          if (dragId !== item.id) setOverId(item.id);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          void dropOnTile(item.id);
+                        }}
+                      />
+                    ))}
 
-                  {!selectMode && (
-                    <button
-                      type='button'
-                      onClick={() => {
-                        setEditing(null);
-                        setEditorOpen(true);
-                      }}
-                      className='group flex min-w-0 cursor-pointer flex-col items-center gap-2'
-                      title={t('Bookmark-Add')}
-                    >
-                      <span className='grid size-[72px] place-items-center rounded-2xl border border-dashed border-border/70 bg-card/40 text-muted-foreground transition-colors group-hover:border-border group-hover:bg-card group-hover:text-foreground'>
-                        <Plus className='size-5' aria-hidden='true' />
-                      </span>
-                      <span className='w-full truncate text-center text-[11px] leading-4 text-muted-foreground'>
-                        {t('Bookmark-Add')}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className='flex flex-col items-center gap-2 py-14 text-center'>
-                  <Search
-                    className='size-5 text-muted-foreground/60'
-                    aria-hidden='true'
-                  />
-                  <span className='text-xs text-muted-foreground'>
-                    {t('Bookmark-No-Match')}
-                  </span>
-                </div>
-              )}
+                    {!selectMode && (
+                      <button
+                        type='button'
+                        onClick={() => {
+                          setEditing(null);
+                          setEditorOpen(true);
+                        }}
+                        className='group flex min-w-0 cursor-pointer flex-col items-center gap-2'
+                        title={t('Bookmark-Add')}
+                      >
+                        <span className='grid size-[72px] place-items-center rounded-2xl border border-dashed border-border/70 bg-card/40 text-muted-foreground transition-colors group-hover:border-border group-hover:bg-card group-hover:text-foreground'>
+                          <Plus className='size-5' aria-hidden='true' />
+                        </span>
+                        <span className='w-full truncate text-center text-[11px] leading-4 text-muted-foreground'>
+                          {t('Bookmark-Add')}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className='flex flex-col items-center gap-2 py-14 text-center'>
+                    <Search
+                      className='size-5 text-muted-foreground/60'
+                      aria-hidden='true'
+                    />
+                    <span className='text-xs text-muted-foreground'>
+                      {t('Bookmark-No-Match')}
+                    </span>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -626,6 +685,7 @@ export const Component: React.FC = () => {
           </span>
         </div>
         <div
+          ref={dockRef}
           className={cn(
             'flex min-h-14 items-center gap-2 rounded-xl border border-dashed border-border/60 bg-card/40 px-2 py-1.5 transition-colors',
             'motion-reduce:transition-none',
@@ -638,6 +698,7 @@ export const Component: React.FC = () => {
                 key={item.id}
                 type='button'
                 draggable
+                data-pin-id={item.id}
                 title={item.title || item.url}
                 onClick={() => void launch(item.url)}
                 onDragStart={(event) => startDrag(event, item.id, true)}

@@ -1,10 +1,13 @@
 import { Button } from '@/components/ui';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import {
+  AppWindow,
   BookOpen,
   Coffee,
+  FileText,
   FolderGit2,
   NotebookPen,
+  Search,
   Settings,
   Star,
   Terminal,
@@ -12,10 +15,11 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
+import { listen } from '@tauri-apps/api/event';
 import { cn, getSystem } from '@/lib/utils';
 import {
   applyBackgroundAlpha,
@@ -23,7 +27,11 @@ import {
   currentBackgroundSrc,
 } from '@/lib/background';
 import { getCurrent } from '@/services/api';
-import { openEnvVariables } from '@/services/cmds';
+import {
+  launcherOpen,
+  launcherSearch,
+  openEnvVariables,
+} from '@/services/cmds';
 import { useAppContext } from '@/app-context';
 import { NavPosition } from '@/types';
 import { useTranslation } from 'react-i18next';
@@ -110,6 +118,103 @@ const Home: React.FC = () => {
   const primedRef = useRef(false);
   // 上一次的切入方位。不能存在 DOM 上——容器按 activeNav 重新挂载，dataset 会跟着丢。
   const lastDirRef = useRef(-1);
+
+  // 只有快捷键唤起才显示顶部那条「搜索系统软件」；托盘唤起保持原布局。
+  // 后端在 show 之前先发模式事件，所以这里设好状态再露面，不会闪一帧。
+  const [shortcutMode, setShortcutMode] = useState(false);
+  const launcherRef = useRef<HTMLInputElement>(null);
+
+  // 启动器：查询串、结果、当前选中项。输入防抖 180ms，避免每敲一个字都扫一次盘。
+  const [launcherQuery, setLauncherQuery] = useState('');
+  const [launcherHits, setLauncherHits] = useState<Nvmd.LauncherHit[]>([]);
+  const [launcherActive, setLauncherActive] = useState(0);
+  const launcherSeq = useRef(0); // 乱序保护：只认最后一次查询的结果
+
+  useEffect(() => {
+    const query = launcherQuery.trim();
+    // 空查询不发起搜索；结果/选中项的清空由事件回调（输入、唤起、打开）负责。
+    if (!shortcutMode || !query) return;
+    const seq = ++launcherSeq.current;
+    const timer = window.setTimeout(() => {
+      launcherSearch(query)
+        .then((hits) => {
+          if (seq !== launcherSeq.current) return; // 已被更新的查询覆盖
+          setLauncherHits(hits);
+          setLauncherActive(0);
+        })
+        .catch(() => {
+          if (seq === launcherSeq.current) setLauncherHits([]);
+        });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [launcherQuery, shortcutMode]);
+
+  // 打开结果：用系统默认方式，随后清空查询并收起面板。
+  const openHit = (hit?: Nvmd.LauncherHit) => {
+    if (!hit) return;
+    launcherOpen(hit.path).catch(() => toast.error(t('Launcher-Open-Failed')));
+    setLauncherQuery('');
+    setLauncherHits([]);
+  };
+
+  const onLauncherKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setLauncherActive((i) =>
+        launcherHits.length ? (i + 1) % launcherHits.length : 0,
+      );
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setLauncherActive((i) =>
+        launcherHits.length
+          ? (i - 1 + launcherHits.length) % launcherHits.length
+          : 0,
+      );
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      openHit(launcherHits[launcherActive]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setLauncherQuery('');
+      setLauncherHits([]);
+    }
+  };
+
+  useEffect(() => {
+    let disposed = false;
+    const offs: Array<() => void> = [];
+    const keep = (off: () => void) => {
+      if (disposed) off();
+      else offs.push(off);
+    };
+
+    // show 之前先切布局，避免窗口露面后再跳一下
+    void listen<boolean>('nvmd-panel-mode', ({ payload }) => {
+      setShortcutMode(payload);
+      if (payload) {
+        // 每次快捷键唤起都从空白开始，不残留上次的搜索词与结果
+        launcherSeq.current++;
+        setLauncherQuery('');
+        setLauncherHits([]);
+        setLauncherActive(0);
+      }
+    })
+      .then(keep)
+      .catch(() => {});
+
+    // 聚焦必须等窗口真正可见：隐藏的 WebView 里 focus() 不生效。
+    // setTimeout(0) 是宏任务，保证 React 已经把上面那次 setState 提交成 DOM。
+    void listen('nvmd-panel-shown', () => {
+      window.setTimeout(() => launcherRef.current?.focus(), 0);
+    })
+      .then(keep)
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      offs.forEach((off) => off());
+    };
+  }, []);
 
   // 动态背景：主题抽屉改视频/透明度/开关后通过自定义事件通知这里。
   const [bgState, setBgState] = useState(backgroundState);
@@ -203,55 +308,165 @@ const Home: React.FC = () => {
 
   return (
     <>
-      <SidebarProvider className='h-svh min-h-0 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
-        <div
-          className={cn(
-            'relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl',
-            // 开视频背景 → 玻璃压在视频上；关掉 → 不铺底，直接透出桌面
-            bgState.enabled ? 'nvmd-video-bg' : 'nvmd-clear-bg',
-          )}
-        >
-          {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
-          {bgState.enabled && (
-            <video
-              key={currentBackgroundSrc(bgState)}
-              className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
-              src={currentBackgroundSrc(bgState)}
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload='metadata'
-            />
-          )}
-          {navPosition === NavPosition.Top ||
-          navPosition === NavPosition.Bottom ? (
-            // 上下模式：导航条压在内容一侧，整页变成上下两段
-            <div
-              className={cn(
-                'flex min-h-0 min-w-0 flex-1 flex-col',
-                navPosition === NavPosition.Bottom && 'flex-col-reverse',
-              )}
-            >
-              <HeaderNav
-                activeNav={activeNav}
-                navSide={navPosition === NavPosition.Bottom ? 'bottom' : 'top'}
+      {/* 外层竖排：快捷键唤起时顶部多一条整宽搜索栏，内容区 flex-1 吃掉剩余高度。
+          窗口总高由后端在设置值之上再加 56px，所以内容区高度保持不变。 */}
+      <div className='flex h-svh min-h-0 flex-col overflow-hidden'>
+        <SidebarProvider className='min-h-0! flex-1 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
+          <div
+            className={cn(
+              'relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl',
+              // 开视频背景 → 玻璃压在视频上；关掉 → 不铺底，直接透出桌面
+              bgState.enabled ? 'nvmd-video-bg' : 'nvmd-clear-bg',
+            )}
+          >
+            {/* 动态视频背景，玻璃面板会把它模糊成底层光晕 */}
+            {bgState.enabled && (
+              <video
+                key={currentBackgroundSrc(bgState)}
+                className='pointer-events-none absolute inset-0 -z-20 size-full object-cover'
+                src={currentBackgroundSrc(bgState)}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload='metadata'
               />
-              {content}
+            )}
+            {shortcutMode && (
+              <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
+                <div className='glass-panel nvmd-launcher relative flex h-14 w-full items-center px-4'>
+                  <Search
+                    className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
+                    strokeWidth={2}
+                    aria-hidden='true'
+                  />
+                  <input
+                    ref={launcherRef}
+                    type='text'
+                    autoFocus
+                    value={launcherQuery}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setLauncherQuery(value);
+                      if (!value.trim()) {
+                        launcherSeq.current++; // 作废在途查询
+                        setLauncherHits([]);
+                        setLauncherActive(0);
+                      }
+                    }}
+                    onKeyDown={onLauncherKeyDown}
+                    aria-label={t('Launcher-Placeholder')}
+                    placeholder={t('Launcher-Placeholder')}
+                    className='nvmd-launcher-input h-full w-full bg-transparent text-sm outline-none'
+                  />
+                  <span
+                    className='nvmd-launcher-kbd pointer-events-none absolute right-4 text-[11px]'
+                    aria-hidden='true'
+                  >
+                    {(settings.shortcut?.trim() || 'Alt+Space')
+                      .split('+')
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                      .join(' + ')}
+                  </span>
+                </div>
+
+                {/* 结果下拉：程序在前、文档在后，绝对定位浮在内容之上 */}
+                {launcherQuery.trim() && (
+                  <div className='nvmd-launcher-results glass-panel absolute inset-x-0 top-full mt-1 max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain rounded-xl p-1.5'>
+                    {launcherHits.length === 0 ? (
+                      <div className='px-3 py-6 text-center text-xs text-muted-foreground'>
+                        {t('Launcher-No-Result')}
+                      </div>
+                    ) : (
+                      launcherHits.map((hit, index) => {
+                        const prev = launcherHits[index - 1];
+                        const showAppLabel =
+                          hit.kind === 'app' && prev?.kind !== 'app';
+                        const showDocLabel =
+                          hit.kind === 'doc' && prev?.kind !== 'doc';
+                        const Icon = hit.kind === 'app' ? AppWindow : FileText;
+                        return (
+                          <Fragment key={`${hit.kind}:${hit.path}`}>
+                            {(showAppLabel || showDocLabel) && (
+                              <div className='nvmd-launcher-group px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-wider text-muted-foreground/70'>
+                                {showAppLabel
+                                  ? t('Launcher-Apps')
+                                  : t('Launcher-Docs')}
+                              </div>
+                            )}
+                            <button
+                              type='button'
+                              onMouseEnter={() => setLauncherActive(index)}
+                              onClick={() => openHit(hit)}
+                              className={cn(
+                                'nvmd-launcher-hit flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
+                                index === launcherActive
+                                  ? 'nvmd-launcher-hit-active bg-primary/12 text-foreground'
+                                  : 'text-foreground/80 hover:bg-foreground/5',
+                              )}
+                            >
+                              <Icon
+                                className='size-4 shrink-0 text-muted-foreground'
+                                strokeWidth={1.7}
+                              />
+                              <span className='min-w-0 flex-1 truncate'>
+                                {hit.name}
+                              </span>
+                              <span className='nvmd-launcher-ext shrink-0 text-[10px] text-muted-foreground/60'>
+                                {hit.ext.toUpperCase()}
+                              </span>
+                            </button>
+                          </Fragment>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className='flex min-h-0 min-w-0 flex-1'>
+              {navPosition === NavPosition.Top ||
+              navPosition === NavPosition.Bottom ? (
+                // 上下模式：导航条压在内容一侧，整页变成上下两段
+                <div
+                  className={cn(
+                    'flex min-h-0 min-w-0 flex-1 flex-col',
+                    navPosition === NavPosition.Bottom && 'flex-col-reverse',
+                  )}
+                >
+                  <HeaderNav
+                    activeNav={activeNav}
+                    navSide={
+                      navPosition === NavPosition.Bottom ? 'bottom' : 'top'
+                    }
+                    flatTop={shortcutMode}
+                  />
+                  {content}
+                </div>
+              ) : (
+                <>
+                  {navPosition === NavPosition.Left && (
+                    <HeaderNav
+                      activeNav={activeNav}
+                      navSide='left'
+                      flatTop={shortcutMode}
+                    />
+                  )}
+                  {content}
+                  {navPosition === NavPosition.Right && (
+                    <HeaderNav
+                      activeNav={activeNav}
+                      navSide='right'
+                      flatTop={shortcutMode}
+                    />
+                  )}
+                </>
+              )}
             </div>
-          ) : (
-            <>
-              {navPosition === NavPosition.Left && (
-                <HeaderNav activeNav={activeNav} navSide='left' />
-              )}
-              {content}
-              {navPosition === NavPosition.Right && (
-                <HeaderNav activeNav={activeNav} navSide='right' />
-              )}
-            </>
-          )}
-        </div>
-      </SidebarProvider>
+          </div>
+        </SidebarProvider>
+      </div>
       {/* 引导是常驻挂载的：首次启动自动弹，「提示」页点重播也靠它 */}
       <Onboarding />
     </>
@@ -280,9 +495,12 @@ function activeNavKey(pathname: string): NavKey {
 function HeaderNav({
   activeNav,
   navSide,
+  flatTop = false,
 }: {
   activeNav: NavKey;
   navSide: 'left' | 'right' | 'top' | 'bottom';
+  /** 上方已经有搜索栏：去掉自己那半边圆角，否则接缝处会裂出一道弧 */
+  flatTop?: boolean;
 }) {
   const horizontal = navSide === 'top' || navSide === 'bottom';
 
@@ -293,7 +511,7 @@ function HeaderNav({
         className={cn(
           surfaceClassName,
           'w-full shrink-0 select-none p-2',
-          navSide === 'top' ? 'rounded-t-xl' : 'rounded-b-xl',
+          navSide === 'top' ? (flatTop ? '' : 'rounded-t-xl') : 'rounded-b-xl',
         )}
       >
         <NavList activeNav={activeNav} orientation='horizontal' />
@@ -313,10 +531,19 @@ function HeaderNav({
         className={cn(
           surfaceClassName,
           'group/nav absolute inset-y-0 z-20 w-14 select-none overflow-hidden p-2',
-          'transition-[width,border-radius,outline-color] duration-200 ease-out motion-reduce:transition-none',
+          // 展开是一段「拉开抽屉」：宽度、圆角、描边、投影走同一条缓出曲线。
+          // 不要加 motion-reduce:transition-none——系统开了「减少动态效果」时
+          // 会把整条过渡直接关掉，展开就变成硬切，正是之前看着「没有动画」的原因。
+          'transition-[width,border-radius,outline-color,filter] duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
           // 收起时只圆「贴窗口」那一侧，贴内容那侧留直角——和顶部/底部的
           // rounded-t-xl / rounded-b-xl 一致，否则圆角会和内容面板的直边咬出缺口。
-          isLeft ? 'left-0 rounded-l-xl' : 'right-0 rounded-r-xl',
+          flatTop
+            ? isLeft
+              ? 'left-0 rounded-bl-xl'
+              : 'right-0 rounded-br-xl'
+            : isLeft
+              ? 'left-0 rounded-l-xl'
+              : 'right-0 rounded-r-xl',
           // 悬停浮起后是一张完整的浮层卡片
           'hover:w-44 hover:rounded-xl hover:outline-1 hover:outline-border/70',
           'hover:[filter:drop-shadow(0_16px_36px_rgb(15_15_25/0.35))]',
@@ -493,11 +720,12 @@ function NavList({
             onClick={() => void handleClick()}
             className={cn(
               'relative z-10 h-9 shrink-0 justify-start gap-2 rounded-lg px-3 text-xs',
-              'font-medium tracking-wide whitespace-nowrap transition-colors motion-reduce:transition-none',
+              'font-medium tracking-wide whitespace-nowrap transition-colors',
               horizontal && 'min-w-0',
-              // 收起时图标居中；悬停展开后回到「图标 + 全称」的常规排布
-              !horizontal &&
-                'w-full justify-center gap-0 px-0 group-hover/nav:justify-start group-hover/nav:gap-2 group-hover/nav:px-3',
+              // 收起时靠 px-3 + 图标 16px 正好把图标顶在 40px 轨道的正中，
+              // 所以不需要 justify-center / px-0 那一套切换——否则展开的瞬间
+              // 布局会「跳」一下，看着像没有过渡。
+              !horizontal && 'w-full',
               // 选中态只换字色——底色交给会走的水滴，不然会有两块
               selected
                 ? 'text-foreground'
@@ -511,11 +739,14 @@ function NavList({
             />
             <span
               className={cn(
-                'truncate',
-                // `w-0` 而不是 `min-w-0`：flex 的收缩只会把 label 压到剩余空间
-                // （24px），透明但仍然占位，图标就被挤到左边了。
+                // 不用 truncate：`text-overflow: ellipsis` 会在滑出途中先甩出「…」，
+                // 换成纯裁剪，文字是干净地从图标右侧被拉出来的。
+                'overflow-hidden whitespace-nowrap',
+                // 用 max-width 过渡（0 → 8rem）而不是 w-0 → w-auto：
+                // 只有确定长度才能插值，文字才是「被拉出来」而不是突然出现。
+                // flex-1 让它在展开后停在剩余宽度上，长文案直接裁掉不撑破浮层。
                 !horizontal &&
-                  'w-0 opacity-0 transition-opacity duration-150 group-hover/nav:w-auto group-hover/nav:opacity-100',
+                  'max-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/nav:max-w-32 group-hover/nav:opacity-100',
               )}
             >
               {text}

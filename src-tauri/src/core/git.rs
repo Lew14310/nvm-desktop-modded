@@ -1,13 +1,12 @@
 use crate::{
     config::{
-        Config, IProjects, Project,
-        DEFAULT_GITHUB_API, DEFAULT_GITEE_API,
+        Config, IProjects, Project, DEFAULT_GITEE_API, DEFAULT_GITHUB_API, DEFAULT_GITLAB_API,
     },
     core::{group, handle, project},
     logging,
     utils::{dirs as nvmd_dirs, help, logging::Type},
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -42,6 +41,10 @@ pub struct GitAccount {
     /// optional note shown in the ui
     #[serde(default)]
     pub label: Option<String>,
+    /// explicit provider, needed for self-hosted instances whose host cannot
+    /// be recognised from a well-known domain
+    #[serde(default)]
+    pub provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,7 +120,7 @@ pub struct RemoteRepo {
     pub private: bool,
     pub updated_at: Option<String>,
     pub language: Option<String>,
-    /// `github` or `gitee`
+    /// `github`, `gitee` or `gitlab`
     pub provider: String,
 }
 
@@ -169,7 +172,7 @@ async fn save_config(config: &GitConfig) -> Result<()> {
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 mod secret {
-    use anyhow::{Context, Result, anyhow};
+    use anyhow::{anyhow, Context, Result};
 
     use super::KEYRING_SERVICE;
 
@@ -202,7 +205,7 @@ mod secret {
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod secret {
-    use anyhow::{Result, bail};
+    use anyhow::{bail, Result};
 
     pub fn set(_id: &str, _password: &str) -> Result<()> {
         bail!("the system credential store is not supported on this platform")
@@ -261,6 +264,10 @@ pub async fn save_account(account: GitAccount, password: Option<String>) -> Resu
             .label
             .map(|label| label.trim().to_string())
             .filter(|label| !label.is_empty()),
+        provider: account
+            .provider
+            .map(|provider| provider.trim().to_ascii_lowercase())
+            .filter(|provider| matches!(provider.as_str(), "github" | "gitee" | "gitlab")),
     };
 
     match config.accounts.iter_mut().find(|item| item.id == id) {
@@ -388,13 +395,28 @@ pub async fn detect() -> GitStatus {
 enum Provider {
     GitHub,
     Gitee,
+    GitLab,
 }
 
 const REMOTE_PAGE_SIZE: usize = 100;
 /// Enough for a few thousand repositories; stops a broken pagination loop.
 const REMOTE_MAX_PAGES: usize = 5;
 
-fn provider_of(host: &str) -> Option<Provider> {
+/// The account may pin a provider for a self-hosted instance; otherwise the
+/// host decides. `gitlab` inside a custom hostname is a useful last resort.
+fn provider_of(host: &str, explicit: Option<&str>) -> Option<Provider> {
+    match explicit
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("github") => return Some(Provider::GitHub),
+        Some("gitee") => return Some(Provider::Gitee),
+        Some("gitlab") => return Some(Provider::GitLab),
+        _ => {}
+    }
+
     let host = normalize_host(host);
     if host == "github.com" || host.ends_with(".github.com") {
         return Some(Provider::GitHub);
@@ -402,13 +424,30 @@ fn provider_of(host: &str) -> Option<Provider> {
     if host == "gitee.com" || host.ends_with(".gitee.com") {
         return Some(Provider::Gitee);
     }
+    // 极狐 GitLab（jihulab.com）等国内 GitLab 发行的域名不含 "gitlab"，
+    // 用显式名单兜住，避免用户误以为要在平台下拉里手动选。
+    if is_gitlab_host(&host) {
+        return Some(Provider::GitLab);
+    }
     None
+}
+
+/// 能自动识别为 GitLab 的主机名：GitLab 官方域名、含 gitlab 的自托管域名，
+/// 以及已知不含 gitlab 字样的发行版域名（如极狐 jihulab.com）。
+fn is_gitlab_host(host: &str) -> bool {
+    if host == "gitlab.com" || host.ends_with(".gitlab.com") || host.contains("gitlab") {
+        return true;
+    }
+    matches!(host, "jihulab.com" | "jihu-lab.com" | "gitlab.cn")
+        || host.ends_with(".jihulab.com")
+        || host.ends_with(".gitlab.cn")
 }
 
 fn provider_name(provider: Provider) -> &'static str {
     match provider {
         Provider::GitHub => "GitHub",
         Provider::Gitee => "Gitee",
+        Provider::GitLab => "GitLab",
     }
 }
 
@@ -467,8 +506,10 @@ fn api_message(body: &str) -> String {
         .ok()
         .and_then(|value| {
             value
-                .get("message")
+                .get("error_description")
                 .and_then(|message| message.as_str())
+                .or_else(|| value.get("message").and_then(|message| message.as_str()))
+                .or_else(|| value.get("error").and_then(|error| error.as_str()))
                 .map(str::to_string)
         })
         .unwrap_or_else(|| body.trim().chars().take(200).collect())
@@ -573,6 +614,69 @@ fn map_gitee(item: &serde_json::Value) -> Option<RemoteRepo> {
     })
 }
 
+fn map_gitlab(item: &serde_json::Value) -> Option<RemoteRepo> {
+    let path = item.get("path")?.as_str()?;
+    let full_name = item
+        .get("path_with_namespace")
+        .and_then(|value| value.as_str())
+        .unwrap_or(path)
+        .to_string();
+    let id = match item.get("id")? {
+        serde_json::Value::Number(number) => number.to_string(),
+        serde_json::Value::String(text) => text.clone(),
+        _ => return None,
+    };
+    let web_url = item
+        .get("web_url")
+        .and_then(|value| value.as_str())
+        .map(str::to_string);
+    let clone_url = item
+        .get("http_url_to_repo")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+        .or_else(|| web_url.as_ref().map(|web| format!("{web}.git")))?;
+    let web_url = web_url.unwrap_or_else(|| web_url_from_clone(&clone_url));
+    let visibility = item
+        .get("visibility")
+        .and_then(|value| value.as_str())
+        .unwrap_or("public");
+
+    Some(RemoteRepo {
+        id,
+        name: path.to_string(),
+        full_name,
+        clone_url,
+        web_url,
+        description: item
+            .get("description")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        private: visibility != "public",
+        // The GitLab list endpoint does not include a language field.
+        language: None,
+        updated_at: item
+            .get("last_activity_at")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        provider: "gitlab".to_string(),
+    })
+}
+
+/// A custom API override wins; otherwise a self-hosted host derives its own
+/// endpoint, while gitlab.com keeps the shared default.
+fn gitlab_api_base(account: &GitAccount, configured: &str) -> String {
+    let base = configured.trim().trim_end_matches('/');
+    if !base.is_empty() && base != DEFAULT_GITLAB_API {
+        return base.to_string();
+    }
+
+    let host = normalize_host(&account.host);
+    if host.is_empty() || host == "gitlab.com" {
+        return DEFAULT_GITLAB_API.to_string();
+    }
+    format!("https://{host}/api/v4")
+}
+
 /// Every repository the account owns, newest first, paged to completion.
 pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
     let config = load_config().await;
@@ -582,12 +686,15 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
         .find(|account| account.id == account_id)
         .ok_or_else(|| anyhow!("account not found: {account_id}"))?;
 
-    let provider = provider_of(&account.host).ok_or_else(|| {
-        anyhow!("listing repositories is only supported for github.com and gitee.com")
+    let provider = provider_of(&account.host, account.provider.as_deref()).ok_or_else(|| {
+        anyhow!(
+            "listing repositories is only supported for github.com, gitee.com, gitlab.com and jihulab.com; set the provider to gitlab for self-hosted instances"
+        )
     })?;
 
     let token = secret::get(&account.id)?
-        .filter(|token| !token.trim().is_empty())
+        .map(|token| token.trim().to_string())
+        .filter(|token| !token.is_empty())
         .ok_or_else(|| {
             anyhow!(
                 "no access token stored for {}@{}",
@@ -598,14 +705,23 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
 
     let settings = Config::settings().await;
     let settings = settings.data_arc();
-    let (github_base, gitee_base) = (
+    let (github_base, gitee_base, gitlab_base) = (
         settings.get_github_api(),
         settings.get_gitee_api(),
+        settings.get_gitlab_api(),
     );
     let github_base = github_base.trim().trim_end_matches('/');
     let gitee_base = gitee_base.trim().trim_end_matches('/');
-    let github_base = if github_base.is_empty() { DEFAULT_GITHUB_API } else { github_base };
-    let gitee_base = if gitee_base.is_empty() { DEFAULT_GITEE_API } else { gitee_base };
+    let github_base = if github_base.is_empty() {
+        DEFAULT_GITHUB_API
+    } else {
+        github_base
+    };
+    let gitee_base = if gitee_base.is_empty() {
+        DEFAULT_GITEE_API
+    } else {
+        gitee_base
+    };
 
     let mut repos = Vec::new();
 
@@ -640,6 +756,21 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
                 )
                 .await?
             }
+            Provider::GitLab => {
+                let base = gitlab_api_base(account, &gitlab_base);
+                let url = format!(
+                    "{base}/projects?membership=true&per_page={REMOTE_PAGE_SIZE}&page={page}&order_by=updated_at&sort=desc"
+                );
+                curl_get(
+                    &url,
+                    &[
+                        "Accept: application/json".to_string(),
+                        format!("PRIVATE-TOKEN: {token}"),
+                        "User-Agent: nvm-desktop".to_string(),
+                    ],
+                )
+                .await?
+            }
         };
 
         if code == 401 || code == 403 {
@@ -665,6 +796,7 @@ pub async fn list_remote_repos(account_id: String) -> Result<Vec<RemoteRepo>> {
             let mapped = match provider {
                 Provider::GitHub => map_github(item),
                 Provider::Gitee => map_gitee(item),
+                Provider::GitLab => map_gitlab(item),
             };
             if let Some(repo) = mapped {
                 repos.push(repo);
@@ -783,10 +915,10 @@ fn with_credentials(url: &str, account: Option<&GitAccount>) -> (String, String)
         }
     };
 
-    // Gitee expects the token in the password slot with the fixed `oauth2`
-    // user; GitHub wants the real user name next to a personal access token.
-    let user = match provider_of(&account.host) {
-        Some(Provider::Gitee) => "oauth2",
+    // Gitee and GitLab accept a fixed token user in the password slot;
+    // GitHub wants the real user name next to a personal access token.
+    let user = match provider_of(&account.host, account.provider.as_deref()) {
+        Some(Provider::Gitee) | Some(Provider::GitLab) => "oauth2",
         _ => account.username.as_str(),
     };
 
@@ -1151,7 +1283,8 @@ pub async fn remove_workspace(path: String) -> Result<()> {
         .collect();
 
     if kept.len() != list.len() {
-        if let Err(err) = project::update_projects(&IProjects { list: Some(kept) }, None, true).await
+        if let Err(err) =
+            project::update_projects(&IProjects { list: Some(kept) }, None, true).await
         {
             logging!(
                 error,
@@ -1261,6 +1394,7 @@ mod tests {
             host: "github.com".to_string(),
             username: "alice".to_string(),
             label: None,
+            provider: None,
         });
 
         let (auth, clean) = with_credentials("https://github.com/a/b.git", config.accounts.first());
@@ -1275,6 +1409,7 @@ mod tests {
             host: host.to_string(),
             username: username.to_string(),
             label: None,
+            provider: None,
         }
     }
 
@@ -1347,7 +1482,10 @@ mod tests {
     fn path_keys_match_canonical_and_stored_paths() {
         // `canonicalize` prefixes windows paths with `\\?\`; the stored project
         // path does not, and both must produce the same key.
-        assert_eq!(path_key("\\\\?\\C:\\Work\\Demo"), path_key("C:\\Work\\Demo"));
+        assert_eq!(
+            path_key("\\\\?\\C:\\Work\\Demo"),
+            path_key("C:\\Work\\Demo")
+        );
         assert_eq!(path_key("\\\\?\\UNC\\srv\\share\\demo"), "//srv/share/demo");
     }
 
@@ -1379,9 +1517,24 @@ mod tests {
 
     #[test]
     fn providers_come_from_the_host() {
-        assert_eq!(provider_of("github.com"), Some(Provider::GitHub));
-        assert_eq!(provider_of("https://Gitee.com/acme"), Some(Provider::Gitee));
-        assert_eq!(provider_of("gitlab.local"), None);
+        assert_eq!(provider_of("github.com", None), Some(Provider::GitHub));
+        assert_eq!(
+            provider_of("https://Gitee.com/acme", None),
+            Some(Provider::Gitee)
+        );
+        assert_eq!(provider_of("gitlab.com", None), Some(Provider::GitLab));
+        assert_eq!(provider_of("gitlab.internal", None), Some(Provider::GitLab));
+        assert_eq!(provider_of("jihulab.com", None), Some(Provider::GitLab));
+        // 用户直接把登录页 URL 粘进 host 框，normalize_host 会剥掉路径
+        assert_eq!(
+            provider_of("https://jihulab.com/users/sign_in", None),
+            Some(Provider::GitLab)
+        );
+        assert_eq!(
+            provider_of("git.example.com", Some("gitlab")),
+            Some(Provider::GitLab)
+        );
+        assert_eq!(provider_of("git.example.com", None), None);
     }
 
     #[test]
@@ -1420,6 +1573,59 @@ mod tests {
         assert_eq!(repo.web_url, "https://gitee.com/acme/web");
         assert_eq!(repo.provider, "gitee");
         assert!(repo.private);
+    }
+
+    #[test]
+    fn gitlab_repositories_map_from_the_api_shape() {
+        let item = serde_json::json!({
+            "id": 42,
+            "name": "web",
+            "path": "web",
+            "path_with_namespace": "acme/web",
+            "http_url_to_repo": "https://gitlab.com/acme/web.git",
+            "web_url": "https://gitlab.com/acme/web",
+            "visibility": "private",
+            "last_activity_at": "2026-01-02T03:04:05Z"
+        });
+
+        let repo = map_gitlab(&item).expect("mapped");
+        assert_eq!(repo.id, "42");
+        assert_eq!(repo.name, "web");
+        assert_eq!(repo.clone_url, "https://gitlab.com/acme/web.git");
+        assert_eq!(repo.provider, "gitlab");
+        assert!(repo.private);
+    }
+
+    #[test]
+    fn gitlab_api_base_prefers_override_then_derives_from_host() {
+        let gitlab = account("g", "gitlab.internal", "alice");
+        assert_eq!(
+            gitlab_api_base(&gitlab, DEFAULT_GITLAB_API),
+            "https://gitlab.internal/api/v4"
+        );
+        assert_eq!(
+            gitlab_api_base(&gitlab, "https://git.example.com/api/v4/"),
+            "https://git.example.com/api/v4"
+        );
+        let public = account("g", "gitlab.com", "alice");
+        assert_eq!(
+            gitlab_api_base(&public, DEFAULT_GITLAB_API),
+            DEFAULT_GITLAB_API
+        );
+        let jihu = account("g", "jihulab.com", "alice");
+        assert_eq!(
+            gitlab_api_base(&jihu, DEFAULT_GITLAB_API),
+            "https://jihulab.com/api/v4"
+        );
+    }
+
+    #[test]
+    fn api_message_surfaces_granular_scope_hint() {
+        let body = r#"{"error":"insufficient_granular_scope","error_description":"Access denied: This operation requires a fine-grained personal access token with the following user permissions: [Project: Read]."}"#;
+        assert_eq!(
+            api_message(body),
+            "Access denied: This operation requires a fine-grained personal access token with the following user permissions: [Project: Read]."
+        );
     }
 
     #[test]

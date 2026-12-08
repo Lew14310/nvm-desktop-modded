@@ -68,6 +68,13 @@ const GitHubLogo: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
   </svg>
 );
 
+/** GitLab mark; kept next to GitHub so the provider is obvious at a glance. */
+const GitLabLogo: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
+  <svg viewBox='0 0 16 16' fill='currentColor' aria-hidden='true' {...props}>
+    <path d='M7.96 15.3 1.27 5.94a.84.84 0 0 1 .33-1.19L3.43 3.38a.84.84 0 0 1 .98 0L8 5.94l3.59-2.56a.84.84 0 0 1 .98 0l1.83 1.37a.84.84 0 0 1 .33 1.19Z' />
+  </svg>
+);
+
 /** Mirror of the Rust host normalisation, so the form can preview the match. */
 const normalizeHost = (raw: string) => {
   const host = raw.trim();
@@ -88,6 +95,7 @@ const emptyAccount = (): Nvmd.GitAccount => ({
   host: '',
   username: '',
   label: null,
+  provider: null,
 });
 
 export const Component: React.FC = () => {
@@ -178,6 +186,16 @@ export const Component: React.FC = () => {
       disposed = true;
     };
   }, [loadRemote]);
+
+  const providerOptions = useMemo(
+    () => [
+      { value: 'auto', label: t('Git-Account-Provider-Auto') },
+      { value: 'github', label: 'GitHub' },
+      { value: 'gitee', label: 'Gitee' },
+      { value: 'gitlab', label: 'GitLab' },
+    ],
+    [t],
+  );
 
   const accountOptions = useMemo(
     () =>
@@ -358,6 +376,7 @@ export const Component: React.FC = () => {
           host: draft.host.trim(),
           username: draft.username.trim(),
           label: draft.label?.trim() || null,
+          provider: draft.provider?.trim() || null,
         },
         // Empty means "keep the stored secret".
         password || undefined,
@@ -664,6 +683,8 @@ export const Component: React.FC = () => {
                     <div className='flex min-w-0 items-center gap-1.5'>
                       {repo.provider === 'github' ? (
                         <GitHubLogo className='size-3.5 shrink-0' />
+                      ) : repo.provider === 'gitlab' ? (
+                        <GitLabLogo className='size-3.5 shrink-0' />
                       ) : (
                         <GitBranch
                           className='size-3.5 shrink-0 text-muted-foreground'
@@ -921,6 +942,7 @@ export const Component: React.FC = () => {
                             setDraft({
                               ...account,
                               label: account.label ?? '',
+                              provider: account.provider ?? null,
                             });
                             setPassword('');
                           }}
@@ -958,6 +980,38 @@ export const Component: React.FC = () => {
               <h3 className='text-xs font-medium'>
                 {draft.id ? t('Git-Account-Edit') : t('Git-Account-Add')}
               </h3>
+
+              <label className='block space-y-1'>
+                <span className='text-[0.6875rem] text-muted-foreground'>
+                  {t('Git-Account-Provider')}
+                </span>
+                <Select
+                  items={providerOptions}
+                  value={draft.provider ?? 'auto'}
+                  onValueChange={(next) => {
+                    if (next === null) return;
+                    setDraft((prev) => ({ ...prev, provider: next }));
+                  }}
+                >
+                  <SelectTrigger
+                    className='h-8 w-full text-xs'
+                    aria-label={t('Git-Account-Provider')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false} align='start'>
+                    {providerOptions.map((option) => (
+                      <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        className='text-xs'
+                      >
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
 
               <label className='block space-y-1'>
                 <span className='text-[0.6875rem] text-muted-foreground'>

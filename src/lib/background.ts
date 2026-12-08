@@ -2,7 +2,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 
 /** 随应用打包的默认背景视频（public/backgrounds，跟着安装包一起发）。 */
 export const DEFAULT_BACKGROUND_SRC =
-  '/backgrounds/v1gtq7dc8gtc3o4ra5d0om3mek5n.mp4';
+  '/backgrounds/v1gubnp8gkghs4kajwwefs7u8a8f.mp4';
 
 /** 当前远端背景视频地址（在线播放用，离线时才有本地缓存）。 */
 const REMOTE_KEY = 'nvmd.background.remote';
@@ -21,12 +21,13 @@ const CARD_KEY = 'nvmd.background.cardAlpha';
 const BLUR_KEY = 'nvmd.background.blur';
 
 /** 默认值版本：改过默认外观就 +1，老用户 Upgrade 时跟着对齐一次 */
-const DEFAULTS_VERSION = '2';
+const DEFAULTS_VERSION = '4';
 const VERSION_KEY = 'nvmd.background.defaultsVersion';
 
-export const DEFAULT_PANEL_ALPHA = 50;
-export const DEFAULT_CARD_ALPHA = 50;
-export const DEFAULT_BLUR = 1;
+/** 面板完全透明、卡片一层薄玻璃、背景保持原样不失焦 */
+export const DEFAULT_PANEL_ALPHA = 0;
+export const DEFAULT_CARD_ALPHA = 40;
+export const DEFAULT_BLUR = 0;
 
 const read = (key: string, fallback: string) => {
   try {

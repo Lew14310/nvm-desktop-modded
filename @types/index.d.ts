@@ -79,6 +79,7 @@ declare global {
       jdk_api?: string;
       github_api?: string;
       gitee_api?: string;
+      gitlab_api?: string;
       clone_prefix?: string;
       proxy?: Proxy;
       no_proxy?: boolean;
@@ -123,6 +124,15 @@ declare global {
       coverTime?: string;
     }
 
+    /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */
+    interface LauncherHit {
+      name: string;
+      path: string;
+      /** 'app' | 'doc' */
+      kind: string;
+      ext: string;
+    }
+
     interface PInfo {
       path: string;
       version?: string;
@@ -141,6 +151,7 @@ declare global {
       host: string;
       username: string;
       label?: string | null;
+      provider?: string | null;
     }
 
     interface GitConfig {
@@ -193,7 +204,7 @@ declare global {
       private: boolean;
       updatedAt?: string | null;
       language?: string | null;
-      provider: 'github' | 'gitee';
+      provider: 'github' | 'gitee' | 'gitlab';
     }
 
     /** one JDK build offered by Oracle or an OpenJDK distribution */

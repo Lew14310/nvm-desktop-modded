@@ -41,10 +41,7 @@ pub fn run() {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
                         logging!(info, Type::Window, "Global shortcut triggered");
                         AsyncHandler::spawn(|| async {
-                            logging_error!(
-                                Type::Window,
-                                resolve::toggle_panel_centered().await
-                            );
+                            logging_error!(Type::Window, resolve::toggle_panel_centered().await);
                         });
                     }
                 })
@@ -173,6 +170,9 @@ pub fn run() {
             // tools
             cmd::tools::save_text_file,
             cmd::tools::http_request,
+            // launcher (system app / document search)
+            cmd::launcher::launcher_search,
+            cmd::launcher::launcher_open,
             // app
             cmd::app::open_dir,
             cmd::app::restart,

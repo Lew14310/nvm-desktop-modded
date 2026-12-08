@@ -407,7 +407,7 @@ fn webstorm_candidates() -> Vec<PathBuf> {
 }
 
 pub async fn open_with_webstorm(path: String) -> Result<()> {
-    let mut last_error = None;
+    let mut last_error: Option<anyhow::Error> = None;
 
     for candidate in webstorm_candidates() {
         let mut command = Command::new(&candidate);
@@ -423,7 +423,16 @@ pub async fn open_with_webstorm(path: String) -> Result<()> {
         // would block until the user closes the IDE.
         match command.spawn() {
             Ok(_) => return Ok(()),
-            Err(err) => last_error = Some(err),
+            Err(err) => last_error = Some(err.into()),
+        }
+    }
+
+    // 兜底：PATH 和固定安装目录都扑空时，复用启动器索引（开始菜单/桌面的
+    // .lnk/.exe）。ShellExecute 会解析快捷方式并把项目路径转给真正的 IDE。
+    if let Some(hit) = crate::cmd::launcher::find_best_app("WebStorm") {
+        match crate::cmd::launcher::launch_with_arg(&hit.path, &path) {
+            Ok(()) => return Ok(()),
+            Err(err) => last_error = Some(anyhow!(err)),
         }
     }
 
@@ -539,13 +548,11 @@ pub fn open_terminal(path: String, script: Option<String>) -> Result<()> {
         };
 
         let mut last_error = None;
-        for binary in [
-            "x-terminal-emulator",
-            "gnome-terminal",
-            "konsole",
-            "xterm",
-        ] {
-            match Command::new(binary).args(["-e", "bash", "-c", &inner]).spawn() {
+        for binary in ["x-terminal-emulator", "gnome-terminal", "konsole", "xterm"] {
+            match Command::new(binary)
+                .args(["-e", "bash", "-c", &inner])
+                .spawn()
+            {
                 Ok(_) => return Ok(()),
                 Err(err) => last_error = Some(err),
             }

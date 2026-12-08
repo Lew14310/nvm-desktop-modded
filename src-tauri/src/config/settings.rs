@@ -40,6 +40,10 @@ pub struct ISettings {
     /// Gitee API base url
     pub gitee_api: Option<String>,
 
+    /// GitLab API base url. Kept at the default so self-hosted instances can
+    /// derive `https://<host>/api/v4` from the account host.
+    pub gitlab_api: Option<String>,
+
     /// optional origin prefix applied to `git clone` urls
     pub clone_prefix: Option<String>,
 
@@ -99,6 +103,7 @@ pub const DEFAULT_NODE_MIRROR: &str = "https://nodejs.org/dist";
 pub const DEFAULT_JDK_API: &str = "https://api.foojay.io/disco/v3.0";
 pub const DEFAULT_GITHUB_API: &str = "https://api.github.com";
 pub const DEFAULT_GITEE_API: &str = "https://gitee.com/api/v5";
+pub const DEFAULT_GITLAB_API: &str = "https://gitlab.com/api/v4";
 pub const DEFAULT_CLONE_PREFIX: &str = "";
 pub const DEFAULT_WINDOW_WIDTH: f64 = 800.0;
 pub const DEFAULT_WINDOW_HEIGHT: f64 = 600.0;
@@ -136,6 +141,7 @@ impl ISettings {
             jdk_api: Some(DEFAULT_JDK_API.into()),
             github_api: Some(DEFAULT_GITHUB_API.into()),
             gitee_api: Some(DEFAULT_GITEE_API.into()),
+            gitlab_api: Some(DEFAULT_GITLAB_API.into()),
             clone_prefix: Some(DEFAULT_CLONE_PREFIX.into()),
             no_proxy: Some(false),
             theme: Some("system".into()),
@@ -151,10 +157,14 @@ impl ISettings {
     /// Effective values, falling back to the built-in defaults when a field is
     /// missing (e.g. an older settings.json written before these existed).
     pub fn get_mirror(&self) -> String {
-        self.mirror.clone().unwrap_or_else(|| DEFAULT_NODE_MIRROR.into())
+        self.mirror
+            .clone()
+            .unwrap_or_else(|| DEFAULT_NODE_MIRROR.into())
     }
     pub fn get_jdk_api(&self) -> String {
-        self.jdk_api.clone().unwrap_or_else(|| DEFAULT_JDK_API.into())
+        self.jdk_api
+            .clone()
+            .unwrap_or_else(|| DEFAULT_JDK_API.into())
     }
     pub fn get_github_api(&self) -> String {
         self.github_api
@@ -165,6 +175,11 @@ impl ISettings {
         self.gitee_api
             .clone()
             .unwrap_or_else(|| DEFAULT_GITEE_API.into())
+    }
+    pub fn get_gitlab_api(&self) -> String {
+        self.gitlab_api
+            .clone()
+            .unwrap_or_else(|| DEFAULT_GITLAB_API.into())
     }
     pub fn get_clone_prefix(&self) -> String {
         self.clone_prefix
@@ -234,6 +249,7 @@ impl ISettings {
         patch!(jdk_api);
         patch!(github_api);
         patch!(gitee_api);
+        patch!(gitlab_api);
         patch!(clone_prefix);
         patch!(node_version_file);
         patch!(proxy);
@@ -258,6 +274,7 @@ pub struct ISettingsResponse {
     pub jdk_api: Option<String>,
     pub github_api: Option<String>,
     pub gitee_api: Option<String>,
+    pub gitlab_api: Option<String>,
     pub clone_prefix: Option<String>,
     pub proxy: Option<Proxy>,
     pub no_proxy: Option<bool>,
@@ -282,6 +299,7 @@ impl From<ISettings> for ISettingsResponse {
             jdk_api: settings.jdk_api,
             github_api: settings.github_api,
             gitee_api: settings.gitee_api,
+            gitlab_api: settings.gitlab_api,
             clone_prefix: settings.clone_prefix,
             proxy: settings.proxy,
             no_proxy: settings.no_proxy,

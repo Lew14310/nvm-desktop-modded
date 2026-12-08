@@ -1,5 +1,5 @@
 use crate::{
-    config::{Config, ISettingsResponse, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH},
+    config::{Config, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, ISettingsResponse},
     core::{handle, tray},
     log_err, logging, logging_error,
     process::AsyncHandler,
@@ -8,8 +8,8 @@ use crate::{
 };
 use anyhow::Result;
 use dark_light::{Mode as SystemTheme, detect as detect_system_theme};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, PhysicalPosition, Theme};
 
@@ -27,10 +27,16 @@ const PANEL_HIDE_ANIM_MS: u64 = 220;
 pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
 /// 面板即将隐藏，前端先播退场动画
 pub const PANEL_LEAVING_EVENT: &str = "nvmd-panel-leaving";
+/// 告诉前端这次是谁唤起的：true = 快捷键（顶部多一条搜索栏），false = 托盘
+pub const PANEL_MODE_EVENT: &str = "nvmd-panel-mode";
+/// 快捷键模式下顶部搜索栏的高度（逻辑像素），必须与前端 `.nvmd-launcher` 一致
+const LAUNCHER_HEIGHT: f64 = 56.0;
 
 static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
 /// 退场动画正在播，防止重复触发导致窗口藏不掉
 static HIDING: AtomicBool = AtomicBool::new(false);
+/// 当前窗口是不是快捷键模式：设置页改窗口尺寸时要据此决定要不要补上搜索栏高度
+static SHORTCUT_MODE: AtomicBool = AtomicBool::new(false);
 /// 上次注册快捷键的失败原因，设置页会读出来提示"被占用"
 static SHORTCUT_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
@@ -100,8 +106,7 @@ fn block_native_window_menu(window: &tauri::WebviewWindow) {
         return;
     };
     let hwnd = HWND(handle.0);
-    let prev =
-        unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook as *const () as isize) };
+    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook as *const () as isize) };
     if prev != 0 {
         PREV_PROC.store(prev, Ordering::Relaxed);
     }
@@ -142,6 +147,8 @@ pub async fn create_window() -> Result<()> {
 
         trace_err!(window.show(), "set win visible");
         trace_err!(window.set_focus(), "set win focus");
+        // 走托盘/普通路径，别残留上一次快捷键留下的搜索栏
+        let _ = window.emit(PANEL_MODE_EVENT, false);
         let _ = window.emit(PANEL_SHOWN_EVENT, ());
         return Ok(());
     }
@@ -246,10 +253,7 @@ pub async fn create_window() -> Result<()> {
     Ok(())
 }
 
-fn build_window_initial_script(
-    settings: ISettingsResponse,
-    resolved_theme: &str,
-) -> String {
+fn build_window_initial_script(settings: ISettingsResponse, resolved_theme: &str) -> String {
     let settings_json = serde_json::to_string(&settings).unwrap_or_default();
     let script = r##"
         if (sessionStorage.getItem('__NVMD_INITIAL__') === null) {
@@ -327,11 +331,16 @@ pub async fn toggle_panel(anchor: PhysicalPosition<f64>) -> Result<()> {
         return Ok(());
     }
 
+    // 托盘唤起恢复用户设置的基准高度（去掉快捷键那条搜索栏）
+    let size = apply_panel_mode(&window, false).await?;
+    // show 之前先送模式，前端摆好布局再露面，避免闪一帧旧状态
+    let _ = window.emit(PANEL_MODE_EVENT, false);
+
     if let Some(monitor) = app_handle
         .monitor_from_point(anchor.x, anchor.y)?
         .or(app_handle.primary_monitor()?)
     {
-        position_panel(&window, &monitor, anchor)?;
+        position_panel(&window, &monitor, anchor, &size)?;
     }
 
     HIDING.store(false, Ordering::Relaxed);
@@ -362,6 +371,10 @@ pub async fn toggle_panel_centered() -> Result<()> {
         return Ok(());
     }
 
+    // 快捷键模式：在用户设置的高度之上再加一条搜索栏高度
+    let size = apply_panel_mode(&window, true).await?;
+    let _ = window.emit(PANEL_MODE_EVENT, true);
+
     // 快捷键可能在任何屏幕上触发，跟着鼠标走
     let cursor = app_handle
         .cursor_position()
@@ -371,7 +384,7 @@ pub async fn toggle_panel_centered() -> Result<()> {
         .monitor_from_point(cursor.x, cursor.y)?
         .or(app_handle.primary_monitor()?)
     {
-        position_panel_centered(&window, &monitor)?;
+        position_panel_centered(&window, &monitor, &size)?;
     }
 
     HIDING.store(false, Ordering::Relaxed);
@@ -381,10 +394,37 @@ pub async fn toggle_panel_centered() -> Result<()> {
     Ok(())
 }
 
+/// 按唤起方式调整窗口高度：快捷键模式多一条搜索栏，托盘模式回到设置值。
+/// min/max 必须一起放开，否则创建窗口时锁死的上限会把 set_size 拉回去。
+/// 返回算好的逻辑尺寸给定位函数用——set_size 后立刻读 inner_size 不保证拿到新值。
+async fn apply_panel_mode(
+    window: &tauri::WebviewWindow,
+    shortcut: bool,
+) -> Result<tauri::LogicalSize<f64>> {
+    let settings = Config::settings().await.data_arc().into_response();
+    let width = settings
+        .window_width
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(DEFAULT_WINDOW_WIDTH);
+    let base_height = settings
+        .window_height
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(DEFAULT_WINDOW_HEIGHT);
+    let height = base_height + if shortcut { LAUNCHER_HEIGHT } else { 0.0 };
+
+    SHORTCUT_MODE.store(shortcut, Ordering::Relaxed);
+    let size = tauri::LogicalSize::new(width, height);
+    window.set_min_size(Some(size))?;
+    window.set_max_size(Some(size))?;
+    window.set_size(size)?;
+    Ok(size)
+}
+
 /// 水平居中，垂直让面板中心落在工作区约 62% 高度处（偏中下）
 fn position_panel_centered(
     window: &tauri::WebviewWindow,
     monitor: &tauri::Monitor,
+    size: &tauri::LogicalSize<f64>,
 ) -> Result<()> {
     let scale = monitor.scale_factor();
     let work = monitor.work_area();
@@ -394,15 +434,18 @@ fn position_panel_centered(
     let top = work.position.y as f64 / scale;
     let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
 
-    let size = window.inner_size()?;
-    let width = size.width as f64 / scale;
-    let height = size.height as f64 / scale;
+    let width = size.width;
+    let height = size.height;
 
-    let x = ((left + right) / 2.0 - width / 2.0)
-        .clamp(left + TRAY_PANEL_GAP, (right - width - TRAY_PANEL_GAP).max(left + TRAY_PANEL_GAP));
+    let x = ((left + right) / 2.0 - width / 2.0).clamp(
+        left + TRAY_PANEL_GAP,
+        (right - width - TRAY_PANEL_GAP).max(left + TRAY_PANEL_GAP),
+    );
     let center_y = top + (bottom - top) * 0.62;
-    let y = (center_y - height / 2.0)
-        .clamp(top + TRAY_PANEL_GAP, (bottom - height - TRAY_PANEL_GAP).max(top + TRAY_PANEL_GAP));
+    let y = (center_y - height / 2.0).clamp(
+        top + TRAY_PANEL_GAP,
+        (bottom - height - TRAY_PANEL_GAP).max(top + TRAY_PANEL_GAP),
+    );
 
     window.set_position(tauri::LogicalPosition::new(x, y))?;
     Ok(())
@@ -459,6 +502,7 @@ fn position_panel(
     window: &tauri::WebviewWindow,
     monitor: &tauri::Monitor,
     anchor: PhysicalPosition<f64>,
+    size: &tauri::LogicalSize<f64>,
 ) -> Result<()> {
     let scale = monitor.scale_factor();
     let work = monitor.work_area();
@@ -468,10 +512,9 @@ fn position_panel(
     let top = work.position.y as f64 / scale;
     let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
 
-    // 按窗口当前实际尺寸定位，设置改尺寸后无需重启即生效
-    let size = window.inner_size()?;
-    let width = size.width as f64 / scale;
-    let height = size.height as f64 / scale;
+    // 尺寸由调用方算好传进来：set_size 之后立刻读 inner_size 可能是旧值
+    let width = size.width;
+    let height = size.height;
 
     let min_x = left + TRAY_PANEL_GAP;
     let max_x = (right - width - TRAY_PANEL_GAP).max(min_x);
@@ -507,6 +550,13 @@ pub fn apply_window_size(width: f64, height: f64) -> Result<()> {
         anyhow::bail!("Main window not found");
     };
 
+    // 快捷键模式下窗口还顶着一条搜索栏，改尺寸时要把它的高度算进去
+    let height = height
+        + if SHORTCUT_MODE.load(Ordering::Relaxed) {
+            LAUNCHER_HEIGHT
+        } else {
+            0.0
+        };
     let size = tauri::LogicalSize::new(width, height);
     window.set_min_size(Some(size))?;
     window.set_max_size(Some(size))?;
@@ -520,7 +570,7 @@ pub fn apply_window_size(width: f64, height: f64) -> Result<()> {
             position.x as f64 + (width * scale) / 2.0,
             position.y as f64 + height * scale,
         );
-        position_panel(&window, &monitor, anchor)?;
+        position_panel(&window, &monitor, anchor, &size)?;
     }
 
     Ok(())

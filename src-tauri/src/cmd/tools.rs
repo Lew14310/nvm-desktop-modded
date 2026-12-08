@@ -15,7 +15,9 @@ pub async fn save_text_file(output_path: PathBuf, contents: String) -> CmdResult
     if let Some(parent) = output_path.parent() {
         tokio::fs::create_dir_all(parent).await.stringify_err()?;
     }
-    tokio::fs::write(output_path, contents).await.stringify_err()
+    tokio::fs::write(output_path, contents)
+        .await
+        .stringify_err()
 }
 
 /// 响应体最多回传这么多字节，再多就截断并告诉前端。

@@ -54,7 +54,13 @@ fn client() -> Result<reqwest::Client> {
 
 async fn fetch_page(http: &reqwest::Client, page_no: u32) -> Result<(Vec<WallpaperVideo>, u32)> {
     let url = format!("{LIST_API}{page_no}");
-    let body = http.get(&url).send().await?.error_for_status()?.text().await?;
+    let body = http
+        .get(&url)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
     let parsed: ListResponse = serde_json::from_str(&body)?;
     let data = parsed.data.unwrap_or(ListData {
         list: Vec::new(),

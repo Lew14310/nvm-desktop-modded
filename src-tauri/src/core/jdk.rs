@@ -157,7 +157,10 @@ fn map_release(item: &serde_json::Value, vendor: &str) -> Option<JdkRelease> {
             .and_then(|value| value.as_str())
             .map(|value| value == "lts")
             .unwrap_or(false),
-        size: item.get("size").and_then(|value| value.as_u64()).unwrap_or(0),
+        size: item
+            .get("size")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0),
         filename: item
             .get("filename")
             .and_then(|value| value.as_str())
@@ -271,10 +274,7 @@ pub async fn version_list(fetch: bool) -> Result<Vec<JdkRelease>> {
         if !cache.items.is_empty() {
             return Ok(cache.items);
         }
-        bail!(
-            "failed to load the JDK catalog: {}",
-            errors.join(" / ")
-        );
+        bail!("failed to load the JDK catalog: {}", errors.join(" / "));
     }
 
     items.sort_by(|a, b| {
@@ -462,7 +462,10 @@ mod tests {
         assert_eq!(release.major, 21);
         assert!(release.lts);
         assert_eq!(release.vendor, "oracle");
-        assert_eq!(release.url, "https://api.foojay.io/disco/v3.0/ids/abc/redirect");
+        assert_eq!(
+            release.url,
+            "https://api.foojay.io/disco/v3.0/ids/abc/redirect"
+        );
     }
 
     /// The bare `/disco/v3.0` base is the endpoint *index*; hitting it returns

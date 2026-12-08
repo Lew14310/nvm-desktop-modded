@@ -87,7 +87,9 @@ const NAMED_KEYS: Record<string, string> = {
   Tab: 'Tab',
   Backspace: 'Backspace',
   Delete: 'Delete',
-  '+': 'Plus',
+  // global-hotkey 的 parse_key 不认识 "Plus"；主键盘 + 实际是 Shift+=，
+  // 落到的物理键是 Equal，这里必须对齐否则注册失败。
+  '+': 'Equal',
 };
 
 /** 键盘事件 → Tauri 加速键（如 Alt+Space）；只按修饰键或落到裸字母时返回空串 */
@@ -123,6 +125,7 @@ export const DefaultEndpoints = {
   jdkApi: 'https://api.foojay.io/disco/v3.0',
   githubApi: 'https://api.github.com',
   giteeApi: 'https://gitee.com/api/v5',
+  gitlabApi: 'https://gitlab.com/api/v4',
   clonePrefix: '',
 };
 
@@ -137,6 +140,7 @@ const formSchema = z.object({
   jdk_api: z.url({ message: 'Invalid JDK API url' }),
   github_api: z.url({ message: 'Invalid GitHub API url' }),
   gitee_api: z.url({ message: 'Invalid Gitee API url' }),
+  gitlab_api: z.url({ message: 'Invalid GitLab API url' }),
   clone_prefix: z.string(),
   proxy: z
     .object({
@@ -251,6 +255,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
     jdk_api: settings.jdk_api ?? DefaultEndpoints.jdkApi,
     github_api: settings.github_api ?? DefaultEndpoints.githubApi,
     gitee_api: settings.gitee_api ?? DefaultEndpoints.giteeApi,
+    gitlab_api: settings.gitlab_api ?? DefaultEndpoints.gitlabApi,
     clone_prefix: settings.clone_prefix ?? DefaultEndpoints.clonePrefix,
     proxy: settings.proxy || {
       enabled: false,
@@ -301,6 +306,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
       jdk_api: newJdkApi,
       github_api: newGithubApi,
       gitee_api: newGiteeApi,
+      gitlab_api: newGitlabApi,
       clone_prefix: newClonePrefix,
       proxy: newProxy,
       embed_server_port: newEmbedServerPort,
@@ -315,6 +321,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
       (settings.jdk_api ?? DefaultEndpoints.jdkApi) === newJdkApi &&
       (settings.github_api ?? DefaultEndpoints.githubApi) === newGithubApi &&
       (settings.gitee_api ?? DefaultEndpoints.giteeApi) === newGiteeApi &&
+      (settings.gitlab_api ?? DefaultEndpoints.gitlabApi) === newGitlabApi &&
       (settings.clone_prefix ?? DefaultEndpoints.clonePrefix) ===
         newClonePrefix &&
       compareObject(settings.proxy, newProxy) &&
@@ -367,6 +374,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
         jdk_api: newJdkApi,
         github_api: newGithubApi,
         gitee_api: newGiteeApi,
+        gitlab_api: newGitlabApi,
         clone_prefix: newClonePrefix,
         proxy: newProxy,
         embed_server_port: newEmbedServerPort,
@@ -376,6 +384,8 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
     } catch (error) {
       toast.error(error);
     } finally {
+      // 注册成功或被占用都要刷新，避免"改键"后仍显示上一次的占用提示
+      setShortcutError(await shortcutStatus());
       setLoading(false);
     }
   };
@@ -494,24 +504,39 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                       <div className='flex items-center gap-2'>
                         <Input
                           id='form-setting-shortcut'
-                          readOnly
                           value={field.value}
+                          onChange={field.onChange}
                           placeholder={DEFAULT_SHORTCUT}
                           aria-invalid={fieldState.invalid}
                           onKeyDown={(event) => {
-                            // 直接吃掉按键，避免快捷键在输入框里触发
-                            event.preventDefault();
+                            // Backspace / Delete 直接清空，表示关闭快捷键
                             if (
                               event.key === 'Backspace' ||
                               event.key === 'Delete'
                             ) {
+                              event.preventDefault();
                               field.onChange('');
                               return;
                             }
+                            const hasModifier =
+                              event.ctrlKey ||
+                              event.altKey ||
+                              event.shiftKey ||
+                              event.metaKey;
+                            // 裸字母/数字放行，允许手动敲入加速键文本（如 Ctrl+Shift+P）。
+                            // 带修饰键的组合走录制并吃掉按键，避免触发系统热键。
+                            if (
+                              !hasModifier &&
+                              !MODIFIER_KEYS.has(event.key) &&
+                              !/^F\d{1,2}$/.test(event.key)
+                            ) {
+                              return;
+                            }
+                            event.preventDefault();
                             const next = toAccelerator(event);
                             if (next) field.onChange(next);
                           }}
-                          className='h-9 flex-1 cursor-pointer border-0 bg-inset-70 font-mono text-xs shadow-none'
+                          className='h-9 flex-1 border-0 bg-inset-70 font-mono text-xs shadow-none'
                         />
                         <Button
                           type='button'
@@ -892,6 +917,29 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                       <Input
                         {...field}
                         id='form-setting-gitee-api'
+                        className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                        aria-invalid={fieldState.invalid}
+                      />
+                      {fieldState.invalid && (
+                        <FieldError errors={[fieldState.error]} />
+                      )}
+                    </Field>
+                  )}
+                />
+                <Controller
+                  name='gitlab_api'
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel
+                        htmlFor='form-setting-gitlab-api'
+                        className='text-xs font-medium'
+                      >
+                        {t('GitLab-Api-Url')}
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id='form-setting-gitlab-api'
                         className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
                         aria-invalid={fieldState.invalid}
                       />

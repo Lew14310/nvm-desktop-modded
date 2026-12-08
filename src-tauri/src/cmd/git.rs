@@ -72,7 +72,7 @@ pub async fn git_clone(
         .stringify_err()
 }
 
-/// every repository the account owns on github.com / gitee.com
+/// every repository the account owns on github.com / gitee.com / gitlab.com
 #[tauri::command]
 pub async fn git_remote_repos(account_id: String) -> CmdResult<Vec<RemoteRepo>> {
     git::list_remote_repos(account_id).await.stringify_err()

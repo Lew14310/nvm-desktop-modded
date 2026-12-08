@@ -194,8 +194,7 @@ pub fn bookmark_delete(id: String) -> CmdResult<Vec<Bookmark>> {
 #[tauri::command]
 pub fn bookmark_delete_many(ids: Vec<String>) -> CmdResult<Vec<Bookmark>> {
     let mut items = read_all()?;
-    let gone: std::collections::HashSet<&str> =
-        ids.iter().map(String::as_str).collect();
+    let gone: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
     items.retain(|b| !gone.contains(b.id.as_str()));
     write_all(&items)?;
     Ok(items)
@@ -224,7 +223,7 @@ pub fn bookmark_reorder(ids: Vec<String>) -> CmdResult<Vec<Bookmark>> {
 /// 读取本地图片转成 data URL，供“本地上传图标”使用（前端会先缩到 64px）。
 #[tauri::command]
 pub fn bookmark_icon_data_url(path: String) -> CmdResult<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
 
     let bytes = fs::read(&path).stringify_err()?;
     let ext = Path::new(&path)
@@ -261,7 +260,7 @@ thread_local! {
 
 /// 抓 favicon 转 data URL；失败返回 None，不抛到前端
 fn fetch_icon_data(url: &str) -> Option<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
 
     let normalized = normalize_url(url)?;
     let host = normalized
@@ -280,8 +279,7 @@ fn fetch_icon_data(url: &str) -> Option<String> {
         format!("https://www.google.com/s2/favicons?domain={host}&sz=64"),
     ];
     for candidate in candidates {
-        let Ok(response) = ICON_CLIENT.with(|client| client.get(&candidate).send())
-        else {
+        let Ok(response) = ICON_CLIENT.with(|client| client.get(&candidate).send()) else {
             continue;
         };
         if !response.status().is_success() {
@@ -320,9 +318,7 @@ fn cache_icon_entries(entries: Vec<IconCacheEntry>) -> CmdResult<Vec<Bookmark>> 
     for entry in entries {
         if let Some(slot) = items.iter_mut().find(|b| b.id == entry.id) {
             // 只补自动图标，别覆盖用户手动设的在线图或纯色块
-            if slot.icon_type == "auto"
-                && (slot.icon.is_empty() || slot.icon.starts_with("http"))
-            {
+            if slot.icon_type == "auto" && (slot.icon.is_empty() || slot.icon.starts_with("http")) {
                 slot.icon = entry.icon;
                 slot.icon_type = "upload".to_string();
             }
@@ -352,10 +348,7 @@ fn spawn_icon_cache() {
         };
         let targets: Vec<(String, String)> = items
             .into_iter()
-            .filter(|b| {
-                b.icon_type == "auto"
-                    && (b.icon.is_empty() || b.icon.starts_with("http"))
-            })
+            .filter(|b| b.icon_type == "auto" && (b.icon.is_empty() || b.icon.starts_with("http")))
             .take(300)
             .map(|b| {
                 let url = if b.icon.is_empty() { b.url } else { b.icon };
@@ -366,8 +359,7 @@ fn spawn_icon_cache() {
             return;
         }
 
-        let found: std::sync::Mutex<Vec<IconCacheEntry>> =
-            std::sync::Mutex::new(Vec::new());
+        let found: std::sync::Mutex<Vec<IconCacheEntry>> = std::sync::Mutex::new(Vec::new());
         let workers = 4.min(targets.len());
         let per = targets.len().div_ceil(workers);
         std::thread::scope(|scope| {
@@ -542,11 +534,7 @@ pub fn bookmark_import(paths: Vec<String>) -> CmdResult<ImportSummary> {
             stamp += 1; // 保证同一次导入内顺序稳定
             items.push(Bookmark {
                 id: format!("b{stamp}"),
-                title: if title.is_empty() {
-                    url.clone()
-                } else {
-                    title
-                },
+                title: if title.is_empty() { url.clone() } else { title },
                 url,
                 icon: String::new(),
                 icon_type: "auto".to_string(),

@@ -134,20 +134,14 @@ fn item_of(book: &NovelBook) -> NovelItem {
         chapters: book.chapters,
         percent: book_percent(book),
         finished: book.chapters > 0
-            && (0..book.chapters).all(|index| {
-                book.progress.get(index).copied().unwrap_or(0) >= READ_DONE
-            }),
+            && (0..book.chapters)
+                .all(|index| book.progress.get(index).copied().unwrap_or(0) >= READ_DONE),
         missing: !Path::new(&book.path).is_file(),
     }
 }
 
 pub async fn list() -> Vec<NovelItem> {
-    load_library()
-        .await
-        .books
-        .iter()
-        .map(item_of)
-        .collect()
+    load_library().await.books.iter().map(item_of).collect()
 }
 
 /* --------------------------------- parsing -------------------------------- */
@@ -195,7 +189,8 @@ fn is_numeral(ch: char) -> bool {
 
 fn is_heading(line: &str) -> bool {
     let text = line.trim();
-    if !text.starts_with('第') || text.contains('。') || text.chars().count() > HEADING_MAX_CHARS {
+    if !text.starts_with('第') || text.contains('。') || text.chars().count() > HEADING_MAX_CHARS
+    {
         return false;
     }
 
@@ -249,11 +244,7 @@ fn parse(text: &str) -> Vec<Span> {
         push_span(&mut spans, title, start, text.len(), text);
     }
 
-    if spans.is_empty() {
-        chunk(text)
-    } else {
-        spans
-    }
+    if spans.is_empty() { chunk(text) } else { spans }
 }
 
 /// Last resort for files that carry no chapter headings at all.
@@ -533,9 +524,8 @@ mod tests {
 
     #[test]
     fn title_and_author_come_from_the_file_name() {
-        let (title, author) = title_and_author(Path::new(
-            "《凡人修仙传》（校对版全本+番外）作者：忘语.txt",
-        ));
+        let (title, author) =
+            title_and_author(Path::new("《凡人修仙传》（校对版全本+番外）作者：忘语.txt"));
         assert_eq!(title, "凡人修仙传");
         assert_eq!(author.as_deref(), Some("忘语"));
     }

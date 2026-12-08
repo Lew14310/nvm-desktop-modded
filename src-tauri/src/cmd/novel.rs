@@ -1,9 +1,7 @@
 use super::CmdResult;
 use crate::{
     cmd::StringifyErr,
-    core::novel::{
-        self, NovelChapter, NovelChapterInfo, NovelItem,
-    },
+    core::novel::{self, NovelChapter, NovelChapterInfo, NovelItem},
 };
 
 /// every book on the shelf with its reading percentage

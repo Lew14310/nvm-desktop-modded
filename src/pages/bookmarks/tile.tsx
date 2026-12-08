@@ -132,7 +132,10 @@ export const BookmarkTile: React.FC<TileProps> = ({
   const solid = (item.iconType || 'auto') === 'color';
 
   return (
-    <div className='group relative flex min-w-0 flex-col items-center gap-2'>
+    <div
+      data-bookmark-id={item.id}
+      className='group relative flex min-w-0 flex-col items-center gap-2'
+    >
       <button
         type='button'
         draggable={!selectMode}

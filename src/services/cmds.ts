@@ -2,6 +2,20 @@ import { invoke } from '@tauri-apps/api/core';
 import { SystemTheme } from '@/types';
 
 /**
+ * @description: 搜索系统已安装程序与常见文档（程序优先、文档为辅）
+ */
+export function launcherSearch(query: string) {
+  return invoke<Nvmd.LauncherHit[]>('launcher_search', { query });
+}
+
+/**
+ * @description: 用系统默认方式打开程序/快捷方式/文档
+ */
+export function launcherOpen(path: string) {
+  return invoke<void>('launcher_open', { path });
+}
+
+/**
  * @description: Get app settings data
  * @return {Promise<Nvmd.Setting>} Promise-Nvmd.Setting
  */

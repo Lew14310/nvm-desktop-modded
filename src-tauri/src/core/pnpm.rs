@@ -188,7 +188,10 @@ pub async fn install(version: &str, pnpm_version: &str) -> Result<String> {
     if !status.success() {
         let message = if err.is_empty() { out } else { err };
         emit(&version, "failed", 0, &message);
-        bail!("pnpm install failed: {}", message.lines().last().unwrap_or("unknown error"));
+        bail!(
+            "pnpm install failed: {}",
+            message.lines().last().unwrap_or("unknown error")
+        );
     }
 
     // Ask the freshly installed binary for its real version so the UI can
@@ -221,6 +224,12 @@ pub async fn install(version: &str, pnpm_version: &str) -> Result<String> {
     map.insert(version.clone(), installed.clone());
     write_map(&map).await?;
     emit(&version, "complete", 100, format!("pnpm {}", installed));
-    logging!(info, Type::Setup, "Installed pnpm {} for Node {}", installed, version);
+    logging!(
+        info,
+        Type::Setup,
+        "Installed pnpm {} for Node {}",
+        installed,
+        version
+    );
     Ok(installed)
 }

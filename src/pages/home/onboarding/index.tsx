@@ -1,5 +1,4 @@
 import { useAppContext } from '@/app-context';
-import { CodeSnippet } from '@/components/code-snippet';
 import {
   Button,
   Dialog,
@@ -7,143 +6,130 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui';
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useOnboarding } from '@/hooks/use-onboarding';
-import { cn } from '@/lib/utils';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  FolderTree,
   Check,
-  CloudDownload,
-  Folder,
-  Palette,
-  Settings2,
+  Copy,
   Terminal,
   X,
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { onboardingSteps, type OnboardingStepId } from './steps';
+import { onboardingSteps, overviewModules, type OnboardingStep } from './steps';
 
-function StepDetails({ step }: { step: OnboardingStepId }) {
+/** 引导里的代码块：磨砂底 + 一键复制，不复用页面里的平涂版本。 */
+function OnboardCode({ children }: { children: string }) {
+  const { t } = useTranslation();
+  const [copied, copy] = useCopyToClipboard();
+  return (
+    <div className='nvmd-onboard-code'>
+      <code>{children}</code>
+      <Button
+        variant='ghost'
+        size='icon-sm'
+        className='nvmd-onboard-btn shrink-0'
+        aria-label={t(copied === children ? 'Code-Copied' : 'Code-Copy')}
+        title={t(copied === children ? 'Code-Copied' : 'Code-Copy')}
+        onClick={() => copy(children)}
+      >
+        {copied === children ? (
+          <Check className='size-3.5' />
+        ) : (
+          <Copy className='size-3.5' />
+        )}
+      </Button>
+    </div>
+  );
+}
+
+function StepDetails({
+  step,
+  onOpen,
+}: {
+  step: OnboardingStep;
+  onOpen: (path: string) => void;
+}) {
   const { t } = useTranslation();
   const { settings } = useAppContext();
-  switch (step) {
-    case 'welcome':
-      return (
-        <div className='space-y-2'>
-          {[
-            { icon: CloudDownload, label: 'Onboarding-Feature-Versions' },
-            { icon: Folder, label: 'Onboarding-Feature-Projects' },
-            { icon: Palette, label: 'Onboarding-Feature-Appearance' },
-          ].map(({ icon: Icon, label }) => (
-            <p
-              key={label}
-              className='flex items-center gap-2.5 rounded-lg bg-surface-40 p-3 text-xs'
-            >
-              <Icon className='size-3.5 shrink-0 text-muted-foreground' />
-              {t(label)}
-            </p>
-          ))}
-        </div>
-      );
-    case 'shell':
-      return (
-        <div className='space-y-3'>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t(
-              OS_PLATFORM === 'win32'
-                ? 'Onboarding-Shell-Windows'
-                : 'Tip-Content',
-            )}
+  const stepPath = step.path;
+
+  // 只有 .nvmdrc 那条要带文件名插值，其它直接取文案。
+  const text = (label: string) =>
+    label === 'Guide-Resolution'
+      ? t(label, { file: settings.node_version_file || '.nvmdrc' })
+      : t(label);
+
+  return (
+    <div className='space-y-2.5' data-onboard='details'>
+      {step.id === 'welcome' && (
+        <>
+          <p className='text-[0.625rem] font-medium tracking-[0.14em] text-muted-foreground uppercase'>
+            {t('Onboarding-Overview')}
           </p>
-          <CodeSnippet>
-            {OS_PLATFORM === 'win32'
-              ? '%USERPROFILE%\\.nvmd\\bin'
-              : 'export NVMD_DIR="$HOME/.nvmd"\nexport PATH="$NVMD_DIR/bin:$PATH"'}
-          </CodeSnippet>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Onboarding-Shell-Help')}
-          </p>
-        </div>
-      );
-    case 'versions':
-      return (
-        <div className='space-y-3'>
-          {[
-            {
-              icon: CloudDownload,
-              title: 'Install',
-              description: 'Guide-Install-Description',
-            },
-            { icon: Check, title: 'Apply', description: 'Guide-Global' },
-          ].map(({ icon: Icon, title, description }) => (
-            <div
-              key={title}
-              className='flex items-start gap-3 rounded-lg bg-surface-40 p-3'
-            >
-              <span className='grid size-7 shrink-0 place-items-center rounded-md bg-background'>
-                <Icon className='size-3.5' />
-              </span>
-              <div className='space-y-1'>
-                <p className='text-xs font-medium'>{t(title)}</p>
-                <p className='text-xs leading-relaxed text-muted-foreground'>
-                  {t(description)}
-                </p>
+          <div className='nvmd-onboard-overview'>
+            {overviewModules.map(({ icon: Icon, label, literal }) => (
+              <div key={label} className='nvmd-onboard-mod'>
+                <Icon className='size-3.5 shrink-0' strokeWidth={1.7} />
+                <span className='truncate'>{literal ? label : t(label)}</span>
               </div>
-            </div>
-          ))}
-        </div>
-      );
-    case 'projects':
-      return (
-        <div className='space-y-3'>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Guide-Resolution', {
-              file: settings.node_version_file || '.nvmdrc',
-            })}
-          </p>
-          <CodeSnippet>nvmd use node_version --project</CodeSnippet>
-          <p className='flex items-start gap-2 rounded-lg bg-surface-40 p-3 text-xs leading-relaxed text-muted-foreground'>
-            <FolderTree className='mt-0.5 size-3.5 shrink-0' />
-            {t('Groups-Empty-Description')}
-          </p>
-        </div>
-      );
-    case 'appearance':
-      return (
-        <div className='space-y-3'>
-          <p className='flex items-start gap-2 rounded-lg bg-surface-40 p-3 text-xs leading-relaxed text-muted-foreground'>
-            <Palette className='mt-0.5 size-3.5 shrink-0' />
-            {t('Onboarding-Appearance-Help')}
-          </p>
-          <p className='flex items-start gap-2 rounded-lg bg-surface-40 p-3 text-xs leading-relaxed text-muted-foreground'>
-            <Settings2 className='mt-0.5 size-3.5 shrink-0' />
-            {t('Onboarding-Settings-Help')}
-          </p>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Onboarding-Directory-Note')}
+            ))}
+          </div>
+        </>
+      )}
+
+      {step.points?.map(({ icon: Icon, label }) => (
+        <div
+          key={label}
+          className='nvmd-onboard-card flex items-start gap-2.5 p-3'
+        >
+          <span className='nvmd-onboard-chip mt-px'>
+            <Icon className='size-3.5' strokeWidth={1.7} />
+          </span>
+          <p className='min-w-0 text-xs leading-relaxed text-foreground/85'>
+            {text(label)}
           </p>
         </div>
-      );
-    case 'ready':
-      return (
-        <div className='space-y-3'>
-          <CodeSnippet>node --version</CodeSnippet>
-          <CodeSnippet>nvmd --help</CodeSnippet>
-          <a
-            href='https://github.com/1111mp/nvm-desktop/issues'
-            target='_blank'
-            rel='noreferrer'
-            className='inline-flex items-center gap-1.5 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-          >
-            {t('Guide-Issues')}
-            <ArrowUpRight className='size-3' />
-          </a>
-        </div>
-      );
-  }
+      ))}
+
+      {step.codes?.map((code) => (
+        <OnboardCode key={code}>{code}</OnboardCode>
+      ))}
+
+      {step.note && (
+        <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+          {t(step.note)}
+        </p>
+      )}
+
+      {step.link && (
+        <a
+          href='https://github.com/1111mp/nvm-desktop/issues'
+          target='_blank'
+          rel='noreferrer'
+          className='nvmd-onboard-link'
+        >
+          {t(step.link)}
+          <ArrowUpRight className='size-3' />
+        </a>
+      )}
+
+      {stepPath && (
+        <button
+          type='button'
+          className='nvmd-onboard-open'
+          onClick={() => onOpen(stepPath)}
+        >
+          {t('Onboarding-Open')}
+          <ArrowUpRight className='size-3' />
+        </button>
+      )}
+    </div>
+  );
 }
 
 export default function Onboarding() {
@@ -152,7 +138,29 @@ export default function Onboarding() {
   const { open, step, dismiss, goTo } = useOnboarding(onboardingSteps.length);
   const current = onboardingSteps[step];
   const Icon = current.icon;
-  const last = step === onboardingSteps.length - 1;
+  const total = onboardingSteps.length;
+  const last = step === total - 1;
+
+  // 左右方向键切步；Esc 交给 Dialog 自己关。
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft' && step > 0) {
+        event.preventDefault();
+        goTo(step - 1);
+      } else if (event.key === 'ArrowRight' && step < total - 1) {
+        event.preventDefault();
+        goTo(step + 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, step, total, goTo]);
+
+  const openPage = (path: string) => {
+    dismiss();
+    navigate(path);
+  };
 
   return (
     <Dialog
@@ -164,103 +172,128 @@ export default function Onboarding() {
     >
       <DialogContent
         showCloseButton={false}
-        className='flex w-[clamp(28rem,calc(24rem+20vw),52rem)] max-w-[calc(100dvw-2rem)]! max-h-[calc(100dvh-3rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 ring-1 ring-surface-edge shadow-[0_1.5rem_4rem_-0.75rem_rgb(0_0_0/0.28),0_0.5rem_1.25rem_-0.5rem_rgb(0_0_0/0.16)] dark:shadow-[0_1.5rem_4rem_-0.75rem_rgb(0_0_0/0.65),0_0.5rem_1.25rem_-0.5rem_rgb(0_0_0/0.4)]'
+        overlayClassName='nvmd-onboard-overlay'
+        className='nvmd-onboard-shell flex max-h-[calc(100dvh-2rem)] max-w-[calc(100dvw-2rem)]! w-[clamp(28rem,calc(24rem+20vw),52rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0'
       >
-        <header className='flex shrink-0 items-center justify-between gap-4 bg-surface-30 px-5 py-4 sm:px-6'>
+        <header className='nvmd-onboard-bar nvmd-onboard-header flex shrink-0 items-center justify-between gap-4 px-5 py-3.5 sm:px-6'>
           <span className='flex items-center gap-2.5 text-xs font-medium'>
-            <span className='grid size-7 place-items-center rounded-lg bg-foreground text-background'>
+            <span className='nvmd-onboard-logo'>
               <Terminal className='size-3.5' />
             </span>
             NVM Desktop
             <span className='text-muted-foreground'>/ {t('Tour')}</span>
           </span>
-          <Button
-            variant='ghost'
-            size='icon-sm'
-            aria-label={t('Close')}
-            onClick={dismiss}
-          >
-            <X />
-          </Button>
+          <span className='flex items-center gap-3'>
+            <span className='hidden text-[0.6875rem] tabular-nums text-muted-foreground sm:inline'>
+              {String(step + 1).padStart(2, '0')} /{' '}
+              {String(total).padStart(2, '0')}
+            </span>
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              className='nvmd-onboard-btn'
+              aria-label={t('Close')}
+              onClick={dismiss}
+            >
+              <X className='size-3.5' />
+            </Button>
+          </span>
         </header>
-        <div className='min-h-0 overflow-y-auto overscroll-contain'>
-          <div className='grid gap-6 p-5 sm:grid-cols-[0.8fr_1.2fr] sm:p-6'>
+
+        {/* 只有中间这段滚动：窗口拉矮时 header / footer 始终贴住上下边，
+            不会再出现内容把「继续」按钮顶出视口的情况。 */}
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
+          <div
+            key={step}
+            className='grid gap-6 p-5 sm:grid-cols-[0.8fr_1.2fr] sm:p-6'
+          >
             <div
               aria-hidden='true'
-              className='relative flex min-h-36 flex-col items-center justify-center gap-5 overflow-hidden rounded-xl bg-surface-40 bg-linear-to-br from-primary/15 via-primary/4 to-transparent p-6 sm:min-h-72'
+              className='nvmd-onboard-art relative flex min-h-36 flex-col items-center justify-center gap-5 overflow-hidden rounded-xl p-6 sm:min-h-72'
             >
-              <span className='absolute size-40 rounded-full bg-primary/8 blur-2xl' />
-              <span className='absolute size-28 rotate-12 rounded-3xl bg-primary/8' />
-              <span className='relative grid size-22 -rotate-3 place-items-center rounded-2xl bg-card shadow-xl shadow-foreground/8'>
-                <Icon className='size-9 text-primary' strokeWidth={1.4} />
+              <span className='nvmd-onboard-art-icon'>
+                <Icon className='size-9' strokeWidth={1.4} />
               </span>
-              <span className='relative rounded-full bg-background/70 px-3 py-1.5 text-[0.625rem] font-medium text-muted-foreground'>
+              <span className='nvmd-onboard-count'>
                 {String(step + 1).padStart(2, '0')} /{' '}
-                {String(onboardingSteps.length).padStart(2, '0')}
+                {String(total).padStart(2, '0')}
               </span>
             </div>
+
             <div className='flex min-w-0 flex-col justify-center gap-5'>
               <div
                 className='space-y-2.5'
                 aria-live='polite'
                 aria-atomic='true'
+                data-onboard='title'
               >
-                <DialogTitle className='text-xl font-semibold leading-tight tracking-tight sm:text-2xl'>
+                <DialogTitle className='text-xl leading-tight font-semibold tracking-tight sm:text-2xl'>
                   {t(current.title)}
                 </DialogTitle>
                 <DialogDescription className='text-sm leading-relaxed'>
                   {t(current.description)}
                 </DialogDescription>
               </div>
-              <StepDetails step={current.id} />
+              <StepDetails step={current} onOpen={openPage} />
             </div>
           </div>
         </div>
-        <footer className='flex shrink-0 flex-wrap items-center justify-between gap-4 bg-surface-35 px-5 py-4 sm:px-6'>
+
+        <footer className='nvmd-onboard-bar nvmd-onboard-footer flex shrink-0 flex-col gap-3 px-5 py-3.5 sm:px-6 md:flex-row md:items-center md:justify-between'>
           <nav
             aria-label={t('Onboarding-Steps')}
-            className='flex items-center gap-1'
+            className='flex min-w-0 flex-1 items-center gap-3'
           >
-            {onboardingSteps.map((item, index) => (
-              <button
-                key={item.id}
-                type='button'
-                title={t(item.title)}
-                aria-label={t(item.title)}
-                aria-current={step === index ? 'step' : undefined}
-                className='grid size-6 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                onClick={() => goTo(index)}
-              >
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full bg-foreground/15 transition-[width,background-color] motion-reduce:transition-none',
-                    step === index && 'w-4 bg-primary',
-                    index < step && 'bg-primary/40',
-                  )}
-                />
-              </button>
-            ))}
+            <div className='flex min-w-0 flex-1 items-center gap-1'>
+              {onboardingSteps.map((item, index) => (
+                <button
+                  key={item.id}
+                  type='button'
+                  title={t(item.title)}
+                  aria-label={t(item.title)}
+                  aria-current={step === index ? 'step' : undefined}
+                  className='group flex h-5 min-w-0 flex-1 cursor-pointer items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                  onClick={() => goTo(index)}
+                >
+                  <span
+                    className='nvmd-onboard-seg w-full'
+                    data-state={
+                      step === index
+                        ? 'current'
+                        : index < step
+                          ? 'done'
+                          : 'todo'
+                    }
+                  />
+                </button>
+              ))}
+            </div>
+            <span className='shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground md:hidden'>
+              {String(step + 1).padStart(2, '0')}/
+              {String(total).padStart(2, '0')}
+            </span>
           </nav>
-          <div className='flex items-center gap-2'>
+
+          <div className='flex shrink-0 items-center justify-end gap-2'>
             <Button
               variant='ghost'
               onClick={dismiss}
-              className='text-xs text-muted-foreground'
+              className='nvmd-onboard-btn nvmd-onboard-btn-ghost text-xs'
             >
               {t('Onboarding-Skip')}
             </Button>
             {step > 0 && (
               <Button
-                variant='secondary'
+                variant='ghost'
                 onClick={() => goTo(step - 1)}
-                className='border-0 text-xs'
+                className='nvmd-onboard-btn text-xs'
               >
                 <ArrowLeft className='size-3.5' />
                 {t('Onboarding-Back')}
               </Button>
             )}
             <Button
-              className='min-w-24 border-0 text-xs'
+              className='nvmd-onboard-btn nvmd-onboard-btn-primary min-w-24 text-xs'
               onClick={() => {
                 if (last) {
                   dismiss();

@@ -1,0 +1,398 @@
+/* 新手引导：和主界面同一套磨砂玻璃语言。
+   弹窗本身是一张半透明玻璃片，内部卡片、代码块、按钮、进度条各再薄一层，
+   不再用平涂的 bg-surface-* 色块，避免和动态背景 / 毛玻璃面板割裂。 */
+
+[data-slot='dialog-overlay'].nvmd-onboard-overlay {
+  background: rgb(10 10 20 / 0.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+
+[data-slot='dialog-content'].nvmd-onboard-shell {
+  --ob-tint: color-mix(in oklab, var(--card) 76%, transparent);
+  --ob-hue: color-mix(in oklab, var(--primary) 7%, var(--ob-tint));
+
+  display: flex;
+  background: linear-gradient(
+    150deg,
+    var(--ob-hue) 0%,
+    var(--ob-tint) 52%,
+    var(--ob-hue) 100%
+  );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 62%, transparent);
+  -webkit-backdrop-filter: blur(34px) saturate(1.75);
+  backdrop-filter: blur(34px) saturate(1.75);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.72),
+    inset 0 -1px 0 0 hsl(0 0% 100% / 0.16),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.26),
+    0 2rem 5rem -1rem rgb(15 15 25 / 0.4),
+    0 0.5rem 1.5rem -0.5rem rgb(15 15 25 / 0.22);
+  transition-duration: 320ms;
+}
+
+.dark [data-slot='dialog-content'].nvmd-onboard-shell {
+  --ob-tint: color-mix(in oklab, var(--card) 82%, transparent);
+  --ob-hue: color-mix(in oklab, var(--chart-2) 9%, var(--ob-tint));
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.12),
+    inset 0 -1px 0 0 hsl(0 0% 100% / 0.04),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.07),
+    0 2rem 5rem -1rem rgb(0 0 0 / 0.72),
+    0 0.5rem 1.5rem -0.5rem rgb(0 0 0 / 0.45);
+}
+
+/* 顶栏 / 底栏：薄薄一层玻璃，和内容区拉开层次 */
+.nvmd-onboard-bar {
+  background: color-mix(in oklab, var(--card) 26%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.nvmd-onboard-header {
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--surface-edge) 55%, transparent);
+}
+.nvmd-onboard-footer {
+  border-top: 1px solid
+    color-mix(in oklab, var(--surface-edge) 55%, transparent);
+}
+
+.nvmd-onboard-logo {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(
+    155deg,
+    color-mix(in oklab, var(--primary) 90%, white 10%),
+    var(--primary)
+  );
+  color: var(--primary-foreground);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.3),
+    0 6px 14px -8px color-mix(in oklab, var(--primary) 75%, transparent);
+}
+
+/* 左侧插画位：玻璃底 + 主题色光晕，比原来的纯色块更贴合磨砂面板 */
+.nvmd-onboard-art {
+  background:
+    radial-gradient(
+      120% 90% at 28% 18%,
+      color-mix(in oklab, var(--primary) 24%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      150deg,
+      color-mix(in oklab, var(--card) 46%, transparent),
+      color-mix(in oklab, var(--card) 22%, transparent)
+    );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 52%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.55),
+    0 18px 40px -24px rgb(15 15 25 / 0.5);
+}
+.nvmd-onboard-art::before {
+  content: '';
+  position: absolute;
+  width: 12rem;
+  height: 12rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--primary) 26%, transparent);
+  filter: blur(48px);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.nvmd-onboard-art-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 1.25rem;
+  color: var(--primary);
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--card) 88%, transparent),
+    color-mix(in oklab, var(--card) 58%, transparent)
+  );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 58%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.8),
+    0 18px 30px -14px rgb(15 15 25 / 0.42);
+  transform: rotate(-3deg);
+}
+.nvmd-onboard-count {
+  position: relative;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--card) 58%, transparent);
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 52%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* 要点卡片 / 图标胶囊 */
+.nvmd-onboard-card {
+  border-radius: 0.75rem;
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, var(--card) 52%, transparent),
+    color-mix(in oklab, var(--card) 32%, transparent)
+  );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 48%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.48),
+    0 6px 18px -14px rgb(15 15 25 / 0.4);
+}
+.dark .nvmd-onboard-card {
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.1),
+    0 6px 18px -14px rgb(0 0 0 / 0.6);
+}
+.nvmd-onboard-chip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--primary) 22%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* 欢迎页的模块总览 */
+.nvmd-onboard-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.nvmd-onboard-mod {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--foreground);
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, var(--card) 46%, transparent),
+    color-mix(in oklab, var(--card) 26%, transparent)
+  );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 46%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 0 hsl(0 0% 100% / 0.42);
+}
+.nvmd-onboard-mod svg {
+  color: var(--primary);
+}
+
+/* 代码块 */
+.nvmd-onboard-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklab, var(--card) 40%, transparent),
+    color-mix(in oklab, var(--card) 24%, transparent)
+  );
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 48%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 0 hsl(0 0% 100% / 0.42);
+}
+.nvmd-onboard-code code {
+  flex: 1;
+  min-width: 0;
+  color: var(--popover-foreground);
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  );
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+/* 按钮：统一磨砂底，主按钮才铺主题色 */
+[data-slot='button'].nvmd-onboard-btn {
+  border: 1px solid color-mix(in oklab, var(--surface-edge) 62%, transparent);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--card) 46%, transparent);
+  color: var(--foreground);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.5),
+    0 6px 16px -12px rgb(15 15 25 / 0.45);
+  transition:
+    transform 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+[data-slot='button'].nvmd-onboard-btn:hover {
+  background: color-mix(in oklab, var(--card) 72%, transparent);
+  transform: translateY(-1px);
+}
+[data-slot='button'].nvmd-onboard-btn:active {
+  transform: translateY(0);
+}
+[data-slot='button'].nvmd-onboard-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-slot='button'].nvmd-onboard-btn-ghost:hover {
+  background: color-mix(in oklab, var(--card) 52%, transparent);
+  color: var(--foreground);
+  transform: none;
+}
+[data-slot='button'].nvmd-onboard-btn-primary {
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--primary) 88%, white 12%),
+    var(--primary)
+  );
+  border-color: color-mix(in oklab, var(--primary) 60%, transparent);
+  color: var(--primary-foreground);
+  box-shadow:
+    inset 0 1px 0 0 hsl(0 0% 100% / 0.32),
+    inset 0 -1px 0 0 rgb(0 0 0 / 0.12),
+    0 10px 22px -10px color-mix(in oklab, var(--primary) 65%, transparent);
+}
+[data-slot='button'].nvmd-onboard-btn-primary:hover {
+  background: var(--primary);
+  filter: brightness(1.07);
+}
+
+/* 底部进度：分段细条，当前段发光，可点跳转 */
+.nvmd-onboard-seg {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
+  transition:
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+.group:hover .nvmd-onboard-seg {
+  background: color-mix(in oklab, var(--foreground) 30%, transparent);
+}
+.nvmd-onboard-seg[data-state='done'] {
+  background: color-mix(in oklab, var(--primary) 42%, transparent);
+}
+.nvmd-onboard-seg[data-state='current'] {
+  background: var(--primary);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--primary) 58%, transparent);
+  transform: scaleY(1.8);
+}
+
+/* 外链与「打开此页」 */
+.nvmd-onboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: fit-content;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  outline: none;
+  transition: color 0.18s ease;
+}
+.nvmd-onboard-link:hover {
+  color: var(--foreground);
+}
+.nvmd-onboard-link:focus-visible,
+.nvmd-onboard-open:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.nvmd-onboard-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  align-self: flex-start;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 28%, transparent);
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease;
+}
+.nvmd-onboard-open:hover {
+  background: color-mix(in oklab, var(--primary) 17%, transparent);
+  transform: translateY(-1px);
+}
+
+/* 换步时内容错峰浮入，和面板动效保持同一套节奏 */
+@keyframes nvmd-onboard-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.nvmd-onboard-art {
+  animation: nvmd-onboard-rise 480ms cubic-bezier(0.16, 0.95, 0.26, 1) both;
+}
+[data-onboard='title'] {
+  animation: nvmd-onboard-rise 480ms cubic-bezier(0.16, 0.95, 0.26, 1) 60ms both;
+}
+[data-onboard='details'] {
+  animation: nvmd-onboard-rise 480ms cubic-bezier(0.16, 0.95, 0.26, 1) 120ms
+    both;
+}
+
+/* 引擎不支持毛玻璃时退成近乎不透明的实底，保证可读 */
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  [data-slot='dialog-content'].nvmd-onboard-shell {
+    --ob-tint: color-mix(in oklab, var(--card) 96%, transparent);
+    --ob-hue: var(--ob-tint);
+  }
+}
