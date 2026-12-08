@@ -225,6 +225,8 @@
   "Dynamic-Background-Default": "默认",
   "Dynamic-Background-Loading": "加载在线视频…",
   "Dynamic-Background-Retry": "加载失败，点击重试",
+  "Auto-Start": "开机自启动",
+  "Auto-Start-Hint": "登录系统时自动运行 NVM Desktop",
   "Shortcut": "快捷键",
   "Shortcut-Hint": "点击后按下组合键，例如 Alt+Space；清空则关闭",
   "Shortcut-Taken": "注册失败（可能被其它软件占用）：",

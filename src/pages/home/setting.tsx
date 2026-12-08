@@ -130,6 +130,7 @@ export const DefaultEndpoints = {
 };
 
 const formSchema = z.object({
+  enable_autostart: z.boolean(),
   closer: z.enum(Closer),
   coder: z.string(),
   node_version_file: z.string(),
@@ -264,6 +265,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
     },
     embed_server_port: settings.embed_server_port ?? 53333,
     shortcut: settings.shortcut ?? DEFAULT_SHORTCUT,
+    enable_autostart: settings.enable_autostart ?? true,
   };
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -311,8 +313,10 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
       proxy: newProxy,
       embed_server_port: newEmbedServerPort,
       shortcut: newShortcut,
+      enable_autostart: newEnableAutostart,
     } = values;
     if (
+      (settings.enable_autostart ?? true) === newEnableAutostart &&
       settings.closer === newCloser &&
       settings.coder === newCoder &&
       settings.node_version_file === newNodeVersionFile &&
@@ -379,6 +383,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
         proxy: newProxy,
         embed_server_port: newEmbedServerPort,
         shortcut: newShortcut,
+        enable_autostart: newEnableAutostart,
       });
       onSaved?.();
     } catch (error) {
@@ -490,6 +495,32 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                 {t('Settings-Window')}
               </h3>
               <FieldGroup className='gap-4'>
+                <Controller
+                  name='enable_autostart'
+                  control={form.control}
+                  render={({ field }) => (
+                    <Field orientation='horizontal'>
+                      <FieldContent>
+                        <FieldLabel
+                          htmlFor='form-setting-autostart'
+                          className='text-xs font-medium'
+                        >
+                          {t('Auto-Start')}
+                        </FieldLabel>
+                        <FieldDescription className='text-[0.625rem]'>
+                          {t('Auto-Start-Hint')}
+                        </FieldDescription>
+                      </FieldContent>
+                      <Switch
+                        id='form-setting-autostart'
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={loading}
+                        aria-label={t('Auto-Start')}
+                      />
+                    </Field>
+                  )}
+                />
                 <Controller
                   name='shortcut'
                   control={form.control}

@@ -225,6 +225,8 @@
   "Dynamic-Background-Default": "Default",
   "Dynamic-Background-Loading": "Loading wallpapers…",
   "Dynamic-Background-Retry": "Load failed, click to retry",
+  "Auto-Start": "Launch at startup",
+  "Auto-Start-Hint": "Start NVM Desktop automatically when you log in",
   "Shortcut": "Shortcut",
   "Shortcut-Hint": "Click then press a combination, e.g. Alt+Space. Clear it to disable.",
   "Shortcut-Taken": "Registration failed (likely taken by another app):",

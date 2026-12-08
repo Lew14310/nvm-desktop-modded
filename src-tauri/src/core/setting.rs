@@ -60,6 +60,10 @@ pub async fn patch_settings(patch: &ISettings, need_save_file: bool) -> Result<(
     if patch.shortcut.is_some() {
         crate::utils::resolve::register_shortcut().await?;
     }
+    // 开机自启动改了立即同步系统注册，不用重启
+    if patch.enable_autostart.is_some() {
+        crate::utils::resolve::sync_autostart().await?;
+    }
 
     Ok(())
 }

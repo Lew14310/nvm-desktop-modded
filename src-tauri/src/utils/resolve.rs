@@ -55,6 +55,8 @@ pub fn resolve_setup_async() {
         );
 
         init_window().await;
+        // 开机自启动：按设置同步系统注册状态（默认开启）
+        logging_error!(Type::Setup, sync_autostart().await);
         // 全局快捷键：设置里的组合键，空串则不注册
         logging_error!(Type::Setup, register_shortcut().await);
 
@@ -448,6 +450,30 @@ fn position_panel_centered(
     );
 
     window.set_position(tauri::LogicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/// 按当前设置同步系统开机自启动注册状态。
+/// 只在状态与期望不一致时改动，避免每次启动都重写注册表/launchd。
+pub async fn sync_autostart() -> Result<()> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    let enabled = Config::settings()
+        .await
+        .data_arc()
+        .get_enable_autostart();
+    let manager = handle::Handle::app_handle().autolaunch();
+    let current = manager.is_enabled().unwrap_or(false);
+    if current == enabled {
+        return Ok(());
+    }
+    if enabled {
+        manager.enable()?;
+        logging!(info, Type::Setup, "Autostart enabled");
+    } else {
+        manager.disable()?;
+        logging!(info, Type::Setup, "Autostart disabled");
+    }
     Ok(())
 }
 

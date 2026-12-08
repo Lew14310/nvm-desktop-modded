@@ -34,6 +34,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         // 全局快捷键唤起面板：从屏幕偏中下弹出，区别于托盘的右下角
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

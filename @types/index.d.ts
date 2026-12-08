@@ -74,6 +74,8 @@ declare global {
       coder: string;
       directory: string;
       enable_silent_start?: boolean;
+      /** 开机自启动，默认 true */
+      enable_autostart?: boolean;
       locale: string;
       mirror: string;
       jdk_api?: string;

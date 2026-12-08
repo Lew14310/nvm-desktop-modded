@@ -24,6 +24,9 @@ pub struct ISettings {
     /// not show the window on launch
     pub enable_silent_start: Option<bool>,
 
+    /// launch the app at system startup (default: on)
+    pub enable_autostart: Option<bool>,
+
     /// language
     /// `en` or `zh-CN`
     pub locale: Option<String>,
@@ -135,6 +138,7 @@ impl ISettings {
             coder: default_coder(),
             directory: Some(dirs::default_install_dir().to_string_lossy().to_string()),
             enable_silent_start: Some(false),
+            enable_autostart: Some(true),
             locale: Some("zh-CN".into()),
             proxy: None,
             mirror: Some(DEFAULT_NODE_MIRROR.into()),
@@ -195,6 +199,11 @@ impl ISettings {
         help::save_json(&dirs::settings_path()?, self, None).await
     }
 
+    /// 开机自启动；老配置缺字段时默认开启
+    pub fn get_enable_autostart(&self) -> bool {
+        self.enable_autostart.unwrap_or(true)
+    }
+
     /// get the value of `closer`
     pub fn get_closer(&self) -> Option<String> {
         self.closer.clone()
@@ -244,6 +253,7 @@ impl ISettings {
         patch!(coder);
         patch!(directory);
         patch!(enable_silent_start);
+        patch!(enable_autostart);
         patch!(locale);
         patch!(mirror);
         patch!(jdk_api);
@@ -269,6 +279,7 @@ pub struct ISettingsResponse {
     pub coder: Option<String>,
     pub directory: Option<String>,
     pub enable_silent_start: Option<bool>,
+    pub enable_autostart: Option<bool>,
     pub locale: Option<String>,
     pub mirror: Option<String>,
     pub jdk_api: Option<String>,
@@ -294,6 +305,7 @@ impl From<ISettings> for ISettingsResponse {
             coder: settings.coder,
             directory: settings.directory,
             enable_silent_start: settings.enable_silent_start,
+            enable_autostart: settings.enable_autostart,
             locale: settings.locale,
             mirror: settings.mirror,
             jdk_api: settings.jdk_api,

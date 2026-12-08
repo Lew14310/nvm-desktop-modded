@@ -225,6 +225,8 @@
   "Dynamic-Background-Default": "Domyślne",
   "Dynamic-Background-Loading": "Ładowanie tapet…",
   "Dynamic-Background-Retry": "Nie udało się wczytać, kliknij aby ponowić",
+  "Auto-Start": "Uruchom przy starcie",
+  "Auto-Start-Hint": "Uruchamiaj NVM Desktop automatycznie po zalogowaniu",
   "Shortcut": "Skrót klawiszowy",
   "Shortcut-Hint": "Kliknij i naciśnij kombinację, np. Alt+Space. Wyczyść, aby wyłączyć.",
   "Shortcut-Taken": "Rejestracja nieudana (skrót może być zajęty):",
