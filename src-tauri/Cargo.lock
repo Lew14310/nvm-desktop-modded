@@ -3505,6 +3505,7 @@ dependencies = [
  "version-compare",
  "warp",
  "windows 0.101.0",
+ "windows-registry",
 ]
 
 [[package]]

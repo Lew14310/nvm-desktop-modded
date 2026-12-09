@@ -87,6 +87,9 @@ keyring = { version = "4.2.0", default-features = false, features = [
   "v1",
   "windows-native-keyring-store",
 ] }
+# 读 Run 键里已注册的命令，判断它是不是指向 target/ 下的开发构建。
+# 与 auto-launch 用的是同一个 crate，版本对齐可以复用编译产物。
+windows-registry = "0.6"
 
 [target."cfg(target_os = \"macos\")".dependencies]
 keyring = { version = "4.2.0", default-features = false, features = [

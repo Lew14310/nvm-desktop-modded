@@ -484,6 +484,12 @@ fn position_panel_centered(
     Ok(())
 }
 
+/// 路径是不是 cargo 的构建产物（`target/debug`、`target/release`）。
+fn is_dev_path(path: &str) -> bool {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    path.contains("/target/debug/") || path.contains("/target/release/")
+}
+
 /// 当前跑的是不是开发构建（cargo 出来的 `target/debug|release`）。
 ///
 /// 这类构建的页面来自 vite dev server（http://localhost:1420），开机时没有服务器，
@@ -494,16 +500,40 @@ fn is_dev_build() -> bool {
         return true;
     }
     std::env::current_exe()
-        .map(|exe| {
-            let path = exe.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
-            path.contains("/target/debug/") || path.contains("/target/release/")
-        })
+        .map(|exe| is_dev_path(&exe.to_string_lossy()))
         .unwrap_or(false)
+}
+
+/// 注册表里的自启动命令是不是指向开发构建。
+///
+/// 只清理这一类历史条目：无脑 `disable()` 会把同一台机器上正式版注册的
+/// 开机启动也一起关掉，用户下次打开正式版才又被注册回来。
+#[cfg(windows)]
+fn autostart_targets_dev_build(app_name: &str) -> bool {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+
+    const RUN_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    for root in [LOCAL_MACHINE, CURRENT_USER] {
+        let Ok(key) = root.open(RUN_KEY) else { continue };
+        let Ok(command) = key.get_string(app_name) else {
+            continue;
+        };
+        if is_dev_path(&command) {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+fn autostart_targets_dev_build(_app_name: &str) -> bool {
+    false
 }
 
 /// 按当前设置同步系统开机自启动注册状态。
 /// 只在状态与期望不一致时改动，避免每次启动都重写注册表/launchd。
 pub async fn sync_autostart() -> Result<()> {
+    use tauri::Manager;
     use tauri_plugin_autostart::ManagerExt;
 
     let enabled = Config::settings().await.data_arc().get_enable_autostart();
@@ -518,10 +548,15 @@ pub async fn sync_autostart() -> Result<()> {
     // 旧版本会把开发构建的路径写进注册表（HKLM 的 Run），开机就变成
     // 黑框 + 网页无法展示。这里不注册，并把历史遗留的条目清掉。
     if is_dev_build() {
-        if manager.is_enabled().unwrap_or(false) {
+        let app_name = app_handle.package_info().name.clone();
+        if manager.is_enabled().unwrap_or(false) && autostart_targets_dev_build(&app_name) {
             match manager.disable() {
                 Ok(()) => {
-                    logging!(info, Type::Setup, "Cleared stale autostart entry of dev build");
+                    logging!(
+                        info,
+                        Type::Setup,
+                        "Cleared stale autostart entry of dev build"
+                    );
                 }
                 Err(error) => {
                     logging!(
