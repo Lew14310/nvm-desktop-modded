@@ -33,7 +33,7 @@ pub const PANEL_LEAVING_EVENT: &str = "nvmd-panel-leaving";
 pub const PANEL_MODE_EVENT: &str = "nvmd-panel-mode";
 /// 快捷键模式下顶部搜索区的高度（逻辑像素）：常用软件条 36 + 搜索栏 56 + 间隙 4，
 /// 必须与前端 `.nvmd-favs` + `.nvmd-launcher` 的实际高度一致
-const LAUNCHER_HEIGHT: f64 = 96.0;
+const LAUNCHER_HEIGHT: f64 = 84.0;
 
 static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
 /// 退场动画正在播，防止重复触发导致窗口藏不掉

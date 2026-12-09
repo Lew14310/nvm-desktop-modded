@@ -431,7 +431,7 @@ const Home: React.FC = () => {
                     ))}
                   </div>
                 )}
-                <div className='glass-panel nvmd-launcher relative flex h-14 w-full items-center px-4'>
+                <div className='glass-panel nvmd-launcher relative flex h-11 w-full items-center px-4'>
                   <Search
                     className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
                     strokeWidth={2}
