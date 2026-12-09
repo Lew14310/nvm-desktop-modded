@@ -396,7 +396,28 @@ const Home: React.FC = () => {
                 {/* 常用软件快捷条：按置顶 + 打开次数排，最多 10 个。
                     放在搜索框上方，鼠标点或按各自快捷键都能直接开。 */}
                 {favorites.length > 0 && (
-                  <div className='nvmd-favs'>
+                  <div
+                    className='nvmd-favs'
+                    // 这一条只有横向可滚，但鼠标滚轮发的是 deltaY，
+                    // 浏览器不会自动转成横向；不接一下的话滚轮完全推不动。
+                    // 滚到两端后不拦事件，剩下的交给外层。
+                    onWheel={(event) => {
+                      const row = event.currentTarget;
+                      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+                        return;
+                      }
+                      const max = row.scrollWidth - row.clientWidth;
+                      if (max <= 0) return;
+                      const next = Math.min(
+                        Math.max(row.scrollLeft + event.deltaY, 0),
+                        max,
+                      );
+                      if (next !== row.scrollLeft) {
+                        row.scrollLeft = next;
+                        event.stopPropagation();
+                      }
+                    }}
+                  >
                     {favorites.map((app) => (
                       <button
                         key={app.path}
