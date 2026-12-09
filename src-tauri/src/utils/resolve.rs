@@ -484,6 +484,23 @@ fn position_panel_centered(
     Ok(())
 }
 
+/// 当前跑的是不是开发构建（cargo 出来的 `target/debug|release`）。
+///
+/// 这类构建的页面来自 vite dev server（http://localhost:1420），开机时没有服务器，
+/// 只会得到一个控制台窗口 + “网页无法展示”；而且 debug 版本身是控制台子系统，
+/// 弹黑框也是它。所以开发构建一律不写系统自启动。
+fn is_dev_build() -> bool {
+    if cfg!(debug_assertions) {
+        return true;
+    }
+    std::env::current_exe()
+        .map(|exe| {
+            let path = exe.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+            path.contains("/target/debug/") || path.contains("/target/release/")
+        })
+        .unwrap_or(false)
+}
+
 /// 按当前设置同步系统开机自启动注册状态。
 /// 只在状态与期望不一致时改动，避免每次启动都重写注册表/launchd。
 pub async fn sync_autostart() -> Result<()> {
@@ -497,6 +514,26 @@ pub async fn sync_autostart() -> Result<()> {
         return Ok(());
     };
     let manager = app_handle.autolaunch();
+
+    // 旧版本会把开发构建的路径写进注册表（HKLM 的 Run），开机就变成
+    // 黑框 + 网页无法展示。这里不注册，并把历史遗留的条目清掉。
+    if is_dev_build() {
+        if manager.is_enabled().unwrap_or(false) {
+            match manager.disable() {
+                Ok(()) => {
+                    logging!(info, Type::Setup, "Cleared stale autostart entry of dev build");
+                }
+                Err(error) => {
+                    logging!(
+                        warn,
+                        Type::Setup,
+                        "Failed to clear dev autostart entry: {error}"
+                    );
+                }
+            }
+        }
+        return Ok(());
+    }
     let current = manager.is_enabled().unwrap_or(false);
     if current == enabled {
         return Ok(());
