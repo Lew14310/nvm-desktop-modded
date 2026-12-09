@@ -104,7 +104,7 @@
   "Launcher-Hotkeys": "In-panel shortcuts",
   "Launcher-Hotkeys-Desc": "After the panel opens with Alt+Space, press the shortcut you set here to launch that app. Shortcuts stay inactive while the panel is closed, so they never steal keys from other apps.",
   "Launcher-Favorites": "Most used",
-  "Launcher-Favorites-Hint": "Sorted by launch count; the first 10 also show above the search box",
+  "Launcher-Favorites-Hint": "Sorted by launch count; the first 100 also show above the search box",
   "Launcher-Count": "Opened {{count}} times",
   "Launcher-Empty": "No usage yet. Search and open a few apps with Alt+Space and the ranking shows up here.",
   "Launcher-Loading": "Loading…",

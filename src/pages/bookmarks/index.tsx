@@ -557,18 +557,6 @@ export const Component: React.FC = () => {
               </button>
             )}
           </div>
-
-          <Button
-            type='button'
-            variant='outline'
-            className='h-11 shrink-0 gap-1.5 rounded-lg px-3 text-xs'
-            title={t('Bookmark-Import')}
-            aria-label={t('Bookmark-Import')}
-            onClick={() => setImportOpen(true)}
-          >
-            <Download className='size-3.5' aria-hidden='true' />
-            {t('Bookmark-Import')}
-          </Button>
         </form>
       </header>
 
@@ -644,7 +632,7 @@ export const Component: React.FC = () => {
                   </Button>
                 </div>
                 <div className='flex shrink-0 items-center gap-1'>
-                  {/* 文件夹 / 平铺切换，位置放在批量删除前面 */}
+                  {/* 文件夹 / 平铺切换 */}
                   <div className='mr-0.5 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5'>
                     {(
                       [
@@ -670,6 +658,19 @@ export const Component: React.FC = () => {
                       </button>
                     ))}
                   </div>
+                  {/* 导入浏览器收藏：挪到工具栏，紧挨批量删除左边；选择模式下不出现 */}
+                  {!selectMode && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      title={t('Bookmark-Import')}
+                      aria-label={t('Bookmark-Import')}
+                      onClick={() => setImportOpen(true)}
+                    >
+                      <Download className='size-3.5' aria-hidden='true' />
+                      {t('Bookmark-Import')}
+                    </Button>
+                  )}
                   {selectMode ? (
                     <>
                       <Button

@@ -39,6 +39,12 @@ import { LauncherGlyph } from './launcher-glyph';
 const surfaceClassName = 'glass-panel';
 
 /**
+ * 头部快捷条最多取多少条常用软件。
+ * 取多了不增加成本：后端按路径缓存了图标，只有首次未命中的那批才真的抽图。
+ */
+const FAVORITES_LIMIT = 100;
+
+/**
  * 强制回流：读一次几何量，逼浏览器先把刚写进 style 的改动「落定」。
  * 水滴要重播形变动画时，必须先把 class 摘掉、让回流生效，再加回去，
  * 否则同一个动画帧内摘了又加，浏览器会认为没发生过变化，动画不重播。
@@ -110,13 +116,13 @@ const Home: React.FC = () => {
   const [launcherActive, setLauncherActive] = useState(0);
   const launcherSeq = useRef(0); // 乱序保护：只认最后一次查询的结果
 
-  // 常用软件（按置顶 + 打开次数排序，最多 10 条）：头部快捷条和面板内快捷键共用
+  // 常用软件（按置顶 + 打开次数排序，最多 FAVORITES_LIMIT 条）：头部快捷条和面板内快捷键共用
   const [favorites, setFavorites] = useState<Nvmd.LauncherHit[]>([]);
   const [hotkeysOn, setHotkeysOn] = useState(true);
 
   const refreshFavorites = useCallback(async () => {
     try {
-      const overview = await launcherOverview(10);
+      const overview = await launcherOverview(FAVORITES_LIMIT);
       setFavorites(overview.apps);
       setHotkeysOn(overview.hotkeys);
     } catch {
@@ -367,7 +373,7 @@ const Home: React.FC = () => {
             )}
             {shortcutMode && (
               <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
-                {/* 常用软件快捷条：按置顶 + 打开次数排，最多 10 个。
+                {/* 常用软件快捷条：按置顶 + 打开次数排，最多 FAVORITES_LIMIT 个。
                     放在搜索框上方，鼠标点或按各自快捷键都能直接开。 */}
                 {favorites.length > 0 && (
                   // ref 直接返回清理函数（React 19）：滚轮转横向的逻辑在

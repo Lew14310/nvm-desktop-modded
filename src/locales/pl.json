@@ -104,7 +104,7 @@
   "Launcher-Hotkeys": "Skróty w panelu",
   "Launcher-Hotkeys-Desc": "Po otwarciu panelu skrótem Alt+Space naciśnij ustawiony tutaj skrót, aby uruchomić program. Gdy panel jest zamknięty, skróty nie działają i nie przechwytują klawiszy innych aplikacji.",
   "Launcher-Favorites": "Najczęściej używane",
-  "Launcher-Favorites-Hint": "Sortowane według liczby uruchomień; pierwsze 10 trafia nad pole wyszukiwania",
+  "Launcher-Favorites-Hint": "Sortowane według liczby uruchomień; pierwsze 100 trafia nad pole wyszukiwania",
   "Launcher-Count": "Uruchomień: {{count}}",
   "Launcher-Empty": "Brak historii. Wyszukaj i otwórz kilka programów przez Alt+Space, a ranking pojawi się tutaj.",
   "Launcher-Loading": "Wczytywanie…",

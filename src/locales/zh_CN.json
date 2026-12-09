@@ -104,7 +104,7 @@
   "Launcher-Hotkeys": "面板内快捷键",
   "Launcher-Hotkeys-Desc": "按 Alt+Space 唤起面板后，按这里给软件设的快捷键直接打开。面板收起时快捷键不生效，不会抢别的程序的按键。",
   "Launcher-Favorites": "常用软件",
-  "Launcher-Favorites-Hint": "按打开次数排序，前 10 个显示在面板顶部",
+  "Launcher-Favorites-Hint": "按打开次数排序，前 100 个显示在面板顶部",
   "Launcher-Count": "打开 {{count}} 次",
   "Launcher-Empty": "还没有使用记录。用 Alt+Space 搜索并打开几个软件，这里就会出现排行。",
   "Launcher-Loading": "读取中…",
