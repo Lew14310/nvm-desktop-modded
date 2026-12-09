@@ -1,21 +1,115 @@
-use super::CmdResult;
-use serde::Serialize;
-use std::collections::HashSet;
+use super::{CmdResult, StringifyErr};
+// 注意别名：`dirs` 这个 crate 自己也在用（desktop_dir / document_dir）
+use crate::utils::dirs as nvmd_dirs;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// 一条启动器搜索结果。程序（exe/lnk）永远排在文档前面，前端按 kind 分组渲染。
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LauncherHit {
     /// 显示名（去掉扩展名，lnk 显示快捷方式名）
     pub name: String,
     /// 完整路径，交给 open::that 启动
     pub path: String,
     /// "app" 或 "doc"
-    pub kind: &'static str,
+    pub kind: String,
     /// 扩展名小写（lnk / exe / wps / docx ...）
     pub ext: String,
+    /// 打开过几次，决定排序
+    pub count: u32,
+    /// 是否被置顶
+    pub pinned: bool,
+    /// 面板打开时按这个组合键直接启动，空串表示没设
+    pub shortcut: String,
+    /// PNG data URL；取不到图标的程序前端退回通用图标
+    pub icon: Option<String>,
+}
+
+/// 单个程序的使用记录。键是路径的小写形式，`path` 保留原始大小写用于启动。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AppUsage {
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub ext: String,
+    #[serde(default = "default_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub count: u32,
+}
+
+fn default_kind() -> String {
+    "app".to_string()
+}
+
+/// `~/.nvmd/launcher.json`：打开次数、置顶、每条的自定义快捷键。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LauncherStore {
+    #[serde(default)]
+    pub usage: HashMap<String, AppUsage>,
+    #[serde(default)]
+    pub pinned: Vec<String>,
+    #[serde(default)]
+    pub shortcuts: HashMap<String, String>,
+    /// 面板内的自定义快捷键总开关
+    #[serde(default = "default_true")]
+    pub hotkeys: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for LauncherStore {
+    fn default() -> Self {
+        Self {
+            usage: HashMap::new(),
+            pinned: Vec::new(),
+            shortcuts: HashMap::new(),
+            hotkeys: true,
+        }
+    }
+}
+
+/// 「常用软件」列表 + 快捷键开关，头部快捷条和设置页共用。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherOverview {
+    pub hotkeys: bool,
+    pub apps: Vec<LauncherHit>,
+}
+
+fn store_path() -> CmdResult<PathBuf> {
+    nvmd_dirs::launcher_path().stringify_err()
+}
+
+fn read_store() -> CmdResult<LauncherStore> {
+    let path = store_path()?;
+    if !path.exists() {
+        return Ok(LauncherStore::default());
+    }
+    let raw = fs::read_to_string(&path).stringify_err()?;
+    // 手改坏了不该让启动器整个打不开，退回空记录即可
+    Ok(serde_json::from_str(&raw).unwrap_or_default())
+}
+
+fn write_store(store: &LauncherStore) -> CmdResult {
+    let path = store_path()?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).stringify_err()?;
+    }
+    let raw = serde_json::to_string_pretty(store).stringify_err()?;
+    fs::write(&path, raw).stringify_err()
+}
+
+fn key_of(path: &str) -> String {
+    path.to_lowercase()
 }
 
 /// 首次搜索时建一次索引，之后复用。程序列表不常变，没必要每次按键都扫盘。
@@ -93,8 +187,12 @@ fn push_app(
     apps.push(LauncherHit {
         name,
         path: key,
-        kind: "app",
+        kind: "app".to_string(),
         ext: ext_of(path),
+        count: 0,
+        pinned: false,
+        shortcut: String::new(),
+        icon: None,
     });
 }
 
@@ -165,8 +263,12 @@ fn scan_docs(root: &Path, docs: &mut Vec<LauncherHit>, seen: &mut HashSet<String
         docs.push(LauncherHit {
             name,
             path: key,
-            kind: "doc",
+            kind: "doc".to_string(),
             ext,
+            count: 0,
+            pinned: false,
+            shortcut: String::new(),
+            icon: None,
         });
     }
 }
@@ -226,6 +328,28 @@ fn build_index() -> Vec<LauncherHit> {
     apps
 }
 
+/// 把使用记录、置顶、快捷键、图标贴到一条结果上。
+fn enrich(mut hit: LauncherHit, store: &LauncherStore) -> LauncherHit {
+    let key = key_of(&hit.path);
+    if let Some(usage) = store.usage.get(&key) {
+        hit.count = usage.count;
+    }
+    hit.pinned = store.pinned.iter().any(|p| p == &key);
+    hit.shortcut = store.shortcuts.get(&key).cloned().unwrap_or_default();
+    hit.icon = super::launcher_icon::icon_data_url(&hit.path);
+    hit
+}
+
+/// 排序：置顶永远在最前，然后按打开次数，再按模糊匹配得分，最后按名字。
+/// 「用得多的排前面」是用户明确要的默认规则。
+fn order_by_usage(a: &LauncherHit, b: &LauncherHit, score_a: i32, score_b: i32) -> std::cmp::Ordering {
+    b.pinned
+        .cmp(&a.pinned)
+        .then_with(|| b.count.cmp(&a.count))
+        .then_with(|| score_b.cmp(&score_a))
+        .then_with(|| a.name.cmp(&b.name))
+}
+
 #[tauri::command]
 pub fn launcher_search(query: String) -> CmdResult<Vec<LauncherHit>> {
     let mut guard = INDEX.lock().map_err(|e| e.to_string())?;
@@ -233,6 +357,7 @@ pub fn launcher_search(query: String) -> CmdResult<Vec<LauncherHit>> {
         *guard = Some(build_index());
     }
     let index = guard.as_ref().unwrap();
+    let store = read_store()?;
 
     let mut apps: Vec<(i32, LauncherHit)> = Vec::new();
     let mut docs: Vec<(i32, LauncherHit)> = Vec::new();
@@ -245,12 +370,120 @@ pub fn launcher_search(query: String) -> CmdResult<Vec<LauncherHit>> {
             }
         }
     }
-    apps.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
-    docs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    apps.sort_by(|a, b| order_by_usage(&a.1, &b.1, a.0, b.0));
+    docs.sort_by(|a, b| order_by_usage(&a.1, &b.1, a.0, b.0));
 
-    let mut out: Vec<LauncherHit> = apps.into_iter().take(MAX_APPS).map(|(_, h)| h).collect();
-    out.extend(docs.into_iter().take(MAX_DOCS).map(|(_, h)| h));
+    let mut out: Vec<LauncherHit> = apps
+        .into_iter()
+        .take(MAX_APPS)
+        .map(|(_, h)| enrich(h, &store))
+        .collect();
+    out.extend(
+        docs.into_iter()
+            .take(MAX_DOCS)
+            .map(|(_, h)| enrich(h, &store)),
+    );
     Ok(out)
+}
+
+/// 常用软件：按置顶 + 打开次数排序，只保留还在磁盘上的条目。
+/// `limit` 为 0 表示不限（设置页要看到完整列表）。
+#[tauri::command]
+pub fn launcher_overview(limit: usize) -> CmdResult<LauncherOverview> {
+    let store = read_store()?;
+    let mut apps: Vec<LauncherHit> = store
+        .usage
+        .values()
+        .filter(|usage| !usage.path.is_empty() && Path::new(&usage.path).exists())
+        .map(|usage| LauncherHit {
+            name: usage.name.clone(),
+            path: usage.path.clone(),
+            kind: usage.kind.clone(),
+            ext: usage.ext.clone(),
+            count: usage.count,
+            pinned: store.pinned.iter().any(|p| p == &key_of(&usage.path)),
+            shortcut: store
+                .shortcuts
+                .get(&key_of(&usage.path))
+                .cloned()
+                .unwrap_or_default(),
+            icon: None,
+        })
+        .collect();
+
+    apps.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.count.cmp(&a.count))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    if limit > 0 {
+        apps.truncate(limit);
+    }
+    for app in &mut apps {
+        app.icon = super::launcher_icon::icon_data_url(&app.path);
+    }
+
+    Ok(LauncherOverview {
+        hotkeys: store.hotkeys,
+        apps,
+    })
+}
+
+/// 置顶 / 取消置顶
+#[tauri::command]
+pub fn launcher_pin(path: String, pinned: bool) -> CmdResult {
+    let mut store = read_store()?;
+    let key = key_of(&path);
+    store.pinned.retain(|p| p != &key);
+    if pinned {
+        store.pinned.push(key);
+    }
+    write_store(&store)
+}
+
+/// 给某条程序设置面板内快捷键；传空串表示清除。
+/// 同一个组合键只留一处，避免两个软件抢同一个键。
+#[tauri::command]
+pub fn launcher_set_shortcut(path: String, keys: String) -> CmdResult {
+    let mut store = read_store()?;
+    let key = key_of(&path);
+    let combo = keys.trim().to_lowercase();
+    store.shortcuts.retain(|_, v| v != &combo || combo.is_empty());
+    if combo.is_empty() {
+        store.shortcuts.remove(&key);
+    } else {
+        store.shortcuts.insert(key, combo);
+    }
+    write_store(&store)
+}
+
+/// 面板内快捷键总开关
+#[tauri::command]
+pub fn launcher_set_hotkeys(enabled: bool) -> CmdResult {
+    let mut store = read_store()?;
+    store.hotkeys = enabled;
+    write_store(&store)
+}
+
+/// 记一次启动：次数 +1，并补上显示名（索引重建后也能显示）。
+fn bump_usage(hit: &LauncherHit) {
+    let Ok(mut store) = read_store() else {
+        return;
+    };
+    let entry = store
+        .usage
+        .entry(key_of(&hit.path))
+        .or_insert_with(|| AppUsage {
+            path: hit.path.clone(),
+            ..Default::default()
+        });
+    entry.count = entry.count.saturating_add(1);
+    entry.name = hit.name.clone();
+    entry.ext = hit.ext.clone();
+    entry.kind = hit.kind.clone();
+    entry.path = hit.path.clone();
+    let _ = write_store(&store);
 }
 
 /// 给内部模块复用：按名字取最佳匹配的程序（只取 app，不取文档）。
@@ -326,5 +559,66 @@ pub fn launcher_open(path: String) -> CmdResult<()> {
     if !target.exists() {
         return Err(format!("文件不存在: {path}"));
     }
-    open::that(&target).map_err(|e| e.to_string())
+    open::that(&target).map_err(|e| e.to_string())?;
+
+    // 启动成功才计数：失败时不该把这条顶到常用列表前面
+    let ext = ext_of(&target);
+    let name = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    bump_usage(&LauncherHit {
+        name,
+        path,
+        kind: if ext == "lnk" || ext == "exe" {
+            "app".to_string()
+        } else {
+            "doc".to_string()
+        },
+        ext,
+        count: 0,
+        pinned: false,
+        shortcut: String::new(),
+        icon: None,
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(name: &str, count: u32, pinned: bool) -> LauncherHit {
+        LauncherHit {
+            name: name.to_string(),
+            path: format!("C://{name}.exe"),
+            kind: "app".to_string(),
+            ext: "exe".to_string(),
+            count,
+            pinned,
+            shortcut: String::new(),
+            icon: None,
+        }
+    }
+
+    /// 置顶永远在最前；其余按打开次数，次数一样才看匹配得分。
+    #[test]
+    fn pinned_first_then_open_count() {
+        let mut list = vec![hit("a", 1, false), hit("b", 9, false), hit("c", 0, true)];
+        list.sort_by(|a, b| order_by_usage(a, b, 0, 0));
+        let names: Vec<&str> = list.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(names, ["c", "b", "a"]);
+    }
+
+    /// 次数相同的时候，精确/靠前的匹配应该压过后面的结果。
+    #[test]
+    fn score_breaks_count_tie() {
+        let mut list = vec![hit("z", 3, false), hit("y", 3, false)];
+        // 分数要跟着元素走，否则比较函数自相矛盾，排序结果不确定
+        let score = |h: &LauncherHit| if h.name == "y" { 8 } else { 1 };
+        list.sort_by(|a, b| order_by_usage(a, b, score(a), score(b)));
+        assert_eq!(list[0].name, "y");
+    }
 }

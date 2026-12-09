@@ -14,6 +14,9 @@ impl Config {
         CONFIG
             .get_or_init(|| async {
                 let setting_config = Draft::new(ISettings::new().await);
+                // 记住这次读取对应的文件时间，之后才分得清「自己保存的」和
+                // 「MCP 从另一个进程改的」
+                ISettings::mark_disk_stamp();
                 let directory = {
                     let settings = setting_config.data_arc();
                     settings.get_directory()

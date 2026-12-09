@@ -80,6 +80,16 @@ const routes: RouteObject[] = [
         errorElement: <ErrorBoundary />,
       },
       {
+        path: 'mcp',
+        lazy: () => import('./pages/home/mcp'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
+        path: 'launcher',
+        lazy: () => import('./pages/home/launcher'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
         path: 'setting',
         lazy: () => import('./pages/home/setting'),
         errorElement: <ErrorBoundary />,

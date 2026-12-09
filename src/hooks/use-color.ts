@@ -1,5 +1,7 @@
 import { startTransition, useEffect, useState } from 'react';
 
+import { markUiPreferenceChange } from '@/lib/ui-stamp';
+
 type AppColor = {
   baseColor: string;
   theme: string;
@@ -68,6 +70,22 @@ function useColor({
     }
   }, [color.radius]);
 
+  // 外部进程（MCP）改了配色：设置已经落进 localStorage，这里只需重新读一次，
+  // 让 React 把新的 color-*/theme-*/radius-* 类挂上去
+  useEffect(() => {
+    const onExternalChange = () => {
+      try {
+        const storageStr = localStorage.getItem(storageKey);
+        if (storageStr) setColor(JSON.parse(storageStr));
+      } catch {
+        // 存储不可用时保持现状
+      }
+    };
+    window.addEventListener('nvmd-color-change', onExternalChange);
+    return () =>
+      window.removeEventListener('nvmd-color-change', onExternalChange);
+  }, [storageKey]);
+
   const updateColor = (newColor: Partial<AppColor>) => {
     startTransition(() => {
       setColor((prev) => {
@@ -76,6 +94,8 @@ function useColor({
           ...newColor,
         };
         localStorage.setItem(storageKey, JSON.stringify(nextColor));
+        // 界面里改了配色，记下时间，避免下次启动被旧的设置覆盖
+        markUiPreferenceChange();
         return nextColor;
       });
     });

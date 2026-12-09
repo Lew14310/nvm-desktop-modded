@@ -290,7 +290,10 @@ pub async fn version_list(fetch: bool) -> Result<Vec<JdkRelease>> {
 /* -------------------------------- downloads ------------------------------- */
 
 fn emit_progress(payload: JdkDownloadProgress) {
-    let _ = handle::Handle::app_handle().emit(JDK_DOWNLOAD_EVENT, payload);
+    // Headless (MCP) downloads have no window to stream progress to.
+    if let Some(app) = handle::Handle::try_app_handle() {
+        let _ = app.emit(JDK_DOWNLOAD_EVENT, payload);
+    }
 }
 
 fn safe_name(filename: &str) -> String {

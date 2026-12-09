@@ -398,14 +398,20 @@ fn walk_children(node: &serde_json::Value, folder: &str, out: &mut Vec<(String, 
             }
         }
         Some("folder") => {
-            let next = node
+            let name = node
                 .get("name")
                 .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty())
-                .unwrap_or(folder);
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            // 拼完整路径：「书签栏/技术/前端」，只留末级目录会丢掉层级
+            let next = match (folder.is_empty(), name) {
+                (true, Some(name)) => name.to_string(),
+                (false, Some(name)) => format!("{folder}/{name}"),
+                (_, None) => folder.to_string(),
+            };
             if let Some(children) = node.get("children").and_then(|v| v.as_array()) {
                 for child in children {
-                    walk_children(child, next, out);
+                    walk_children(child, &next, out);
                 }
             }
         }
@@ -515,19 +521,27 @@ pub fn bookmark_chrome_profiles() -> CmdResult<Vec<ChromeProfile>> {
     Ok(profiles)
 }
 
-/// 按 url 去重后并入本地收藏夹
+/// 按 url 去重后并入本地收藏夹；重复项顺带补全文件夹路径
 #[tauri::command]
 pub fn bookmark_import(paths: Vec<String>) -> CmdResult<ImportSummary> {
     let mut items = read_all()?;
-    let mut seen: std::collections::HashSet<String> =
-        items.iter().map(|b| b.url.to_lowercase()).collect();
+    // url -> 下标，用来在遇到重复项时回填目录（旧版本只存了末级目录名）
+    let mut index_by_url: std::collections::HashMap<String, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| (item.url.to_lowercase(), index))
+        .collect();
     let mut added = 0;
     let mut skipped = 0;
     let mut stamp = now_millis();
 
     for path in &paths {
         for (title, url, folder) in parse_bookmarks_file(Path::new(path)) {
-            if !seen.insert(url.to_lowercase()) {
+            let key = url.to_lowercase();
+            if let Some(&index) = index_by_url.get(&key) {
+                if !folder.is_empty() && items[index].folder != folder {
+                    items[index].folder = folder;
+                }
                 skipped += 1;
                 continue;
             }
@@ -545,6 +559,7 @@ pub fn bookmark_import(paths: Vec<String>) -> CmdResult<ImportSummary> {
                 sort: stamp,
                 created: stamp,
             });
+            index_by_url.insert(key, items.len() - 1);
             added += 1;
         }
     }
@@ -556,4 +571,55 @@ pub fn bookmark_import(paths: Vec<String>) -> CmdResult<ImportSummary> {
         skipped,
         items,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 浏览器书签是嵌套的，导入后要能还原成「书签栏/技术/前端」这样的完整路径，
+    /// 只留末级目录名的话分组就全乱了。
+    #[test]
+    fn import_keeps_full_folder_path() {
+        let dir = env::temp_dir().join("nvmd-bookmark-folder-test");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Bookmarks");
+        fs::write(
+            &file,
+            r#"{
+              "roots": {
+                "bookmark_bar": {
+                  "type": "folder",
+                  "name": "书签栏",
+                  "children": [
+                    { "type": "url", "name": "根目录", "url": "https://a.example" },
+                    {
+                      "type": "folder",
+                      "name": "技术",
+                      "children": [
+                        {
+                          "type": "folder",
+                          "name": "前端",
+                          "children": [
+                            { "type": "url", "name": "MDN", "url": "mdn.example" }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let found = parse_bookmarks_file(&file);
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].2, "书签栏");
+        assert_eq!(found[1].2, "书签栏/技术/前端");
+        // 没写协议的地址按 https 补全
+        assert_eq!(found[1].1, "https://mdn.example");
+    }
 }

@@ -81,6 +81,8 @@ impl Tray {
 
         let icon = tauri::image::Image::from_bytes(&icon_bytes)?;
 
+        // 只有 macOS 分支会重新赋值，Windows/Linux 上这就是个普通绑定
+        #[allow(unused_mut)]
         let mut builder = TrayIconBuilder::with_id("main")
             .icon(icon)
             .icon_as_template(false)
@@ -123,7 +125,10 @@ impl Tray {
             return Ok(());
         }
 
-        let app_handle = handle::Handle::app_handle();
+        // The MCP server runs headless; there is no tray to refresh there.
+        let Some(app_handle) = handle::Handle::try_app_handle() else {
+            return Ok(());
+        };
         self.update_menu_internal(app_handle).await
     }
 

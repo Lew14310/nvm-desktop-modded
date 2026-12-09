@@ -71,10 +71,10 @@ pub fn open_devtools() {
 }
 
 pub fn hide() {
-    let app_handle = handle::Handle::app_handle();
-
+    // 只有 macOS 需要先把 dock 图标藏掉；放到 cfg 里，Windows/Linux 不会
+    // 留下一个没用的 app_handle 变量
     #[cfg(target_os = "macos")]
-    let _ = app_handle.set_dock_visibility(false);
+    let _ = handle::Handle::app_handle().set_dock_visibility(false);
 
     if let Some(window) = handle::Handle::global().get_main_window() {
         logging_error!(Type::Window, window.hide());

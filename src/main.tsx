@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import App from './app';
 
 import { getAppInitialData } from '@/services/api';
+import { applyUiPreferences } from '@/lib/ui-preferences';
 import { applyTheme } from './lib/utils';
 import { SystemTheme, Themes } from './types';
 
@@ -22,6 +23,9 @@ import { SystemTheme, Themes } from './types';
   }
 
   const [settings, sysTheme] = await getAppInitialData();
+
+  // AI（MCP）改过的外观写在这里，渲染前落盘才能避免闪一下默认配色
+  applyUiPreferences(settings.ui);
 
   // Set the theme in advance to prevent flickering.
   applyTheme(

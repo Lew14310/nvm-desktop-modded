@@ -1,8 +1,9 @@
-import { useReducer } from 'react';
+import { useCallback, useReducer } from 'react';
 import { updateSettings } from '@/services/cmds';
 
 enum Actions {
   UpdateSetting = 'UPDATE_SETTING',
+  ReplaceSettings = 'REPLACE_SETTINGS',
 }
 
 type DispatchAction = {
@@ -20,6 +21,10 @@ function settingsReducer(
         ...state,
         ...action.payload,
       };
+    }
+    // MCP 从另一个进程改了盘：整份换掉，别和旧字段混在一起
+    case Actions.ReplaceSettings: {
+      return { ...state, ...action.payload };
     }
     default: {
       return { ...state };
@@ -41,8 +46,17 @@ export function useSettings(defaultSettings: Nvmd.Setting) {
     });
   };
 
+  // replace settings read back from disk
+  const replaceSettings = useCallback((setting: Nvmd.Setting) => {
+    dispatch({
+      type: Actions.ReplaceSettings,
+      payload: { ...setting },
+    });
+  }, []);
+
   return {
     settings,
     updateSetting,
+    replaceSettings,
   };
 }

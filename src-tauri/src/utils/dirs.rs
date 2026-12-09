@@ -93,6 +93,11 @@ pub fn bookmarks_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("bookmarks.json"))
 }
 
+/// get the launcher usage store (open counts / pinned / shortcuts)
+pub fn launcher_path() -> Result<PathBuf> {
+    Ok(nvmd_home_dir()?.join("launcher.json"))
+}
+
 /// get the cached JDK release catalog path
 pub fn jdk_versions_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("jdk-versions.json"))

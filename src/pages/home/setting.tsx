@@ -39,6 +39,7 @@ import {
   SettingsIcon,
   SlidersHorizontal,
   SquarePenIcon,
+  Variable,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -46,10 +47,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppContext } from '@/app-context';
 import { UpdatePanel } from '@/components/update-panel';
 import { SettingTabs } from './setting-tabs';
-import { compareObject } from '@/lib/utils';
+import { compareObject, getSystem } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import {
   getDataDirInfo,
+  openEnvVariables,
   relaunch,
   resetDataDir,
   setDataDir,
@@ -276,6 +278,8 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
   const drawerContent = useRef<HTMLDivElement>(null);
 
   const { t } = useTranslation();
+
+  const platform = getSystem();
 
   // 抽屉打开 / 页面进入时刷新一遍外部状态：目录信息、工作区根、快捷键占用情况。
   // 表单本身不用重置——Body 每次挂载都是新实例，useForm 的 defaultValues 已是新值。
@@ -1186,6 +1190,34 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                     </Field>
                   )}
                 />
+                {platform === 'windows' && (
+                  <Field orientation='horizontal'>
+                    <FieldContent>
+                      <FieldLabel className='text-xs font-medium'>
+                        {t('Env-Vars')}
+                      </FieldLabel>
+                      <FieldDescription className='text-[0.625rem]'>
+                        {t('Env-Vars-Hint')}
+                      </FieldDescription>
+                    </FieldContent>
+                    <Button
+                      type='button'
+                      variant='secondary'
+                      size='sm'
+                      className='h-9 gap-1.5 px-3 text-xs'
+                      onClick={() => {
+                        void openEnvVariables().catch((err) => {
+                          toast.error(t('Env-Vars-Failed'), {
+                            description: String(err),
+                          });
+                        });
+                      }}
+                    >
+                      <Variable className='size-3.5' />
+                      {t('Env-Vars-Open')}
+                    </Button>
+                  </Field>
+                )}
               </FieldGroup>
             </section>
           </fieldset>

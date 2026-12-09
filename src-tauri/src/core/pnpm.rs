@@ -30,7 +30,11 @@ pub struct PnpmProgress {
 }
 
 fn emit(version: &str, stage: &'static str, percent: u32, message: impl Into<String>) {
-    let _ = handle::Handle::app_handle().emit(
+    // Headless (MCP) installs have no window to stream progress to.
+    let Some(app) = handle::Handle::try_app_handle() else {
+        return;
+    };
+    let _ = app.emit(
         PNPM_PROGRESS_EVENT,
         PnpmProgress {
             version: version.to_string(),

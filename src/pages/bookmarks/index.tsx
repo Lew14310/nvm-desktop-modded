@@ -3,6 +3,8 @@ import {
   Check,
   ChevronDown,
   Download,
+  Folder,
+  LayoutGrid,
   LoaderCircle,
   Pencil,
   Pin,
@@ -52,8 +54,21 @@ import {
   withScheme,
   type SearchEngine,
 } from './engines';
+import { FolderView } from './folder-view';
 import { ImportDialog } from './import-dialog';
-import { BookmarkGlyph, BookmarkTile } from './tile';
+import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
+
+/** 收藏区的两种浏览方式；默认文件夹，用户可以切回平铺 */
+type BookmarkView = 'folder' | 'flat';
+const VIEW_KEY = 'nvmd-bookmark-layout';
+
+const loadView = (): BookmarkView => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'flat' ? 'flat' : 'folder';
+  } catch {
+    return 'folder';
+  }
+};
 
 export const Component: React.FC = () => {
   const { t } = useTranslation();
@@ -79,6 +94,16 @@ export const Component: React.FC = () => {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchConfirm, setBatchConfirm] = useState(false);
+
+  // 文件夹 / 平铺两种浏览方式，默认文件夹，选过就记住
+  const [view, setView] = useState<BookmarkView>(loadView);
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // 本地存储不可用时只影响下次启动的默认值
+    }
+  }, [view]);
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -118,6 +143,38 @@ export const Component: React.FC = () => {
   }, [items, query]);
 
   const pinned = useMemo(() => items.filter((item) => item.pinned), [items]);
+
+  /**
+   * 导入时记下的文件夹路径直接变成一张卡片，点开才展开里面的书签。
+   * 搜索时平铺结果——这时候用户要的是「哪条匹配」，不是再点一层目录。
+   */
+  const searching = Boolean(query.trim());
+
+  const folders = useMemo(() => {
+    const map = new Map<string, Nvmd.Bookmark[]>();
+    for (const item of shown) {
+      const key = item.folder?.trim();
+      if (!key) continue;
+      const list = map.get(key);
+      if (list) list.push(item);
+      else map.set(key, [item]);
+    }
+    return [...map.entries()];
+  }, [shown]);
+
+  const loose = useMemo(
+    () => shown.filter((item) => !item.folder?.trim()),
+    [shown],
+  );
+
+  const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const openItems = useMemo(
+    () =>
+      openFolder ? shown.filter((item) => item.folder === openFolder) : [],
+    [shown, openFolder],
+  );
+  // 文件夹里的最后一条被删掉后别再显示空面板：直接按「还有没有内容」推导
+  const activeFolder = openFolder && openItems.length ? openFolder : null;
 
   /**
    * 拖拽重排后磁贴会整块瞬移，看着像「没接住」。这里用 FLIP：
@@ -344,6 +401,59 @@ export const Component: React.FC = () => {
     });
   };
 
+  // 文件夹卡片里点开的那一层也用同一套磁贴，行为完全一致
+  const renderTile = (item: Nvmd.Bookmark) => (
+    <BookmarkTile
+      key={item.id}
+      item={item}
+      dragging={dragId === item.id}
+      hovered={overId === item.id}
+      selectMode={selectMode}
+      selected={selected.has(item.id)}
+      onOpen={() => void launch(item.url)}
+      onEdit={() => {
+        setEditing(item);
+        setEditorOpen(true);
+      }}
+      onDelete={() => setPendingRemove(item)}
+      onTogglePin={() => void togglePin(item)}
+      onToggleSelect={() => toggleSelect(item.id)}
+      onDragStart={(event) => startDrag(event, item.id)}
+      onDragEnd={() => {
+        dragRef.current = null;
+        setDragId(null);
+        setOverId(null);
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (dragId !== item.id) setOverId(item.id);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        void dropOnTile(item.id);
+      }}
+    />
+  );
+
+  const addTile = (
+    <button
+      type='button'
+      onClick={() => {
+        setEditing(null);
+        setEditorOpen(true);
+      }}
+      className='group flex min-w-0 cursor-pointer flex-col items-center gap-2'
+      title={t('Bookmark-Add')}
+    >
+      <span className='grid size-[72px] place-items-center rounded-2xl border border-dashed border-border/70 bg-card/40 text-muted-foreground transition-colors group-hover:border-border group-hover:bg-card group-hover:text-foreground'>
+        <Plus className='size-5' aria-hidden='true' />
+      </span>
+      <span className='w-full truncate text-center text-[11px] leading-4 text-muted-foreground'>
+        {t('Bookmark-Add')}
+      </span>
+    </button>
+  );
+
   return (
     <div className='flex h-full min-h-0 flex-col'>
       <header className='shrink-0 pt-3'>
@@ -362,7 +472,7 @@ export const Component: React.FC = () => {
                   <button
                     type='button'
                     title={t('Bookmark-Engine-Title')}
-                    className='absolute top-1/2 left-2 z-10 flex h-8 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-full bg-muted/70 pr-2 pl-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
+                    className='absolute top-1/2 left-2 z-10 flex h-8 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-md bg-muted/70 pr-2 pl-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
                   >
                     <span
                       className='grid size-[18px] shrink-0 place-items-center overflow-hidden rounded-full text-[9px] font-bold text-white ring-1 ring-black/10'
@@ -434,7 +544,7 @@ export const Component: React.FC = () => {
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('Bookmark-Search-Placeholder')}
               aria-label={t('Bookmark-Search-Placeholder')}
-              className='h-11 rounded-full border-border/60 bg-card/70 pr-10 pl-[9rem] text-sm shadow-xs transition-colors focus-visible:bg-card'
+              className='h-11 rounded-lg border-border/60 bg-card/70 pr-10 pl-[9rem] text-sm shadow-xs transition-colors focus-visible:bg-card'
             />
             {query && (
               <button
@@ -450,14 +560,14 @@ export const Component: React.FC = () => {
 
           <Button
             type='button'
-            variant='ghost'
-            size='icon'
-            className='size-11 shrink-0 rounded-full text-muted-foreground'
+            variant='outline'
+            className='h-11 shrink-0 gap-1.5 rounded-lg px-3 text-xs'
             title={t('Bookmark-Import')}
             aria-label={t('Bookmark-Import')}
             onClick={() => setImportOpen(true)}
           >
-            <Download className='size-4' aria-hidden='true' />
+            <Download className='size-3.5' aria-hidden='true' />
+            {t('Bookmark-Import')}
           </Button>
         </form>
       </header>
@@ -534,6 +644,32 @@ export const Component: React.FC = () => {
                   </Button>
                 </div>
                 <div className='flex shrink-0 items-center gap-1'>
+                  {/* 文件夹 / 平铺切换，位置放在批量删除前面 */}
+                  <div className='mr-0.5 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5'>
+                    {(
+                      [
+                        ['folder', Folder, 'Bookmark-View-Folder'],
+                        ['flat', LayoutGrid, 'Bookmark-View-Flat'],
+                      ] as const
+                    ).map(([mode, Icon, label]) => (
+                      <button
+                        key={mode}
+                        type='button'
+                        title={t(label)}
+                        aria-label={t(label)}
+                        aria-pressed={view === mode}
+                        onClick={() => setView(mode)}
+                        className={cn(
+                          'grid size-6 cursor-pointer place-items-center rounded-md transition-colors',
+                          view === mode
+                            ? 'bg-background text-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        <Icon className='size-3.5' aria-hidden='true' />
+                      </button>
+                    ))}
+                  </div>
                   {selectMode ? (
                     <>
                       <Button
@@ -580,62 +716,30 @@ export const Component: React.FC = () => {
                 </div>
               </div>
 
-              <div className='scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'>
+              <div
+                ref={gridRef}
+                className='scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
+              >
                 {shown.length ? (
-                  <div
-                    ref={gridRef}
-                    className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'
-                  >
-                    {shown.map((item) => (
-                      <BookmarkTile
-                        key={item.id}
-                        item={item}
-                        dragging={dragId === item.id}
-                        hovered={overId === item.id}
-                        selectMode={selectMode}
-                        selected={selected.has(item.id)}
-                        onOpen={() => void launch(item.url)}
-                        onEdit={() => {
-                          setEditing(item);
-                          setEditorOpen(true);
-                        }}
-                        onDelete={() => setPendingRemove(item)}
-                        onTogglePin={() => void togglePin(item)}
-                        onToggleSelect={() => toggleSelect(item.id)}
-                        onDragStart={(event) => startDrag(event, item.id)}
-                        onDragEnd={() => {
-                          dragRef.current = null;
-                          setDragId(null);
-                          setOverId(null);
-                        }}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          if (dragId !== item.id) setOverId(item.id);
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          void dropOnTile(item.id);
-                        }}
-                      />
-                    ))}
-
-                    {!selectMode && (
-                      <button
-                        type='button'
-                        onClick={() => {
-                          setEditing(null);
-                          setEditorOpen(true);
-                        }}
-                        className='group flex min-w-0 cursor-pointer flex-col items-center gap-2'
-                        title={t('Bookmark-Add')}
-                      >
-                        <span className='grid size-[72px] place-items-center rounded-2xl border border-dashed border-border/70 bg-card/40 text-muted-foreground transition-colors group-hover:border-border group-hover:bg-card group-hover:text-foreground'>
-                          <Plus className='size-5' aria-hidden='true' />
-                        </span>
-                        <span className='w-full truncate text-center text-[11px] leading-4 text-muted-foreground'>
-                          {t('Bookmark-Add')}
-                        </span>
-                      </button>
+                  <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
+                    {searching || view === 'flat' ? (
+                      <>
+                        {shown.map(renderTile)}
+                        {!searching && !selectMode && addTile}
+                      </>
+                    ) : (
+                      <>
+                        {folders.map(([folder, list]) => (
+                          <FolderCard
+                            key={folder}
+                            folder={folder}
+                            items={list}
+                            onOpen={() => setOpenFolder(folder)}
+                          />
+                        ))}
+                        {loose.map(renderTile)}
+                        {!selectMode && addTile}
+                      </>
                     )}
                   </div>
                 ) : (
@@ -733,6 +837,40 @@ export const Component: React.FC = () => {
           )}
         </div>
       </footer>
+
+      {/* 点开文件夹后的放大视图：内容复用磁贴，编辑/删除/固定与网格里完全一致 */}
+      {activeFolder && (
+        <FolderView
+          key={activeFolder}
+          folder={activeFolder}
+          count={openItems.length}
+          onClose={() => setOpenFolder(null)}
+        >
+          {openItems.map((item) => (
+            <BookmarkTile
+              key={item.id}
+              item={item}
+              dragging={false}
+              hovered={false}
+              selectMode={selectMode}
+              selected={selected.has(item.id)}
+              onOpen={() => void launch(item.url)}
+              onEdit={() => {
+                setEditing(item);
+                setEditorOpen(true);
+              }}
+              onDelete={() => setPendingRemove(item)}
+              onTogglePin={() => void togglePin(item)}
+              onToggleSelect={() => toggleSelect(item.id)}
+              onDragStart={() => {}}
+              onDragEnd={() => {}}
+              onDragOver={() => {}}
+              onDrop={() => {}}
+              dragEnabled={false}
+            />
+          ))}
+        </FolderView>
+      )}
 
       {editorOpen && (
         <BookmarkEditor

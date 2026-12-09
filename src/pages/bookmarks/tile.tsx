@@ -21,6 +21,11 @@ export function hostOf(url: string) {
   }
 }
 
+/** 路径末级：`收藏夹栏/技术/前端` → `前端` */
+export function leafName(folder: string) {
+  return folder.split('/').filter(Boolean).pop() || folder;
+}
+
 export function glyphText(
   item: Pick<Nvmd.Bookmark, 'iconText' | 'title' | 'url'>,
 ) {
@@ -95,6 +100,71 @@ export const BookmarkGlyph: React.FC<GlyphProps> = ({ item, className }) => {
   );
 };
 
+type FolderCardProps = {
+  /** 完整路径，卡片上只显示末级 */
+  folder: string;
+  items: Nvmd.Bookmark[];
+  onOpen: () => void;
+};
+
+/**
+ * 文件夹卡片：四宫格预览前四条书签，右上角挂总数徽标。
+ * 尺寸、圆角、阴影都跟书签磁贴对齐，混排在一张网格里不会参差。
+ */
+export const FolderCard: React.FC<FolderCardProps> = ({
+  folder,
+  items,
+  onOpen,
+}) => {
+  const preview = items.slice(0, 4);
+
+  return (
+    <div
+      data-bookmark-id={`folder:${folder}`}
+      className='flex min-w-0 flex-col items-center gap-2'
+    >
+      <button
+        type='button'
+        onClick={onOpen}
+        title={folder}
+        className={cn(
+          'group/card relative grid size-[72px] cursor-pointer place-items-center rounded-2xl',
+          'bg-gradient-to-b from-card to-muted/60 ring-1 ring-border/50 shadow-sm',
+          'transition-[transform,box-shadow] duration-150 motion-reduce:transition-none',
+          'hover:-translate-y-0.5 hover:ring-border hover:shadow-lg motion-reduce:hover:translate-y-0',
+          'focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+        )}
+      >
+        <span
+          className={cn(
+            'grid gap-1',
+            preview.length === 1 ? 'size-8' : 'size-10 grid-cols-2 grid-rows-2',
+          )}
+        >
+          {preview.map((item) => (
+            <span
+              key={item.id}
+              className='overflow-hidden rounded-sm bg-card/60'
+            >
+              <BookmarkGlyph item={item} />
+            </span>
+          ))}
+        </span>
+        <span className='absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-foreground/70 px-1 text-[9px] leading-none font-medium text-background tabular-nums'>
+          {items.length > 99 ? '99+' : items.length}
+        </span>
+      </button>
+
+      <span
+        className='line-clamp-2 h-8 w-full text-center text-[11px] leading-4 text-foreground/80'
+        title={folder}
+      >
+        {leafName(folder)}
+      </span>
+    </div>
+  );
+};
+
 type TileProps = {
   item: Nvmd.Bookmark;
   dragging: boolean;
@@ -110,6 +180,8 @@ type TileProps = {
   onDragEnd: () => void;
   onDragOver: (event: React.DragEvent) => void;
   onDrop: (event: React.DragEvent) => void;
+  /** 文件夹浮层里不允许拖动，传 false 关掉 */
+  dragEnabled?: boolean;
 };
 
 export const BookmarkTile: React.FC<TileProps> = ({
@@ -127,6 +199,7 @@ export const BookmarkTile: React.FC<TileProps> = ({
   onDragEnd,
   onDragOver,
   onDrop,
+  dragEnabled = true,
 }) => {
   const { t } = useTranslation();
   const solid = (item.iconType || 'auto') === 'color';
@@ -138,7 +211,7 @@ export const BookmarkTile: React.FC<TileProps> = ({
     >
       <button
         type='button'
-        draggable={!selectMode}
+        draggable={!selectMode && dragEnabled}
         title={item.url}
         onClick={() => (selectMode ? onToggleSelect() : onOpen())}
         onDragStart={onDragStart}

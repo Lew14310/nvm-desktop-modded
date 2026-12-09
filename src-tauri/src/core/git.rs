@@ -1,12 +1,12 @@
 use crate::{
     config::{
-        Config, IProjects, Project, DEFAULT_GITEE_API, DEFAULT_GITHUB_API, DEFAULT_GITLAB_API,
+        Config, DEFAULT_GITEE_API, DEFAULT_GITHUB_API, DEFAULT_GITLAB_API, IProjects, Project,
     },
     core::{group, handle, project},
     logging,
     utils::{dirs as nvmd_dirs, help, logging::Type},
 };
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -172,7 +172,7 @@ async fn save_config(config: &GitConfig) -> Result<()> {
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 mod secret {
-    use anyhow::{anyhow, Context, Result};
+    use anyhow::{Context, Result, anyhow};
 
     use super::KEYRING_SERVICE;
 
@@ -205,7 +205,7 @@ mod secret {
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod secret {
-    use anyhow::{bail, Result};
+    use anyhow::{Result, bail};
 
     pub fn set(_id: &str, _password: &str) -> Result<()> {
         bail!("the system credential store is not supported on this platform")
@@ -973,7 +973,8 @@ async fn run_clone(url: &str, dest: &Path) -> Result<()> {
         .take()
         .ok_or_else(|| anyhow!("git produced no output stream"))?;
     let mut reader = BufReader::new(stderr);
-    let app = handle::Handle::app_handle().clone();
+    // Headless (MCP) callers have no window to notify.
+    let app = handle::Handle::try_app_handle().cloned();
 
     // `git clone` repaints its progress with `\r`, so split on both markers.
     let mut line = Vec::<u8>::new();
@@ -992,7 +993,9 @@ async fn run_clone(url: &str, dest: &Path) -> Result<()> {
                     let text = String::from_utf8_lossy(&line).trim().to_string();
                     line.clear();
                     if !text.is_empty() && last_emit.elapsed() >= Duration::from_millis(80) {
-                        let _ = app.emit(CLONE_PROGRESS_EVENT, CloneProgress { line: text });
+                        if let Some(app) = &app {
+                            let _ = app.emit(CLONE_PROGRESS_EVENT, CloneProgress { line: text });
+                        }
                         last_emit = Instant::now();
                     }
                 }
@@ -1005,7 +1008,9 @@ async fn run_clone(url: &str, dest: &Path) -> Result<()> {
     if !line.is_empty() {
         let text = String::from_utf8_lossy(&line).trim().to_string();
         if !text.is_empty() {
-            let _ = app.emit(CLONE_PROGRESS_EVENT, CloneProgress { line: text });
+            if let Some(app) = &app {
+                let _ = app.emit(CLONE_PROGRESS_EVENT, CloneProgress { line: text });
+            }
         }
     }
 

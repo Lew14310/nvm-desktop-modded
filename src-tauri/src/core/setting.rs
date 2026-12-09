@@ -8,9 +8,68 @@ use anyhow::Result;
 use bitflags::bitflags;
 
 pub async fn fetch_settings() -> Result<SharedDraft<ISettings>> {
+    // 界面可能已经开了很久，MCP 那边刚改过盘；先对一次账再返回
+    refresh_from_disk().await;
     let draft = Config::settings().await;
     let data = draft.data_arc();
     Ok(data)
+}
+
+/// 把另一个进程写进 setting.json 的改动合进内存，并尽量立刻落到系统。
+///
+/// 返回是否真的换过设置；调用方据此决定要不要通知界面重拉。
+pub async fn refresh_from_disk() -> bool {
+    // 安装任务进行中不换设置：换目录会让正在跑的安装落到错的路径上。
+    // 这里在读取之前返回，磁盘戳留给下一轮轮询。
+    if super::install_queue::busy() {
+        return false;
+    }
+    let Some(fresh) = ISettings::read_if_newer().await else {
+        return false;
+    };
+    let current = Config::settings().await.data_arc();
+
+    let directory_changed = fresh.get_directory() != current.get_directory();
+    let locale_changed = fresh.locale != current.locale;
+    let size_changed = fresh.get_window_width() != current.get_window_width()
+        || fresh.get_window_height() != current.get_window_height();
+    let shortcut_changed = fresh.get_shortcut() != current.get_shortcut();
+    let autostart_changed = fresh.get_enable_autostart() != current.get_enable_autostart();
+
+    Config::settings().await.edit_draft(|data| *data = fresh);
+    Config::settings().await.apply();
+    logging!(
+        info,
+        Type::Setup,
+        "setting.json 被其他进程改过，已热重载（目录变化: {directory_changed}）"
+    );
+
+    // 安装目录不绑在启动时刻：`dirs::` 的路径都是运行时读设置，换目录后
+    // 按新路径重读已安装列表就够了，之后的安装/卸载自然跟着新目录走
+    if directory_changed {
+        let directory = Config::settings().await.data_arc().get_directory();
+        let _ = super::node::sync_installed(directory).await;
+    }
+    // 托盘菜单的文案跟语言走、内容跟安装目录走
+    if directory_changed || locale_changed {
+        let _ = super::tray::Tray::global().update_part().await;
+    }
+    // 下面三项只有界面进程能做；MCP 进程里各自空转返回
+    if shortcut_changed {
+        let _ = crate::utils::resolve::register_shortcut().await;
+    }
+    if autostart_changed {
+        let _ = crate::utils::resolve::sync_autostart().await;
+    }
+    if size_changed {
+        let settings = Config::settings().await.data_arc();
+        let _ = crate::utils::resolve::apply_window_size(
+            settings.get_window_width(),
+            settings.get_window_height(),
+        );
+    }
+
+    true
 }
 
 pub async fn patch_settings(patch: &ISettings, need_save_file: bool) -> Result<()> {

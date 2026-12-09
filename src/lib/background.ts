@@ -1,5 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 
+import { markUiPreferenceChange } from './ui-stamp';
+
 /** 随应用打包的默认背景视频（public/backgrounds，跟着安装包一起发）。 */
 export const DEFAULT_BACKGROUND_SRC =
   '/backgrounds/v1gubnp8gkghs4kajwwefs7u8a8f.mp4';
@@ -40,6 +42,8 @@ const read = (key: string, fallback: string) => {
 const write = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value);
+    // 界面里改过外观，记下时间：AI 写的旧配置不该在下次启动时盖回来
+    markUiPreferenceChange();
   } catch {
     // 隐私模式 / 存储被禁用时静默降级，不影响界面
   }

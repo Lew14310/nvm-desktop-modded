@@ -170,3 +170,73 @@
 .nvmd-launcher-ext {
   font-variant-numeric: tabular-nums;
 }
+
+/* 快捷键唤起时压在搜索栏上方的「常用软件」快捷条。
+   比搜索栏轻一层：单条半透明药丸，不铺整块玻璃，背景视频还能看见。
+   36 + 4 的间隙 + 搜索栏 56 = 后端 LAUNCHER_HEIGHT 的 96。 */
+.nvmd-favs {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 0 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.nvmd-favs::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-fav {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  max-width: 10.5rem;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.nvmd-fav:hover {
+  background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  border-color: color-mix(in oklab, var(--border) 65%, transparent);
+}
+.nvmd-fav:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--primary) 55%, transparent);
+  outline-offset: 1px;
+}
+/* 置顶的那几个带一圈主题色，扫一眼就知道哪些是钉住的 */
+.nvmd-fav-pinned {
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+.nvmd-fav-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nvmd-fav-ext {
+  color: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
+  font-size: 10px;
+}
+.nvmd-fav-kbd {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 95%, transparent);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}

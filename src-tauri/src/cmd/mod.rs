@@ -10,6 +10,7 @@ pub mod git;
 pub mod group;
 pub mod jdk;
 pub mod launcher;
+pub mod launcher_icon;
 pub mod memo;
 pub mod node;
 pub mod novel;

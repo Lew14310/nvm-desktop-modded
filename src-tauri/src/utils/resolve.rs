@@ -25,12 +25,15 @@ const TOGGLE_GUARD_MS: u64 = 300;
 const PANEL_HIDE_ANIM_MS: u64 = 220;
 /// 面板显示时前端要播进场动画
 pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
+/// 设置被另一个进程（MCP）改过，界面该重拉了
+pub const SETTINGS_CHANGED_EVENT: &str = "nvmd-settings-changed";
 /// 面板即将隐藏，前端先播退场动画
 pub const PANEL_LEAVING_EVENT: &str = "nvmd-panel-leaving";
 /// 告诉前端这次是谁唤起的：true = 快捷键（顶部多一条搜索栏），false = 托盘
 pub const PANEL_MODE_EVENT: &str = "nvmd-panel-mode";
-/// 快捷键模式下顶部搜索栏的高度（逻辑像素），必须与前端 `.nvmd-launcher` 一致
-const LAUNCHER_HEIGHT: f64 = 56.0;
+/// 快捷键模式下顶部搜索区的高度（逻辑像素）：常用软件条 36 + 搜索栏 56 + 间隙 4，
+/// 必须与前端 `.nvmd-favs` + `.nvmd-launcher` 的实际高度一致
+const LAUNCHER_HEIGHT: f64 = 96.0;
 
 static LAST_HIDDEN_MS: AtomicU64 = AtomicU64::new(0);
 /// 退场动画正在播，防止重复触发导致窗口藏不掉
@@ -67,6 +70,34 @@ pub fn resolve_setup_async() {
         // tary
         logging_error!(Type::Setup, tray::Tray::global().init().await);
         logging_error!(Type::Setup, tray::Tray::global().update_part().await);
+
+        // 设置热更新：AI 从 MCP 改了 setting.json，界面不用重启就能看到
+        watch_settings();
+    });
+}
+
+/// 轮询 setting.json 的修改时间，一变就合进内存并通知界面重拉。
+///
+/// 用轮询而不是文件监听：三个平台行为一致，setting.json 只有几 KB，
+/// 一次 metadata 大约几十微秒，比多引一个跨平台监听库划算。
+/// 面板藏着的时候降到 5 秒一次——这时用户看不见界面，而唤出面板本身会
+/// 立刻对一次账（`nvmd-panel-shown`），所以不会漏。
+fn watch_settings() {
+    AsyncHandler::spawn(|| async {
+        loop {
+            let visible = handle::Handle::global()
+                .get_main_window()
+                .and_then(|window| window.is_visible().ok())
+                .unwrap_or(false);
+            tokio::time::sleep(Duration::from_millis(if visible { 800 } else { 5000 })).await;
+
+            let changed = crate::core::setting::refresh_from_disk().await;
+            if changed {
+                if let Some(window) = handle::Handle::global().get_main_window() {
+                    let _ = window.emit(SETTINGS_CHANGED_EVENT, ());
+                }
+            }
+        }
     });
 }
 
@@ -458,11 +489,14 @@ fn position_panel_centered(
 pub async fn sync_autostart() -> Result<()> {
     use tauri_plugin_autostart::ManagerExt;
 
-    let enabled = Config::settings()
-        .await
-        .data_arc()
-        .get_enable_autostart();
-    let manager = handle::Handle::app_handle().autolaunch();
+    let enabled = Config::settings().await.data_arc().get_enable_autostart();
+    // Headless (MCP) runs cannot touch the OS autostart entry; the saved value
+    // is applied by `sync_autostart` on the next GUI launch.
+    let Some(app_handle) = handle::Handle::try_app_handle() else {
+        logging!(info, Type::Setup, "Autostart saved, applies on next launch");
+        return Ok(());
+    };
+    let manager = app_handle.autolaunch();
     let current = manager.is_enabled().unwrap_or(false);
     if current == enabled {
         return Ok(());
@@ -487,7 +521,12 @@ pub async fn register_shortcut() -> Result<()> {
         .trim()
         .to_string();
 
-    let app_handle = handle::Handle::app_handle();
+    // Headless (MCP) runs have no Tauri context to bind a shortcut to. The value
+    // is already persisted, so the GUI picks it up on the next launch.
+    let Some(app_handle) = handle::Handle::try_app_handle() else {
+        logging!(info, Type::Setup, "Shortcut saved, applies on next launch");
+        return Ok(());
+    };
     let manager = app_handle.global_shortcut();
     // 改绑前先清空，避免旧组合键残留
     let _ = manager.unregister_all();

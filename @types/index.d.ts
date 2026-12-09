@@ -69,6 +69,19 @@ declare global {
       port?: string;
     }
 
+    /** 外观偏好：平时存在 webview 本地存储，AI 通过 MCP 写这份配置 */
+    interface UiPreferences {
+      /** 毫秒时间戳，窗口只应用比自己更新的值 */
+      updated_at?: number;
+      base_color?: string;
+      theme?: string;
+      radius?: string;
+      background_enabled?: boolean;
+      panel_alpha?: number;
+      card_alpha?: number;
+      blur?: number;
+    }
+
     interface Setting {
       closer: Closer;
       coder: string;
@@ -93,6 +106,8 @@ declare global {
       window_height?: number;
       /** 全局快捷键，加速键格式如 `Alt+Space`；空串表示关闭 */
       shortcut?: string;
+      /** AI 写入的外观偏好，下次启动窗口时应用 */
+      ui?: UiPreferences;
     }
 
     // type UpdateInfo = ElectronUpdateInfo | "update-not-available";
@@ -133,6 +148,19 @@ declare global {
       /** 'app' | 'doc' */
       kind: string;
       ext: string;
+      /** 打开过几次，决定排序 */
+      count: number;
+      pinned: boolean;
+      /** 面板内快捷键（如 "alt+1"），空串表示没设 */
+      shortcut: string;
+      /** PNG data URL，取不到图标时为 null */
+      icon?: string | null;
+    }
+
+    /** 常用软件 + 面板内快捷键开关 */
+    interface LauncherOverview {
+      hotkeys: boolean;
+      apps: Nvmd.LauncherHit[];
     }
 
     interface PInfo {

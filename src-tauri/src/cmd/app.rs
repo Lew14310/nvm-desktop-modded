@@ -31,6 +31,14 @@ pub fn open_env_variables() -> CmdResult<()> {
     app::open_env_variables().stringify_err()
 }
 
+/// absolute path of the running executable, used to render the MCP config
+#[tauri::command]
+pub fn get_exe_path() -> CmdResult<String> {
+    std::env::current_exe()
+        .map(|path| path.to_string_lossy().to_string())
+        .stringify_err()
+}
+
 /// apply the tray panel size immediately (validated + clamped by resolve)
 #[tauri::command]
 pub fn set_window_size(width: f64, height: f64) -> CmdResult<()> {

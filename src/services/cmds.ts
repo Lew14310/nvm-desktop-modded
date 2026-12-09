@@ -16,6 +16,35 @@ export function launcherOpen(path: string) {
 }
 
 /**
+ * @description: 常用软件（按置顶 + 打开次数排序）与面板内快捷键开关
+ * @param {number} limit 0 表示不限
+ */
+export function launcherOverview(limit = 0) {
+  return invoke<Nvmd.LauncherOverview>('launcher_overview', { limit });
+}
+
+/**
+ * @description: 置顶 / 取消置顶
+ */
+export function launcherPin(path: string, pinned: boolean) {
+  return invoke<void>('launcher_pin', { path, pinned });
+}
+
+/**
+ * @description: 设置某条程序的面板内快捷键；传空串清除
+ */
+export function launcherSetShortcut(path: string, keys: string) {
+  return invoke<void>('launcher_set_shortcut', { path, keys });
+}
+
+/**
+ * @description: 面板内快捷键总开关
+ */
+export function launcherSetHotkeys(enabled: boolean) {
+  return invoke<void>('launcher_set_hotkeys', { enabled });
+}
+
+/**
  * @description: Get app settings data
  * @return {Promise<Nvmd.Setting>} Promise-Nvmd.Setting
  */
@@ -431,6 +460,14 @@ export function quitApp() {
  */
 export function openEnvVariables() {
   return invoke<void>('open_env_variables');
+}
+
+/**
+ * @description: Absolute path of the running executable (used for the MCP config)
+ * @returns {Promise<string>}
+ */
+export function getExePath() {
+  return invoke<string>('get_exe_path');
 }
 
 /**

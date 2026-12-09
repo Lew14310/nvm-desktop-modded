@@ -1,26 +1,30 @@
 import { Button } from '@/components/ui';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import {
-  AppWindow,
   BookOpen,
   Coffee,
-  FileText,
   FolderGit2,
   NotebookPen,
   Search,
   Settings,
   Star,
   Terminal,
-  Variable,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { listen } from '@tauri-apps/api/event';
-import { cn, getSystem } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import {
   applyBackgroundAlpha,
   backgroundState,
@@ -29,13 +33,15 @@ import {
 import { getCurrent } from '@/services/api';
 import {
   launcherOpen,
+  launcherOverview,
   launcherSearch,
-  openEnvVariables,
 } from '@/services/cmds';
+import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
 import { useAppContext } from '@/app-context';
 import { NavPosition } from '@/types';
 import { useTranslation } from 'react-i18next';
 import Onboarding from './onboarding';
+import { LauncherGlyph } from './launcher-glyph';
 
 // Each panel is its own sheet of glass over the OS-frosted window behind it.
 const surfaceClassName = 'glass-panel';
@@ -130,6 +136,55 @@ const Home: React.FC = () => {
   const [launcherActive, setLauncherActive] = useState(0);
   const launcherSeq = useRef(0); // 乱序保护：只认最后一次查询的结果
 
+  // 常用软件（按置顶 + 打开次数排序，最多 10 条）：头部快捷条和面板内快捷键共用
+  const [favorites, setFavorites] = useState<Nvmd.LauncherHit[]>([]);
+  const [hotkeysOn, setHotkeysOn] = useState(true);
+
+  const refreshFavorites = useCallback(async () => {
+    try {
+      const overview = await launcherOverview(10);
+      setFavorites(overview.apps);
+      setHotkeysOn(overview.hotkeys);
+    } catch {
+      // 读不到记录就当没有常用软件，不影响搜索
+    }
+  }, []);
+
+  /** 从快捷条 / 快捷键打开：同样要刷新计数，否则排序跟不上 */
+  const openFavorite = useCallback(
+    async (path: string) => {
+      try {
+        await launcherOpen(path);
+      } catch {
+        toast.error(t('Launcher-Open-Failed'));
+      }
+      void refreshFavorites();
+    },
+    [refreshFavorites, t],
+  );
+
+  // 面板内快捷键：只在这个 webview 有焦点时才收事件，面板收起后按键归别的程序
+  useEffect(() => {
+    if (!shortcutMode || !hotkeysOn) return;
+    const map = new Map<string, string>();
+    for (const app of favorites) {
+      if (app.shortcut) map.set(app.shortcut, app.path);
+    }
+    if (!map.size) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const combo = comboFromEvent(event);
+      if (!combo) return;
+      const path = map.get(combo);
+      if (!path) return;
+      event.preventDefault();
+      setLauncherQuery('');
+      setLauncherHits([]);
+      void openFavorite(path);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shortcutMode, hotkeysOn, favorites, openFavorite]);
+
   useEffect(() => {
     const query = launcherQuery.trim();
     // 空查询不发起搜索；结果/选中项的清空由事件回调（输入、唤起、打开）负责。
@@ -149,10 +204,12 @@ const Home: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [launcherQuery, shortcutMode]);
 
-  // 打开结果：用系统默认方式，随后清空查询并收起面板。
+  // 打开结果：用系统默认方式，随后清空查询；计数变了顺手刷新头部快捷条
   const openHit = (hit?: Nvmd.LauncherHit) => {
     if (!hit) return;
-    launcherOpen(hit.path).catch(() => toast.error(t('Launcher-Open-Failed')));
+    launcherOpen(hit.path)
+      .catch(() => toast.error(t('Launcher-Open-Failed')))
+      .finally(() => void refreshFavorites());
     setLauncherQuery('');
     setLauncherHits([]);
   };
@@ -197,6 +254,8 @@ const Home: React.FC = () => {
         setLauncherQuery('');
         setLauncherHits([]);
         setLauncherActive(0);
+        // 计数/置顶可能刚在设置页改过，唤起时对一次账
+        void refreshFavorites();
       }
     })
       .then(keep)
@@ -214,7 +273,7 @@ const Home: React.FC = () => {
       disposed = true;
       offs.forEach((off) => off());
     };
-  }, []);
+  }, [refreshFavorites]);
 
   // 动态背景：主题抽屉改视频/透明度/开关后通过自定义事件通知这里。
   const [bgState, setBgState] = useState(backgroundState);
@@ -334,6 +393,41 @@ const Home: React.FC = () => {
             )}
             {shortcutMode && (
               <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
+                {/* 常用软件快捷条：按置顶 + 打开次数排，最多 10 个。
+                    放在搜索框上方，鼠标点或按各自快捷键都能直接开。 */}
+                {favorites.length > 0 && (
+                  <div className='nvmd-favs'>
+                    {favorites.map((app) => (
+                      <button
+                        key={app.path}
+                        type='button'
+                        title={
+                          app.shortcut
+                            ? `${app.path}\n${formatCombo(app.shortcut)}`
+                            : app.path
+                        }
+                        onClick={() => void openFavorite(app.path)}
+                        className={cn(
+                          'nvmd-fav',
+                          app.pinned && 'nvmd-fav-pinned',
+                        )}
+                      >
+                        <LauncherGlyph hit={app} className='size-[18px]' />
+                        <span className='nvmd-fav-name'>
+                          {app.name}
+                          {app.ext && (
+                            <span className='nvmd-fav-ext'>.{app.ext}</span>
+                          )}
+                        </span>
+                        {app.shortcut && (
+                          <kbd className='nvmd-fav-kbd'>
+                            {formatCombo(app.shortcut)}
+                          </kbd>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className='glass-panel nvmd-launcher relative flex h-14 w-full items-center px-4'>
                   <Search
                     className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
@@ -371,9 +465,11 @@ const Home: React.FC = () => {
                   </span>
                 </div>
 
-                {/* 结果下拉：程序在前、文档在后，绝对定位浮在内容之上 */}
+                {/* 结果下拉：程序在前、文档在后，绝对定位浮在内容之上。
+                    不挂 glass-panel：无背景模式下 .nvmd-clear-bg .glass-panel
+                    会把底色清成透明，结果直接压在收藏卡片上读不清。 */}
                 {launcherQuery.trim() && (
-                  <div className='nvmd-launcher-results glass-panel absolute inset-x-0 top-full mt-1 max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain rounded-xl p-1.5'>
+                  <div className='nvmd-launcher-results absolute inset-x-0 top-full mt-1 max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain rounded-xl p-1.5'>
                     {launcherHits.length === 0 ? (
                       <div className='px-3 py-6 text-center text-xs text-muted-foreground'>
                         {t('Launcher-No-Result')}
@@ -385,7 +481,6 @@ const Home: React.FC = () => {
                           hit.kind === 'app' && prev?.kind !== 'app';
                         const showDocLabel =
                           hit.kind === 'doc' && prev?.kind !== 'doc';
-                        const Icon = hit.kind === 'app' ? AppWindow : FileText;
                         return (
                           <Fragment key={`${hit.kind}:${hit.path}`}>
                             {(showAppLabel || showDocLabel) && (
@@ -406,13 +501,21 @@ const Home: React.FC = () => {
                                   : 'text-foreground/80 hover:bg-foreground/5',
                               )}
                             >
-                              <Icon
-                                className='size-4 shrink-0 text-muted-foreground'
-                                strokeWidth={1.7}
-                              />
+                              <LauncherGlyph hit={hit} />
                               <span className='min-w-0 flex-1 truncate'>
                                 {hit.name}
                               </span>
+                              {hit.pinned && (
+                                <Star
+                                  className='size-3 shrink-0 fill-current text-primary/70'
+                                  aria-hidden='true'
+                                />
+                              )}
+                              {hit.shortcut && (
+                                <kbd className='nvmd-launcher-kbd shrink-0 text-[10px]'>
+                                  {formatCombo(hit.shortcut)}
+                                </kbd>
+                              )}
                               <span className='nvmd-launcher-ext shrink-0 text-[10px] text-muted-foreground/60'>
                                 {hit.ext.toUpperCase()}
                               </span>
@@ -481,12 +584,14 @@ function activeNavKey(pathname: string): NavKey {
   if (pathname.startsWith('/memos')) return 'memo';
   if (pathname.startsWith('/cloud-project')) return 'cloudProject';
   if (pathname.startsWith('/jdk')) return 'jdk';
-  // 主题 / 提示 / 配置 是「设置」的二级菜单，一级高亮都落在设置上
+  // 主题 / 提示 / 配置 / AI 联动 / 收藏夹配置 是「设置」的二级菜单，一级高亮都落在设置上
   if (
     pathname.startsWith('/setting') ||
     pathname.startsWith('/theme') ||
     pathname.startsWith('/tip') ||
-    pathname.startsWith('/configuration')
+    pathname.startsWith('/configuration') ||
+    pathname.startsWith('/mcp') ||
+    pathname.startsWith('/launcher')
   )
     return 'setting';
   return 'node';
@@ -565,7 +670,6 @@ function NavList({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const platform = getSystem();
   const horizontal = orientation === 'horizontal';
   const scrollerRef = useTopWheelScroll<HTMLDivElement>(horizontal);
 
@@ -663,10 +767,7 @@ function NavList({
     // scrollerRef 是 useRef 拿的稳定对象，进依赖只是为了让 lint 满意
   }, [activeNav, horizontal, scrollerRef]);
 
-  const items: NavItem[] =
-    platform === 'windows'
-      ? [...NAV_ITEMS, { key: 'env-vars', label: 'Env-Vars', icon: Variable }]
-      : NAV_ITEMS;
+  const items: NavItem[] = NAV_ITEMS;
 
   return (
     <div
@@ -695,17 +796,8 @@ function NavList({
         const selected = activeNav === key;
         const text = literal ? label : t(label);
 
-        const handleClick = async () => {
-          if (path) {
-            navigate(path);
-            return;
-          }
-          // 环境变量是动作项，不跳路由
-          try {
-            await openEnvVariables();
-          } catch (error) {
-            toast.error(t('Env-Vars-Failed'), { description: String(error) });
-          }
+        const handleClick = () => {
+          if (path) navigate(path);
         };
 
         return (
@@ -717,7 +809,7 @@ function NavList({
             title={text}
             variant='ghost'
             size='sm'
-            onClick={() => void handleClick()}
+            onClick={handleClick}
             className={cn(
               'relative z-10 h-9 shrink-0 justify-start gap-2 rounded-lg px-3 text-xs',
               'font-medium tracking-wide whitespace-nowrap transition-colors',

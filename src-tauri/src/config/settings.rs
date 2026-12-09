@@ -6,6 +6,83 @@ use crate::{
 use anyhow::Result;
 use get_node::Proxy;
 use serde::{Deserialize, Serialize};
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::UNIX_EPOCH,
+};
+
+/// 最近一次确认「内存里的设置与 setting.json 一致」时，该文件的修改时间（毫秒）。
+///
+/// 界面进程是常驻的，而 MCP 是另一个进程。少了这个戳，GUI 会一直用启动时读进
+/// 内存的旧设置，表现就是「AI 已经改成英文了，界面还是中文」。
+static SETTINGS_STAMP: AtomicU64 = AtomicU64::new(0);
+
+/// setting.json 的修改时间（毫秒）；文件不存在或读不到属性时为 0
+fn disk_stamp() -> u64 {
+    let Ok(path) = dirs::settings_path() else {
+        return 0;
+    };
+    std::fs::metadata(path)
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Appearance preferences that normally live in the webview's local storage.
+///
+/// The MCP server cannot reach webview storage, so it writes them here instead.
+/// The window keeps its own copy plus an `updated_at` stamp and only applies
+/// this block when it is newer, which makes "AI changed it" and "user changed
+/// it in the GUI" both end up as last-writer-wins without a feedback loop.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct UiPreferences {
+    /// millisecond timestamp of the last write; the window compares against it
+    pub updated_at: Option<u64>,
+
+    /// base colour preset, e.g. `neutral`, `zinc`, `claude`
+    pub base_color: Option<String>,
+
+    /// accent preset, e.g. `red`, `blue`, `emerald`
+    pub theme: Option<String>,
+
+    /// corner radius, e.g. `0`, `0.45rem`, `0.625rem`, `0.875rem`
+    pub radius: Option<String>,
+
+    /// background video on/off
+    pub background_enabled: Option<bool>,
+
+    /// panel opacity 0-100
+    pub panel_alpha: Option<u8>,
+
+    /// card opacity 0-100
+    pub card_alpha: Option<u8>,
+
+    /// glass blur radius in px, 0-60
+    pub blur: Option<u8>,
+}
+
+impl UiPreferences {
+    fn merge(&mut self, patch: &Self) {
+        macro_rules! merge {
+            ($key:tt) => {
+                if patch.$key.is_some() {
+                    self.$key = patch.$key.clone();
+                }
+            };
+        }
+
+        merge!(updated_at);
+        merge!(base_color);
+        merge!(theme);
+        merge!(radius);
+        merge!(background_enabled);
+        merge!(panel_alpha);
+        merge!(card_alpha);
+        merge!(blur);
+    }
+}
 
 #[derive(Default, Debug, Clone, Deserialize, Serialize)]
 pub struct ISettings {
@@ -84,6 +161,9 @@ pub struct ISettings {
     /// global shortcut that pops the panel near the middle of the screen.
     /// Empty string disables it. Accelerator format, e.g. `Alt+Space`.
     pub shortcut: Option<String>,
+
+    /// appearance override written by the MCP server; applied on next launch
+    pub ui: Option<UiPreferences>,
 }
 
 #[cfg(windows)]
@@ -196,7 +276,32 @@ impl ISettings {
     }
 
     pub async fn save_file(&self) -> Result<()> {
-        help::save_json(&dirs::settings_path()?, self, None).await
+        let result = help::save_json(&dirs::settings_path()?, self, None).await;
+        if result.is_ok() {
+            Self::mark_disk_stamp();
+        }
+        result
+    }
+
+    /// 记下「当前内存值与磁盘一致」，避免自己刚保存又被当成外部改动
+    pub fn mark_disk_stamp() {
+        SETTINGS_STAMP.store(disk_stamp(), Ordering::Relaxed);
+    }
+
+    /// 磁盘上的 setting.json 比内存新时返回新值，否则 `None`。
+    ///
+    /// 直接解析而不是走 `new()`：`new()` 解析失败会回退成默认模板，那会把用户
+    /// 刚写一半的文件当成空配置，宁可不刷新也不要丢设置。
+    pub async fn read_if_newer() -> Option<Self> {
+        let stamp = disk_stamp();
+        if stamp == 0 || stamp <= SETTINGS_STAMP.load(Ordering::Relaxed) {
+            return None;
+        }
+        let path = dirs::settings_path().ok()?;
+        let text = tokio::fs::read_to_string(path).await.ok()?;
+        let fresh: Self = serde_json::from_str(&text).ok()?;
+        SETTINGS_STAMP.store(stamp, Ordering::Relaxed);
+        Some(fresh)
     }
 
     /// 开机自启动；老配置缺字段时默认开启
@@ -270,6 +375,15 @@ impl ISettings {
         patch!(window_width);
         patch!(window_height);
         patch!(shortcut);
+
+        // appearance is field-level merged: an AI may change only the accent
+        // colour without wiping the opacity values that are already stored
+        if let Some(ui) = &patch.ui {
+            match &mut self.ui {
+                Some(current) => current.merge(ui),
+                None => self.ui = Some(ui.clone()),
+            }
+        }
     }
 }
 
@@ -296,6 +410,7 @@ pub struct ISettingsResponse {
     pub window_width: Option<f64>,
     pub window_height: Option<f64>,
     pub shortcut: Option<String>,
+    pub ui: Option<UiPreferences>,
 }
 
 impl From<ISettings> for ISettingsResponse {
@@ -322,6 +437,7 @@ impl From<ISettings> for ISettingsResponse {
             window_width: settings.window_width,
             window_height: settings.window_height,
             shortcut: settings.shortcut,
+            ui: settings.ui,
         }
     }
 }

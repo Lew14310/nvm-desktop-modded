@@ -1,6 +1,7 @@
 mod cmd;
 mod config;
 mod core;
+mod mcp;
 mod process;
 mod utils;
 
@@ -14,6 +15,12 @@ use once_cell::sync::OnceCell;
 use tauri::{AppHandle, Manager};
 
 pub static APP_HANDLE: OnceCell<AppHandle> = OnceCell::new();
+
+/// Start as a stdio MCP server. This path must not initialize any Tauri GUI
+/// resources because stdout is reserved for the MCP JSON-RPC protocol.
+pub fn run_mcp() -> anyhow::Result<()> {
+    mcp::run()
+}
 
 pub fn run() {
     // Test builds must never fall back to the user's ~/.nvmd directory.
@@ -174,11 +181,16 @@ pub fn run() {
             // launcher (system app / document search)
             cmd::launcher::launcher_search,
             cmd::launcher::launcher_open,
+            cmd::launcher::launcher_overview,
+            cmd::launcher::launcher_pin,
+            cmd::launcher::launcher_set_shortcut,
+            cmd::launcher::launcher_set_hotkeys,
             // app
             cmd::app::open_dir,
             cmd::app::restart,
             cmd::app::exit_app,
             cmd::app::open_env_variables,
+            cmd::app::get_exe_path,
             cmd::app::set_window_size,
             cmd::app::get_system_theme,
         ]);

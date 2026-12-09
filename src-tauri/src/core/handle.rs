@@ -30,6 +30,13 @@ impl Handle {
         APP_HANDLE.get().expect("App handle not initialized")
     }
 
+    /// Same as [`Handle::app_handle`] but returns `None` when no Tauri runtime
+    /// exists. The `--mcp` entry point runs without any GUI, so every optional
+    /// side effect (tray refresh, progress events) must go through this.
+    pub fn try_app_handle() -> Option<&'static AppHandle> {
+        APP_HANDLE.get()
+    }
+
     pub fn set_is_exiting(&self) {
         self.is_exiting.store(true, Ordering::Release);
     }
