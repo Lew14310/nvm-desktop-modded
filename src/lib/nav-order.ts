@@ -11,6 +11,21 @@
 type NavLike = { key: string };
 
 /**
+ * 首次启动（配置里还没有 nav_hidden）时默认隐藏的菜单。
+ *
+ * 只对「从未动过显隐开关」的用户生效：用户一旦在设置里拨过任何一项，
+ * 存下来的就是完整列表（哪怕空数组），此后一律以存盘为准——
+ * 所以 `resolveHidden` 不能写成 `hidden ?? DEFAULT` 之外的合并逻辑，
+ * 否则用户手动打开的小说会又被默认值压回去。
+ */
+export const DEFAULT_HIDDEN_NAV = ['novel'];
+
+/** 配置里的显隐列表 → 实际生效的隐藏键 */
+export function resolveHidden(hidden?: string[] | null): string[] {
+  return hidden ?? DEFAULT_HIDDEN_NAV;
+}
+
+/**
  * @param items  内置顺序
  * @param order  用户顺序（可缺省，缺省即内置顺序）
  * @param hidden 要隐藏的键

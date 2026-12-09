@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PageHeader } from '@/components/page-header';
 import { Button, Switch } from '@/components/ui';
-import { moveKey, resolveNav } from '@/lib/nav-order';
+import { moveKey, resolveHidden, resolveNav } from '@/lib/nav-order';
 import { cn } from '@/lib/utils';
 import { useAppContext } from '@/app-context';
 import { NAV_ITEMS } from './nav-items';
@@ -21,7 +21,7 @@ function NavSettingsPage() {
 
   // 全量清单（含已隐藏的），隐藏项在下面标灰但仍然可以调位置
   const ordered = resolveNav(NAV_ITEMS, settings.nav_order, null);
-  const hidden = new Set(settings.nav_hidden ?? []);
+  const hidden = new Set(resolveHidden(settings.nav_hidden));
   const visible = ordered.filter((item) => !hidden.has(item.key));
   // 兜底：配置里指向的项被隐藏/删掉时，落到第一个可见项
   const defaultNav =

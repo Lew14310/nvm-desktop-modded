@@ -64,7 +64,6 @@ export const overviewModules: {
   { icon: FolderGit2, label: 'cloudProject' },
   { icon: NotebookPen, label: 'memo' },
   { icon: Wrench, label: 'Tools' },
-  { icon: BookOpen, label: 'novel' },
   { icon: Settings2, label: 'Setting' },
 ];
 

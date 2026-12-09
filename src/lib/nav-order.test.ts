@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { moveKey, resolveNav } from './nav-order.ts';
+import {
+  DEFAULT_HIDDEN_NAV,
+  moveKey,
+  resolveHidden,
+  resolveNav,
+} from './nav-order.ts';
 
 const ITEMS = [
   { key: 'bookmark' },
@@ -59,6 +64,24 @@ describe('resolveNav', () => {
     expect(
       resolveNav(ITEMS, null, ['bookmark', 'node', 'jdk', 'memo']),
     ).toEqual([]);
+  });
+});
+
+describe('resolveHidden', () => {
+  test('从未配置过时走默认隐藏（小说）', () => {
+    expect(resolveHidden()).toEqual(DEFAULT_HIDDEN_NAV);
+    expect(resolveHidden(null)).toEqual(DEFAULT_HIDDEN_NAV);
+    expect(resolveHidden(undefined)).toContain('novel');
+  });
+
+  // 回归点：写成 `hidden?.length ? hidden : DEFAULT` 会让「手动打开小说」
+  // 存下的空数组被默认值压回去，小说永远打不开
+  test('空数组是用户明确要求全显示，不被默认值覆盖', () => {
+    expect(resolveHidden([])).toEqual([]);
+  });
+
+  test('存了列表就按列表来', () => {
+    expect(resolveHidden(['memo'])).toEqual(['memo']);
   });
 });
 

@@ -27,7 +27,7 @@ import {
 } from '@/services/cmds';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
-import { resolveNav } from '@/lib/nav-order';
+import { resolveHidden, resolveNav } from '@/lib/nav-order';
 import { useAppContext } from '@/app-context';
 import { NavPosition } from '@/types';
 import { useTranslation } from 'react-i18next';
@@ -72,11 +72,23 @@ const Home: React.FC = () => {
     bootNavRef.current = true;
     const key = settings.default_nav?.trim();
     if (!key) return;
-    const target = NAV_ITEMS.find((item) => item.key === key && item.path);
+    // 默认页可能被隐藏规则挡掉（例如以前把小说设成了默认页），落到第一个可见页
+    const visible = resolveNav(
+      NAV_ITEMS,
+      settings.nav_order,
+      resolveHidden(settings.nav_hidden),
+    ).filter((item) => item.path);
+    const target = visible.find((item) => item.key === key) ?? visible[0];
     if (target?.path && target.path !== pathname) {
       navigate(target.path, { replace: true });
     }
-  }, [navigate, pathname, settings.default_nav]);
+  }, [
+    navigate,
+    pathname,
+    settings.default_nav,
+    settings.nav_order,
+    settings.nav_hidden,
+  ]);
 
   // Replay the enter animation on every page switch. The wrapper is keyed by
   // the top-level nav key only, so tabs inside a page (node 的版本/已安装/项目/分组)
@@ -733,11 +745,11 @@ function NavList({
     // scrollerRef 是 useRef 拿的稳定对象，进依赖只是为了让 lint 满意
   }, [activeNav, horizontal, scrollerRef]);
 
-  // 顺序/显隐来自设置；没配过就是内置顺序、全部显示
+  // 顺序/显隐来自设置；没配过就是内置顺序 + 默认隐藏项（见 lib/nav-order）
   const items: NavItem[] = resolveNav(
     NAV_ITEMS,
     settings.nav_order,
-    settings.nav_hidden,
+    resolveHidden(settings.nav_hidden),
   );
 
   return (
