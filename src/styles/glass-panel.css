@@ -183,6 +183,8 @@
   padding: 0 12px;
   overflow-x: auto;
   overflow-y: hidden;
+  /* preventDefault 之外再兜一层：滚到两端别触发外层的连锁滚动 */
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .nvmd-favs::-webkit-scrollbar {
