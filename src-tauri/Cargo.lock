@@ -3465,7 +3465,7 @@ dependencies = [
 
 [[package]]
 name = "nvm-desktop"
-version = "2.3.2"
+version = "2.3.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
