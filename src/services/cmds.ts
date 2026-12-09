@@ -45,6 +45,14 @@ export function launcherSetHotkeys(enabled: boolean) {
 }
 
 /**
+ * @description: 面板外（全局）快捷键开关
+ * @return 没能注册上的组合键，通常是被别的程序占用
+ */
+export function launcherSetGlobalHotkeys(enabled: boolean) {
+  return invoke<string[]>('launcher_set_global_hotkeys', { enabled });
+}
+
+/**
  * @description: Get app settings data
  * @return {Promise<Nvmd.Setting>} Promise-Nvmd.Setting
  */

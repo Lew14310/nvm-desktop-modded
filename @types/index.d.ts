@@ -166,6 +166,8 @@ declare global {
     /** 常用软件 + 面板内快捷键开关 */
     interface LauncherOverview {
       hotkeys: boolean;
+      /** 面板收起后快捷键是否仍然生效（注册为系统全局键） */
+      globalHotkeys: boolean;
       apps: Nvmd.LauncherHit[];
     }
 

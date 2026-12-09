@@ -1,11 +1,14 @@
 use super::{CmdResult, StringifyErr};
+use crate::logging;
 // 注意别名：`dirs` 这个 crate 自己也在用（desktop_dir / document_dir）
 use crate::utils::dirs as nvmd_dirs;
+use crate::utils::logging::Type;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 /// 一条启动器搜索结果。程序（exe/lnk）永远排在文档前面，前端按 kind 分组渲染。
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +63,10 @@ pub struct LauncherStore {
     /// 面板内的自定义快捷键总开关
     #[serde(default = "default_true")]
     pub hotkeys: bool,
+    /// 面板收起后是否也算数（注册成系统级全局键）。
+    /// 默认关：全局键会和别的程序抢，得让用户自己点头。
+    #[serde(default)]
+    pub global_hotkeys: bool,
 }
 
 fn default_true() -> bool {
@@ -73,6 +80,7 @@ impl Default for LauncherStore {
             pinned: Vec::new(),
             shortcuts: HashMap::new(),
             hotkeys: true,
+            global_hotkeys: false,
         }
     }
 }
@@ -82,6 +90,8 @@ impl Default for LauncherStore {
 #[serde(rename_all = "camelCase")]
 pub struct LauncherOverview {
     pub hotkeys: bool,
+    /// 面板收起后快捷键是否仍然生效
+    pub global_hotkeys: bool,
     pub apps: Vec<LauncherHit>,
 }
 
@@ -426,6 +436,7 @@ pub fn launcher_overview(limit: usize) -> CmdResult<LauncherOverview> {
 
     Ok(LauncherOverview {
         hotkeys: store.hotkeys,
+        global_hotkeys: store.global_hotkeys,
         apps,
     })
 }
@@ -455,7 +466,10 @@ pub fn launcher_set_shortcut(path: String, keys: String) -> CmdResult {
     } else {
         store.shortcuts.insert(key, combo);
     }
-    write_store(&store)
+    write_store(&store)?;
+    // 面板外开关开着的话，改键要立刻换成新组合，不能等下次启动
+    sync_global_shortcuts_if_gui();
+    Ok(())
 }
 
 /// 面板内快捷键总开关
@@ -463,7 +477,172 @@ pub fn launcher_set_shortcut(path: String, keys: String) -> CmdResult {
 pub fn launcher_set_hotkeys(enabled: bool) -> CmdResult {
     let mut store = read_store()?;
     store.hotkeys = enabled;
-    write_store(&store)
+    write_store(&store)?;
+    // 总开关关掉时全局那份也要一起摘掉
+    sync_global_shortcuts_if_gui();
+    Ok(())
+}
+
+/// 面板外（全局）快捷键开关。返回没能注册上的组合键，交给设置页提示。
+#[tauri::command]
+pub fn launcher_set_global_hotkeys(enabled: bool) -> CmdResult<Vec<String>> {
+    let mut store = read_store()?;
+    store.global_hotkeys = enabled;
+    write_store(&store)?;
+    match crate::core::handle::Handle::try_app_handle() {
+        Some(app) => Ok(sync_global_shortcuts(app)),
+        // headless（--mcp）没有 Tauri 运行时，值已经落盘，下次开 GUI 时生效
+        None => Ok(Vec::new()),
+    }
+}
+
+// ===== 面板外的全局快捷键 =====
+
+/// 已经注册到系统的收藏快捷键：组合键 → 要打开的路径。
+/// 全局 handler 收到按键后按这张表反查，查不到再交给面板唤起逻辑。
+static GLOBAL_HOTKEYS: Mutex<Vec<(Shortcut, String)>> = Mutex::new(Vec::new());
+
+/// 前端存的 `"ctrl+alt+1"` 转成系统加速键 `"Ctrl+Alt+1"`。
+///
+/// 只有带修饰键的组合才会转：单键注册成全局会把正常输入吞掉。
+/// 转不出来（比如组合里就带 `+`）返回 None，宁可这条不生效也不要注册个错的。
+fn combo_to_accelerator(combo: &str) -> Option<String> {
+    let parts: Vec<&str> = combo.split('+').collect();
+    let (raw_key, modifiers) = parts.split_last()?;
+    // 前端把空格键存成 `"ctrl+ "`，直接 trim 会把它抹成空串，这里先认回来
+    let key = if !raw_key.is_empty() && raw_key.trim().is_empty() {
+        "space"
+    } else {
+        raw_key.trim()
+    };
+    if key.is_empty() || modifiers.is_empty() {
+        return None;
+    }
+
+    let mut out: Vec<String> = Vec::with_capacity(modifiers.len() + 1);
+    for modifier in modifiers {
+        let token = match modifier.trim().to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => "Ctrl",
+            "alt" | "option" => "Alt",
+            "shift" => "Shift",
+            "meta" | "cmd" | "super" => "Super",
+            _ => return None,
+        };
+        out.push(token.to_string());
+    }
+    out.push(accelerator_key(key)?);
+    Some(out.join("+"))
+}
+
+/// 键名映射。解析器本身大小写不敏感，这里只负责把浏览器的 `event.key`
+/// （空格是 `" "`、方向键是 `"arrowup"`）换成它能认的词。
+fn accelerator_key(key: &str) -> Option<String> {
+    let lower = key.to_ascii_lowercase();
+    let token = match lower.as_str() {
+        " " | "space" => "Space".to_string(),
+        "escape" | "esc" => "Esc".to_string(),
+        "enter" | "return" => "Enter".to_string(),
+        "tab" => "Tab".to_string(),
+        "backspace" | "delete" | "insert" | "home" | "end" | "pageup" | "pagedown"
+        | "printscreen" | "up" | "down" | "left" | "right" | "arrowup" | "arrowdown"
+        | "arrowleft" | "arrowright" => {
+            let mut chars = lower.chars();
+            let first = chars.next()?.to_ascii_uppercase();
+            format!("{first}{}", chars.as_str())
+        }
+        _ if lower.chars().count() == 1 => lower.to_ascii_uppercase(),
+        _ if lower.starts_with('f') && lower[1..].parse::<u8>().is_ok() => {
+            lower.to_ascii_uppercase()
+        }
+        _ => return None,
+    };
+    Some(token)
+}
+
+/// 把 store 里的收藏快捷键同步到系统：先摘旧的，再按当前配置注册。
+/// 返回注册失败的组合键（被别的程序占用最常见）。
+pub fn sync_global_shortcuts(app: &tauri::AppHandle) -> Vec<String> {
+    let manager = app.global_shortcut();
+
+    // 逐个注销，不能用 unregister_all——面板唤起键也在同一个 manager 里
+    if let Ok(mut slot) = GLOBAL_HOTKEYS.lock() {
+        for (shortcut, _) in slot.iter() {
+            let _ = manager.unregister(*shortcut);
+        }
+        slot.clear();
+    }
+
+    let Ok(store) = read_store() else {
+        return Vec::new();
+    };
+    if !store.hotkeys || !store.global_hotkeys {
+        return Vec::new();
+    }
+
+    let mut failed = Vec::new();
+    let mut registered = 0usize;
+    for (key, combo) in &store.shortcuts {
+        if combo.is_empty() {
+            continue;
+        }
+        let Some(accelerator) = combo_to_accelerator(combo) else {
+            failed.push(combo.clone());
+            continue;
+        };
+        let Ok(shortcut) = accelerator.parse::<Shortcut>() else {
+            failed.push(combo.clone());
+            continue;
+        };
+        match manager.register(shortcut) {
+            Ok(()) => {
+                // 存原始大小写路径：小写 key 打开也能用，但日志和计数里更可读
+                let target = store
+                    .usage
+                    .get(key)
+                    .map(|usage| usage.path.clone())
+                    .unwrap_or_else(|| key.clone());
+                if let Ok(mut slot) = GLOBAL_HOTKEYS.lock() {
+                    slot.push((shortcut, target));
+                }
+                registered += 1;
+            }
+            Err(_) => failed.push(combo.clone()),
+        }
+    }
+
+    // 只在真有事可说时记一条：排查「按了没反应」首先看这里
+    if registered > 0 || !failed.is_empty() {
+        logging!(
+            info,
+            Type::Setup,
+            true,
+            "Launcher global shortcuts: {registered} registered, {} failed",
+            failed.len()
+        );
+    }
+    failed
+}
+
+/// 有 GUI 就同步一次；headless 模式下静默跳过。
+fn sync_global_shortcuts_if_gui() {
+    if let Some(app) = crate::core::handle::Handle::try_app_handle() {
+        let _ = sync_global_shortcuts(app);
+    }
+}
+
+/// 全局 handler 的入口：命中收藏快捷键就打开对应程序并返回 true。
+pub fn handle_global_shortcut(shortcut: &Shortcut) -> bool {
+    let target = GLOBAL_HOTKEYS.lock().ok().and_then(|slot| {
+        slot.iter()
+            .find(|(registered, _)| registered == shortcut)
+            .map(|(_, path)| path.clone())
+    });
+    let Some(path) = target else {
+        return false;
+    };
+    // 打开失败（程序被卸载等）吞掉即可，用户无感知总比弹错误好
+    let _ = launcher_open(path);
+    true
 }
 
 /// 记一次启动：次数 +1，并补上显示名（索引重建后也能显示）。
@@ -620,5 +799,73 @@ mod tests {
         let score = |h: &LauncherHit| if h.name == "y" { 8 } else { 1 };
         list.sort_by(|a, b| order_by_usage(a, b, score(a), score(b)));
         assert_eq!(list[0].name, "y");
+    }
+
+    // 全局快捷键的串转换：前端存的是 `"ctrl+alt+1"`，系统要 `"Ctrl+Alt+1"`。
+    // 这几个用例都是真实踩过或容易踩的点——空格被 trim 抹掉、方向键名、meta 要映射 Super。
+    #[test]
+    fn combo_to_accelerator_basic() {
+        assert_eq!(
+            combo_to_accelerator("ctrl+alt+1").as_deref(),
+            Some("Ctrl+Alt+1")
+        );
+        assert_eq!(
+            combo_to_accelerator("shift+meta+k").as_deref(),
+            Some("Shift+Super+K")
+        );
+        assert_eq!(
+            combo_to_accelerator("ctrl+escape").as_deref(),
+            Some("Ctrl+Esc")
+        );
+        assert_eq!(
+            combo_to_accelerator("ctrl+arrowup").as_deref(),
+            Some("Ctrl+Arrowup")
+        );
+        assert_eq!(combo_to_accelerator("alt+f5").as_deref(), Some("Alt+F5"));
+    }
+
+    #[test]
+    fn combo_to_accelerator_space_key() {
+        // 前端把空格存成 `"ctrl+ "`（event.key 就是一个空格）
+        assert_eq!(
+            combo_to_accelerator("ctrl+ ").as_deref(),
+            Some("Ctrl+Space")
+        );
+        assert_eq!(
+            combo_to_accelerator("ctrl+space").as_deref(),
+            Some("Ctrl+Space")
+        );
+    }
+
+    #[test]
+    fn combo_to_accelerator_rejects_unusable() {
+        // 没有修饰键：注册成全局会把正常输入吞掉
+        assert_eq!(combo_to_accelerator("a"), None);
+        // 键本身是 `+`，split 之后拼不出合法组合
+        assert_eq!(combo_to_accelerator("ctrl++"), None);
+        // 认不出的修饰键
+        assert_eq!(combo_to_accelerator("hyper+k"), None);
+    }
+
+    /// 转出来的串必须能被系统解析器吃下去，否则注册那一步会静默失败。
+    #[test]
+    fn accelerators_are_parseable() {
+        for combo in [
+            "ctrl+alt+1",
+            "ctrl+shift+space",
+            "alt+f5",
+            "shift+meta+k",
+            "ctrl+escape",
+            "ctrl+arrowup",
+            "ctrl+pagedown",
+            "ctrl+delete",
+        ] {
+            let accelerator =
+                combo_to_accelerator(combo).unwrap_or_else(|| panic!("{combo} should convert"));
+            assert!(
+                accelerator.parse::<Shortcut>().is_ok(),
+                "{combo} -> {accelerator} is not parseable"
+            );
+        }
     }
 }

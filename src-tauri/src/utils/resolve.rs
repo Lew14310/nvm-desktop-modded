@@ -607,10 +607,12 @@ pub async fn register_shortcut() -> Result<()> {
             *slot = None;
         }
         logging!(info, Type::Setup, "Global shortcut disabled");
+        // unregister_all 把收藏夹的全局键也清了，这里补回来
+        sync_launcher_shortcuts(app_handle);
         return Ok(());
     }
 
-    match manager.register(accelerator.as_str()) {
+    let result = match manager.register(accelerator.as_str()) {
         Ok(()) => {
             if let Ok(mut slot) = SHORTCUT_ERROR.lock() {
                 *slot = None;
@@ -631,6 +633,22 @@ pub async fn register_shortcut() -> Result<()> {
             logging!(error, Type::Setup, "Global shortcut failed: {message}");
             Err(anyhow::anyhow!(message))
         }
+    };
+
+    // 面板唤起键注册完（成功与否），再把收藏夹里那些全局键挂回去
+    sync_launcher_shortcuts(app_handle);
+    result
+}
+
+/// 把收藏夹的自定义快捷键重新挂到系统上；注册失败的只记日志，不打断流程。
+fn sync_launcher_shortcuts(app_handle: &tauri::AppHandle) {
+    let failed = crate::cmd::launcher::sync_global_shortcuts(app_handle);
+    if !failed.is_empty() {
+        logging!(
+            warn,
+            Type::Setup,
+            "Launcher shortcuts not registered: {failed:?}"
+        );
     }
 }
 

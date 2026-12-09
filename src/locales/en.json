@@ -102,7 +102,11 @@
 
   "Launcher-Desc-Short": "Most-used apps, pins and in-panel shortcuts",
   "Launcher-Hotkeys": "In-panel shortcuts",
-  "Launcher-Hotkeys-Desc": "After the panel opens with Alt+Space, press the shortcut you set here to launch that app. Shortcuts stay inactive while the panel is closed, so they never steal keys from other apps.",
+  "Launcher-Hotkeys-Desc": "After the panel opens with Alt+Space, press the shortcut you set here to launch that app. By default they only work while the panel is open, so they never steal keys from other apps.",
+  "Launcher-Hotkeys-Global": "Work outside the panel",
+  "Launcher-Hotkeys-Global-Desc": "Trigger these shortcuts while the panel is hidden too. They are registered system-wide, so they may conflict with other apps.",
+  "Launcher-Hotkeys-Global-Failed": "These shortcuts are taken by another app and were not registered: {{keys}}",
+  "Launcher-Hotkeys-Global-Error": "Could not save the setting. Try again.",
   "Launcher-Favorites": "Most used",
   "Launcher-Favorites-Hint": "Sorted by launch count; the first 100 also show above the search box",
   "Launcher-Count": "Opened {{count}} times",

@@ -1,6 +1,7 @@
 import { Keyboard, Pin, PinOff, Sparkles, Star, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/page-header';
 import { Button, Switch } from '@/components/ui';
@@ -8,6 +9,7 @@ import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
 import { cn } from '@/lib/utils';
 import {
   launcherOverview,
+  launcherSetGlobalHotkeys,
   launcherSetHotkeys,
   launcherSetShortcut,
   launcherPin,
@@ -25,6 +27,9 @@ function LauncherSettingsPage() {
   const { t } = useTranslation();
   const [apps, setApps] = useState<Nvmd.LauncherHit[]>([]);
   const [hotkeys, setHotkeys] = useState(true);
+  const [globalHotkeys, setGlobalHotkeys] = useState(false);
+  // 上一次注册失败（被别的程序占用）的组合键
+  const [failedKeys, setFailedKeys] = useState<string[]>([]);
   // 正在录快捷键的那一条（path），同一时刻只录一条
   const [recording, setRecording] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +45,7 @@ function LauncherSettingsPage() {
         if (!alive) return;
         setApps(overview.apps);
         setHotkeys(overview.hotkeys);
+        setGlobalHotkeys(overview.globalHotkeys);
       })
       .catch(() => {
         if (alive) setApps([]);
@@ -87,6 +93,26 @@ function LauncherSettingsPage() {
     void launcherSetHotkeys(next).then(reload);
   };
 
+  const toggleGlobalHotkeys = (next: boolean) => {
+    setGlobalHotkeys(next);
+    launcherSetGlobalHotkeys(next)
+      .then((failed) => {
+        setFailedKeys(failed);
+        if (failed.length) {
+          toast.warning(
+            t('Launcher-Hotkeys-Global-Failed', {
+              keys: failed.map(formatCombo).join('、'),
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        setGlobalHotkeys(!next); // 存盘失败就退回原状态，别让开关撒谎
+        toast.error(t('Launcher-Hotkeys-Global-Error'));
+      })
+      .finally(reload);
+  };
+
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
       <PageHeader
@@ -112,6 +138,38 @@ function LauncherSettingsPage() {
               onCheckedChange={toggleHotkeys}
               aria-label={t('Launcher-Hotkeys')}
             />
+          </div>
+
+          {/* 面板外：把同一批组合键注册成系统全局键，依赖上面那个总开关 */}
+          <div
+            className={cn(
+              'space-y-1 border-t border-border/50 pt-3',
+              !hotkeys && 'opacity-50',
+            )}
+          >
+            <div className='flex items-start justify-between gap-4'>
+              <div className='min-w-0 space-y-1'>
+                <h4 className='text-xs font-semibold'>
+                  {t('Launcher-Hotkeys-Global')}
+                </h4>
+                <p className='text-xs leading-relaxed text-muted-foreground'>
+                  {t('Launcher-Hotkeys-Global-Desc')}
+                </p>
+              </div>
+              <Switch
+                checked={globalHotkeys}
+                disabled={!hotkeys}
+                onCheckedChange={toggleGlobalHotkeys}
+                aria-label={t('Launcher-Hotkeys-Global')}
+              />
+            </div>
+            {failedKeys.length > 0 && (
+              <p className='text-[10px] leading-relaxed text-destructive'>
+                {t('Launcher-Hotkeys-Global-Failed', {
+                  keys: failedKeys.map(formatCombo).join('、'),
+                })}
+              </p>
+            )}
           </div>
         </section>
 

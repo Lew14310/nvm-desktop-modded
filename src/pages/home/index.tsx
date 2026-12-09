@@ -45,6 +45,21 @@ const surfaceClassName = 'glass-panel';
 const FAVORITES_LIMIT = 100;
 
 /**
+ * 启动器搜索的防抖时长。
+ *
+ * 后端每搜一次都要过一遍索引、按路径抽 20 个图标（首次是同步读 exe 资源），
+ * 而且 `launcher_search` 全程持有全局索引锁，几个请求进来只能排队串行。
+ * 所以这里必须等用户真的停手再发请求——中文输入法打一个词会连着敲好几个字母，
+ * 每敲一次就查一遍后端纯属白烧 CPU，表现就是输入框跟着一顿一顿。
+ */
+const LAUNCHER_SEARCH_DEBOUNCE = 320;
+
+/** 两条结果是否一致。图标是派生数据，只比路径就够。 */
+function sameHits(a: Nvmd.LauncherHit[], b: Nvmd.LauncherHit[]) {
+  return a.length === b.length && a.every((hit, i) => hit.path === b[i].path);
+}
+
+/**
  * 强制回流：读一次几何量，逼浏览器先把刚写进 style 的改动「落定」。
  * 水滴要重播形变动画时，必须先把 class 摘掉、让回流生效，再加回去，
  * 否则同一个动画帧内摘了又加，浏览器会认为没发生过变化，动画不重播。
@@ -110,11 +125,15 @@ const Home: React.FC = () => {
   const [shortcutMode, setShortcutMode] = useState(false);
   const launcherRef = useRef<HTMLInputElement>(null);
 
-  // 启动器：查询串、结果、当前选中项。输入防抖 180ms，避免每敲一个字都扫一次盘。
+  // 启动器：查询串、结果、当前选中项。输入防抖见 LAUNCHER_SEARCH_DEBOUNCE。
   const [launcherQuery, setLauncherQuery] = useState('');
   const [launcherHits, setLauncherHits] = useState<Nvmd.LauncherHit[]>([]);
   const [launcherActive, setLauncherActive] = useState(0);
   const launcherSeq = useRef(0); // 乱序保护：只认最后一次查询的结果
+  // 输入法是否还在拼写。拼音阶段输入框里是一串字母，这时候查后端没有意义。
+  const launcherComposing = useRef(false);
+  // 组合结束的「踢一脚」：上屏后若 query 值与上一次相同，effect 不会重跑，这里补一次。
+  const [launcherTick, setLauncherTick] = useState(0);
 
   // 常用软件（按置顶 + 打开次数排序，最多 FAVORITES_LIMIT 条）：头部快捷条和面板内快捷键共用
   const [favorites, setFavorites] = useState<Nvmd.LauncherHit[]>([]);
@@ -169,20 +188,23 @@ const Home: React.FC = () => {
     const query = launcherQuery.trim();
     // 空查询不发起搜索；结果/选中项的清空由事件回调（输入、唤起、打开）负责。
     if (!shortcutMode || !query) return;
+    // 输入法还在拼写（拼音没上屏）就先不发请求，等 compositionend 那一脚。
+    if (launcherComposing.current) return;
     const seq = ++launcherSeq.current;
     const timer = window.setTimeout(() => {
       launcherSearch(query)
         .then((hits) => {
           if (seq !== launcherSeq.current) return; // 已被更新的查询覆盖
-          setLauncherHits(hits);
+          // 结果没变就不换引用：20 条命中各带一个 base64 图标，白渲染会明显掉帧
+          setLauncherHits((prev) => (sameHits(prev, hits) ? prev : hits));
           setLauncherActive(0);
         })
         .catch(() => {
           if (seq === launcherSeq.current) setLauncherHits([]);
         });
-    }, 180);
+    }, LAUNCHER_SEARCH_DEBOUNCE);
     return () => window.clearTimeout(timer);
-  }, [launcherQuery, shortcutMode]);
+  }, [launcherQuery, shortcutMode, launcherTick]);
 
   // 打开结果：用系统默认方式，随后清空查询；计数变了顺手刷新头部快捷条
   const openHit = (hit?: Nvmd.LauncherHit) => {
@@ -431,6 +453,16 @@ const Home: React.FC = () => {
                       }
                     }}
                     onKeyDown={onLauncherKeyDown}
+                    onCompositionStart={() => {
+                      launcherComposing.current = true;
+                    }}
+                    onCompositionEnd={(event) => {
+                      launcherComposing.current = false;
+                      // 上屏后的值可能与组合中最后一次 change 相同，effect 不会自动重跑，
+                      // 这里把 query 对齐实际值再踢一次，保证组合结束立刻按新词搜。
+                      setLauncherQuery(event.currentTarget.value);
+                      setLauncherTick((n) => n + 1);
+                    }}
                     aria-label={t('Launcher-Placeholder')}
                     placeholder={t('Launcher-Placeholder')}
                     className='nvmd-launcher-input h-full w-full bg-transparent text-sm outline-none'

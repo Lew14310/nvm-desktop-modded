@@ -45,8 +45,12 @@ pub fn run() {
         // 全局快捷键唤起面板：从屏幕偏中下弹出，区别于托盘的右下角
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|_app, _shortcut, event| {
+                .with_handler(|_app, shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        // 收藏夹里设的快捷键优先：命中就直接开程序，不再去掀面板
+                        if cmd::launcher::handle_global_shortcut(shortcut) {
+                            return;
+                        }
                         logging!(info, Type::Window, "Global shortcut triggered");
                         AsyncHandler::spawn(|| async {
                             logging_error!(Type::Window, resolve::toggle_panel_centered().await);
@@ -185,6 +189,7 @@ pub fn run() {
             cmd::launcher::launcher_pin,
             cmd::launcher::launcher_set_shortcut,
             cmd::launcher::launcher_set_hotkeys,
+            cmd::launcher::launcher_set_global_hotkeys,
             // app
             cmd::app::open_dir,
             cmd::app::restart,

@@ -102,7 +102,11 @@
 
   "Launcher-Desc-Short": "Najczęściej używane programy, przypięcia i skróty w panelu",
   "Launcher-Hotkeys": "Skróty w panelu",
-  "Launcher-Hotkeys-Desc": "Po otwarciu panelu skrótem Alt+Space naciśnij ustawiony tutaj skrót, aby uruchomić program. Gdy panel jest zamknięty, skróty nie działają i nie przechwytują klawiszy innych aplikacji.",
+  "Launcher-Hotkeys-Desc": "Po otwarciu panelu skrótem Alt+Space naciśnij ustawiony tutaj skrót, aby uruchomić program. Domyślnie działają tylko przy otwartym panelu i nie przechwytują klawiszy innych aplikacji.",
+  "Launcher-Hotkeys-Global": "Działają poza panelem",
+  "Launcher-Hotkeys-Global-Desc": "Skróty uruchamiają program także przy ukrytym panelu. Są rejestrowane systemowo, więc mogą kolidować z innymi programami.",
+  "Launcher-Hotkeys-Global-Failed": "Te skróty są zajęte przez inny program i nie zostały zarejestrowane: {{keys}}",
+  "Launcher-Hotkeys-Global-Error": "Nie udało się zapisać ustawienia. Spróbuj ponownie.",
   "Launcher-Favorites": "Najczęściej używane",
   "Launcher-Favorites-Hint": "Sortowane według liczby uruchomień; pierwsze 100 trafia nad pole wyszukiwania",
   "Launcher-Count": "Uruchomień: {{count}}",
