@@ -162,6 +162,15 @@ pub struct ISettings {
     /// Empty string disables it. Accelerator format, e.g. `Alt+Space`.
     pub shortcut: Option<String>,
 
+    /// 导航菜单顺序（NavKey 列表）；缺省按内置顺序
+    pub nav_order: Option<Vec<String>>,
+
+    /// 隐藏的导航菜单项（NavKey 列表）
+    pub nav_hidden: Option<Vec<String>>,
+
+    /// 启动后默认打开哪个菜单（NavKey）
+    pub default_nav: Option<String>,
+
     /// appearance override written by the MCP server; applied on next launch
     pub ui: Option<UiPreferences>,
 }
@@ -375,6 +384,9 @@ impl ISettings {
         patch!(window_width);
         patch!(window_height);
         patch!(shortcut);
+        patch!(nav_order);
+        patch!(nav_hidden);
+        patch!(default_nav);
 
         // appearance is field-level merged: an AI may change only the accent
         // colour without wiping the opacity values that are already stored
@@ -410,6 +422,9 @@ pub struct ISettingsResponse {
     pub window_width: Option<f64>,
     pub window_height: Option<f64>,
     pub shortcut: Option<String>,
+    pub nav_order: Option<Vec<String>>,
+    pub nav_hidden: Option<Vec<String>>,
+    pub default_nav: Option<String>,
     pub ui: Option<UiPreferences>,
 }
 
@@ -437,6 +452,9 @@ impl From<ISettings> for ISettingsResponse {
             window_width: settings.window_width,
             window_height: settings.window_height,
             shortcut: settings.shortcut,
+            nav_order: settings.nav_order,
+            nav_hidden: settings.nav_hidden,
+            default_nav: settings.default_nav,
             ui: settings.ui,
         }
     }

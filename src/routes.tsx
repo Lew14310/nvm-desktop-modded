@@ -85,6 +85,11 @@ const routes: RouteObject[] = [
         errorElement: <ErrorBoundary />,
       },
       {
+        path: 'menu',
+        lazy: () => import('./pages/home/nav-settings'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
         path: 'launcher',
         lazy: () => import('./pages/home/launcher'),
         errorElement: <ErrorBoundary />,

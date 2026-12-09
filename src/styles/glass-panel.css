@@ -112,7 +112,7 @@
 
 /* 快捷键唤起时顶部那条「搜索系统软件」。它已经挪进 .nvmd-video-bg 的
    圆角容器内部，玻璃质感直接复用 .glass-panel——自己再铺一层底色就会和
-   下面的面板割裂成两块。这里只补一条分隔线。高度 44px 与后端一致。 */
+   下面的面板割裂成两块。这里只补一条分隔线。高度 38px 与后端一致。 */
 .nvmd-launcher {
   border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
 }
@@ -173,14 +173,14 @@
 
 /* 快捷键唤起时压在搜索栏上方的「常用软件」快捷条。
    比搜索栏轻一层：单条半透明药丸，不铺整块玻璃，背景视频还能看见。
-   36 + 4 的间隙 + 搜索栏 44 = 后端 LAUNCHER_HEIGHT 的 84。 */
+   30 + 3 的间隙 + 搜索栏 38 = 后端 LAUNCHER_HEIGHT 的 71。 */
 .nvmd-favs {
   display: flex;
-  height: 36px;
+  height: 30px;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  padding: 0 12px;
+  gap: 5px;
+  margin-bottom: 3px;
+  padding: 0 10px;
   overflow-x: auto;
   overflow-y: hidden;
   /* preventDefault 之外再兜一层：滚到两端别触发外层的连锁滚动 */
@@ -195,15 +195,15 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   max-width: 10.5rem;
-  height: 30px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
   cursor: pointer;
   transition:

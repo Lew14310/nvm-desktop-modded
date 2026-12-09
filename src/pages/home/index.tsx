@@ -1,17 +1,6 @@
 import { Button } from '@/components/ui';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import {
-  BookOpen,
-  Coffee,
-  FolderGit2,
-  NotebookPen,
-  Search,
-  Settings,
-  Star,
-  Terminal,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react';
+import { Search, Star } from 'lucide-react';
 import {
   Fragment,
   useCallback,
@@ -38,9 +27,11 @@ import {
 } from '@/services/cmds';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
+import { resolveNav } from '@/lib/nav-order';
 import { useAppContext } from '@/app-context';
 import { NavPosition } from '@/types';
 import { useTranslation } from 'react-i18next';
+import { NAV_ITEMS, type NavItem, type NavKey } from './nav-items';
 import Onboarding from './onboarding';
 import { LauncherGlyph } from './launcher-glyph';
 
@@ -54,51 +45,6 @@ const surfaceClassName = 'glass-panel';
  */
 const forceReflow = (element: HTMLElement) =>
   void element.getBoundingClientRect();
-
-type NavKey =
-  | 'bookmark'
-  | 'node'
-  | 'jdk'
-  | 'cloudProject'
-  | 'memo'
-  | 'tools'
-  | 'novel'
-  | 'setting'
-  | 'env-vars';
-
-type NavItem = {
-  key: NavKey;
-  /** i18n key；`literal` 为真时直接当文案用（NODE / JDK 这类不翻译） */
-  label: string;
-  literal?: boolean;
-  icon: LucideIcon;
-  /** 有 path 的项是路由页，没有的是动作项（如 Windows 环境变量） */
-  path?: string;
-};
-
-const NAV_ITEMS: NavItem[] = [
-  { key: 'bookmark', label: 'bookmark', icon: Star, path: '/bookmarks' },
-  {
-    key: 'node',
-    label: 'NODE',
-    literal: true,
-    icon: Terminal,
-    path: '/versions',
-  },
-  { key: 'jdk', label: 'JDK', literal: true, icon: Coffee, path: '/jdk' },
-  {
-    key: 'cloudProject',
-    label: 'cloudProject',
-    icon: FolderGit2,
-    path: '/cloud-project',
-  },
-  { key: 'memo', label: 'memo', icon: NotebookPen, path: '/memos' },
-  { key: 'tools', label: 'Tools', icon: Wrench, path: '/tools' },
-  { key: 'novel', label: 'novel', icon: BookOpen, path: '/novels' },
-  // 设置底下是二级菜单（设置 / 主题 / 提示 / 配置），见 setting-tabs.tsx。
-  // 「版本与更新」已经并入设置页（UpdatePanel 就在 setting.tsx 里），不再单独占一栏。
-  { key: 'setting', label: 'Setting', icon: Settings, path: '/setting' },
-];
 
 const Home: React.FC = () => {
   const { t } = useTranslation();
@@ -116,6 +62,21 @@ const Home: React.FC = () => {
           : NavPosition.Left;
 
   const activeNav = activeNavKey(pathname);
+  const navigate = useNavigate();
+
+  // 启动后落到设置里的默认菜单：路由的 initialEntries 写死 /bookmarks，
+  // 挂载时补跳一次；之后设置再变也不把用户从当前页弹走。
+  const bootNavRef = useRef(false);
+  useEffect(() => {
+    if (bootNavRef.current) return;
+    bootNavRef.current = true;
+    const key = settings.default_nav?.trim();
+    if (!key) return;
+    const target = NAV_ITEMS.find((item) => item.key === key && item.path);
+    if (target?.path && target.path !== pathname) {
+      navigate(target.path, { replace: true });
+    }
+  }, [navigate, pathname, settings.default_nav]);
 
   // Replay the enter animation on every page switch. The wrapper is keyed by
   // the top-level nav key only, so tabs inside a page (node 的版本/已安装/项目/分组)
@@ -415,7 +376,7 @@ const Home: React.FC = () => {
                           app.pinned && 'nvmd-fav-pinned',
                         )}
                       >
-                        <LauncherGlyph hit={app} className='size-[18px]' />
+                        <LauncherGlyph hit={app} className='size-4' />
                         <span className='nvmd-fav-name'>
                           {app.name}
                           {app.ext && (
@@ -431,7 +392,7 @@ const Home: React.FC = () => {
                     ))}
                   </div>
                 )}
-                <div className='glass-panel nvmd-launcher relative flex h-11 w-full items-center px-4'>
+                <div className='glass-panel nvmd-launcher relative flex h-[38px] w-full items-center px-4'>
                   <Search
                     className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
                     strokeWidth={2}
@@ -594,7 +555,8 @@ function activeNavKey(pathname: string): NavKey {
     pathname.startsWith('/tip') ||
     pathname.startsWith('/configuration') ||
     pathname.startsWith('/mcp') ||
-    pathname.startsWith('/launcher')
+    pathname.startsWith('/launcher') ||
+    pathname.startsWith('/menu')
   )
     return 'setting';
   return 'node';
@@ -618,7 +580,7 @@ function HeaderNav({
         data-tauri-drag-region
         className={cn(
           surfaceClassName,
-          'w-full shrink-0 select-none p-2',
+          'w-full shrink-0 select-none p-1',
           navSide === 'top' ? (flatTop ? '' : 'rounded-t-xl') : 'rounded-b-xl',
         )}
       >
@@ -672,6 +634,7 @@ function NavList({
   orientation: 'horizontal' | 'rail';
 }) {
   const { t } = useTranslation();
+  const { settings } = useAppContext();
   const navigate = useNavigate();
   const horizontal = orientation === 'horizontal';
   const scrollerRef = useTopWheelScroll<HTMLDivElement>(horizontal);
@@ -770,7 +733,12 @@ function NavList({
     // scrollerRef 是 useRef 拿的稳定对象，进依赖只是为了让 lint 满意
   }, [activeNav, horizontal, scrollerRef]);
 
-  const items: NavItem[] = NAV_ITEMS;
+  // 顺序/显隐来自设置；没配过就是内置顺序、全部显示
+  const items: NavItem[] = resolveNav(
+    NAV_ITEMS,
+    settings.nav_order,
+    settings.nav_hidden,
+  );
 
   return (
     <div
@@ -814,8 +782,10 @@ function NavList({
             size='sm'
             onClick={handleClick}
             className={cn(
-              'relative z-10 h-9 shrink-0 justify-start gap-2 rounded-lg px-3 text-xs',
+              'relative z-10 shrink-0 justify-start gap-2 rounded-lg px-3 text-xs',
               'font-medium tracking-wide whitespace-nowrap transition-colors',
+              // 上下两条导航压低，左右图标轨保持原高，不然竖排会挤成一团
+              horizontal ? 'h-7' : 'h-9',
               horizontal && 'min-w-0',
               // 收起时靠 px-3 + 图标 16px 正好把图标顶在 40px 轨道的正中，
               // 所以不需要 justify-center / px-0 那一套切换——否则展开的瞬间

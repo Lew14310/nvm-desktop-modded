@@ -774,12 +774,12 @@ export const Component: React.FC = () => {
         }}
         onDrop={(event) => void dropOnDock(event)}
         className={cn(
-          'shrink-0 pt-4 pb-3 transition-colors',
+          'shrink-0 pt-2 pb-2 transition-colors',
           'motion-reduce:transition-none',
           dockHover && 'text-primary',
         )}
       >
-        <div className='mb-2 flex items-center justify-between gap-2 px-1'>
+        <div className='mb-1 flex items-center justify-between gap-2 px-1'>
           <span className='flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground'>
             <Pin className='size-3' aria-hidden='true' />
             {t('Bookmark-Pinned')}
@@ -791,7 +791,7 @@ export const Component: React.FC = () => {
         <div
           ref={dockRef}
           className={cn(
-            'flex min-h-14 items-center gap-2 rounded-xl border border-dashed border-border/60 bg-card/40 px-2 py-1.5 transition-colors',
+            'flex min-h-10 items-center gap-2 rounded-xl border border-dashed border-border/60 bg-card/40 px-2 py-1 transition-colors',
             'motion-reduce:transition-none',
             dockHover && 'border-primary/40 bg-primary/5',
           )}

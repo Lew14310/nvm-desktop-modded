@@ -106,6 +106,12 @@ declare global {
       window_height?: number;
       /** 全局快捷键，加速键格式如 `Alt+Space`；空串表示关闭 */
       shortcut?: string;
+      /** 一级菜单顺序（NavKey 列表），缺省按内置顺序 */
+      nav_order?: string[];
+      /** 隐藏的一级菜单（NavKey 列表） */
+      nav_hidden?: string[];
+      /** 启动后默认打开的菜单（NavKey） */
+      default_nav?: string;
       /** AI 写入的外观偏好，下次启动窗口时应用 */
       ui?: UiPreferences;
     }

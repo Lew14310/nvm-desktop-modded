@@ -1,4 +1,12 @@
-import { Bot, Info, Palette, Settings2, Share2Icon, Star } from 'lucide-react';
+import {
+  Bot,
+  Info,
+  ListOrdered,
+  Palette,
+  Settings2,
+  Share2Icon,
+  Star,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
@@ -19,6 +27,7 @@ const SETTING_TABS = [
   { path: '/configuration', icon: Share2Icon, key: 'Configuration' },
   { path: '/mcp', icon: Bot, key: 'MCP' },
   { path: '/launcher', icon: Star, key: 'Launcher-Config' },
+  { path: '/menu', icon: ListOrdered, key: 'Nav-Config' },
 ] as const;
 
 export function SettingTabs() {
