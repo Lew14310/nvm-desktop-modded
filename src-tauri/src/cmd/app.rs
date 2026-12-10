@@ -44,3 +44,10 @@ pub fn get_exe_path() -> CmdResult<String> {
 pub fn set_window_size(width: f64, height: f64) -> CmdResult<()> {
     app::set_window_size(width, height).stringify_err()
 }
+
+/// 收起面板（带退场动画）。打开外部程序后调用：面板是置顶的，
+/// 压在新窗口上面会让人以为「按了没反应」，等于把启动延迟放大成体感延迟。
+#[tauri::command]
+pub fn hide_panel() {
+    crate::utils::resolve::hide_panel();
+}

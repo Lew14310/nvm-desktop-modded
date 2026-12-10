@@ -16,6 +16,13 @@ export function launcherOpen(path: string) {
 }
 
 /**
+ * @description: 收起面板（带退场动画）。打开外部程序前调用，别让置顶面板压住新窗口
+ */
+export function hidePanel() {
+  return invoke<void>('hide_panel');
+}
+
+/**
  * @description: 常用软件（按置顶 + 打开次数排序）与面板内快捷键开关
  * @param {number} limit 0 表示不限
  */
@@ -785,4 +792,36 @@ export interface HttpRequestResult {
  */
 export function httpRequest(spec: HttpRequestSpec) {
   return invoke<HttpRequestResult>('http_request', { spec });
+}
+
+/**
+ * @description: 剪贴板历史（新 → 旧，后端按自然日限制条数）
+ */
+export function clipboardList() {
+  return invoke<Nvmd.ClipItem[]>('clipboard_list');
+}
+
+/**
+ * @description: 星标 / 取消星标；星标条目不会被额度挤掉
+ */
+export function clipboardStar(id: string, starred: boolean) {
+  return invoke<void>('clipboard_star', { id, starred });
+}
+
+export function clipboardDelete(id: string) {
+  return invoke<void>('clipboard_delete', { id });
+}
+
+/**
+ * @description: 清空某一天（`YYYY-MM-DD`），星标保留
+ */
+export function clipboardClearDay(day: string) {
+  return invoke<void>('clipboard_clear_day', { day });
+}
+
+/**
+ * @description: 把历史条目复制回系统剪贴板
+ */
+export function clipboardCopy(id: string) {
+  return invoke<void>('clipboard_copy', { id });
 }

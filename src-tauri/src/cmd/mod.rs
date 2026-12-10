@@ -4,6 +4,7 @@ pub type CmdResult<T = ()> = Result<T, String>;
 pub mod app;
 pub mod background;
 pub mod bookmark;
+pub mod clipboard;
 pub mod configuration;
 pub mod data_dir;
 pub mod git;

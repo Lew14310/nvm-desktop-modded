@@ -2,6 +2,7 @@ import {
   BookOpen,
   Coffee,
   FolderGit2,
+  ClipboardList,
   NotebookPen,
   Settings,
   Star,
@@ -22,6 +23,7 @@ export type NavKey =
   | 'jdk'
   | 'cloudProject'
   | 'memo'
+  | 'clipboard'
   | 'tools'
   | 'novel'
   | 'setting'
@@ -54,6 +56,12 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/cloud-project',
   },
   { key: 'memo', label: 'memo', icon: NotebookPen, path: '/memos' },
+  {
+    key: 'clipboard',
+    label: 'clipboard',
+    icon: ClipboardList,
+    path: '/clipboard',
+  },
   { key: 'tools', label: 'Tools', icon: Wrench, path: '/tools' },
   { key: 'novel', label: 'novel', icon: BookOpen, path: '/novels' },
   // 设置底下是二级菜单（设置 / 主题 / 提示 / 配置），见 setting-tabs.tsx。

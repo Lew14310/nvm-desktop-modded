@@ -1,6 +1,6 @@
 [package]
 name = "nvm-desktop"
-version = "2.3.5"
+version = "2.3.6"
 description = "Node Version Manager Desktop - A desktop application to manage multiple active node.js versions."
 authors = ["The1111mp@outlook.com"]
 license = "MIT"
@@ -22,6 +22,10 @@ crate-type = ["cdylib", "rlib", "staticlib"]
 name = "nvm_desktop_lib"
 
 [dependencies]
+# 剪贴板历史：轮询读写系统剪贴板（Windows/macOS/Linux 同一套 API）
+arboard = "3"
+# 剪贴板按自然日分额度，需要本地时区
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 anyhow = "1.0.104"
 bitflags = { version = "2.13.2" }
 dark-light = { version = "3.0.0" }
@@ -77,6 +81,7 @@ windows = { version = "0.101.0", features = [
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
+  "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Threading",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",

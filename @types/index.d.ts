@@ -299,6 +299,17 @@ declare global {
     interface MemoItem {
       name: string;
       updated: number;
+      /** 列表里显示的正文摘要（后端截取，已去掉 markdown 标记） */
+      excerpt: string;
+    }
+
+    interface ClipItem {
+      id: string;
+      text: string;
+      /** 毫秒时间戳：同一秒里复制多次也能排出先后 */
+      at: number;
+      /** 星标条目占用当天额度，但永远不会被挤掉 */
+      starred: boolean;
     }
 
     interface Bookmark {

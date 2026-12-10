@@ -25,28 +25,30 @@ describe('resolveNav', () => {
     ]);
   });
 
+  // 存盘顺序里漏掉的键按内置位置补进去：node 在内置里夹在 bookmark 和 jdk 之间，
+  // 所以落在两者中间，memo 仍排在最后
   test('按自定义顺序重排', () => {
     expect(keys(resolveNav(ITEMS, ['jdk', 'bookmark']))).toEqual([
       'jdk',
-      'bookmark',
       'node',
+      'bookmark',
       'memo',
     ]);
   });
 
   test('隐藏的键被剔除，顺序仍然保留', () => {
     expect(keys(resolveNav(ITEMS, ['memo', 'jdk'], ['node']))).toEqual([
+      'bookmark',
       'memo',
       'jdk',
-      'bookmark',
     ]);
   });
 
   test('顺序里有不认识的键（老配置/已删菜单）直接忽略', () => {
     expect(keys(resolveNav(ITEMS, ['gone', 'jdk']))).toEqual([
-      'jdk',
       'bookmark',
       'node',
+      'jdk',
       'memo',
     ]);
   });
@@ -54,10 +56,27 @@ describe('resolveNav', () => {
   test('顺序里重复的键只认第一次', () => {
     expect(keys(resolveNav(ITEMS, ['jdk', 'jdk', 'bookmark']))).toEqual([
       'jdk',
-      'bookmark',
       'node',
+      'bookmark',
       'memo',
     ]);
+  });
+
+  // 回归点：升级后新增的菜单不能掉到末尾。老配置里没有 clipboard，
+  // 它必须落在内置位置 —— 备忘录下面、妙妙小工具上面
+  test('新增菜单按内置位置插入，不排到末尾', () => {
+    const withClipboard = [
+      { key: 'bookmark' },
+      { key: 'memo' },
+      { key: 'clipboard' },
+      { key: 'tools' },
+      { key: 'setting' },
+    ];
+    expect(
+      keys(
+        resolveNav(withClipboard, ['bookmark', 'memo', 'tools', 'setting'], []),
+      ),
+    ).toEqual(['bookmark', 'memo', 'clipboard', 'tools', 'setting']);
   });
 
   test('全部隐藏时返回空数组，调用方自己兜底', () => {

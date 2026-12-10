@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf, time::UNIX_EPOCH};
+use std::{fs, io::Read, path::Path, path::PathBuf, time::UNIX_EPOCH};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -13,6 +13,29 @@ pub struct MemoItem {
     pub name: String,
     /// last-modified unix seconds, for sorting the list
     pub updated: u64,
+    /// first screenful of body text, for the list preview
+    pub excerpt: String,
+}
+
+/// 列表摘要：只读文件头 1KB，跳过标题行，去掉行首 markdown 标记后压成一行。
+/// 读不全也无所谓——摘要只是用来扫一眼辨认的。
+fn excerpt_of(path: &Path) -> String {
+    let Ok(mut file) = fs::File::open(path) else {
+        return String::new();
+    };
+    let mut buf = [0u8; 1024];
+    let Ok(read) = file.read(&mut buf) else {
+        return String::new();
+    };
+    let text = String::from_utf8_lossy(&buf[..read]);
+    let joined = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .map(|line| line.trim().trim_start_matches(&['-', '*', '>', '`', ' ', '\t'][..]))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    joined.chars().take(90).collect()
 }
 
 fn memos_dir() -> Result<PathBuf> {
@@ -142,6 +165,7 @@ fn list_inner(dir: &std::path::Path) -> CmdResult<Vec<MemoItem>> {
         items.push(MemoItem {
             name: name.to_string(),
             updated,
+            excerpt: excerpt_of(&path),
         });
     }
     items.sort_by(|a, b| b.updated.cmp(&a.updated).then(a.name.cmp(&b.name)));

@@ -90,6 +90,8 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_wdio::init())?;
 
             resolve::resolve_setup_async();
+            // 剪贴板历史：后台轮询，页面通过事件刷新
+            cmd::clipboard::start_monitor(app.handle().clone());
 
             logging!(info, Type::Setup, "Initialization has started");
             Ok(())
@@ -198,6 +200,13 @@ pub fn run() {
             cmd::app::get_exe_path,
             cmd::app::set_window_size,
             cmd::app::get_system_theme,
+            cmd::app::hide_panel,
+            // clipboard
+            cmd::clipboard::clipboard_list,
+            cmd::clipboard::clipboard_star,
+            cmd::clipboard::clipboard_delete,
+            cmd::clipboard::clipboard_clear_day,
+            cmd::clipboard::clipboard_copy,
         ]);
 
     #[cfg(feature = "e2e")]

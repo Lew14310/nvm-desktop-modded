@@ -140,6 +140,28 @@ fn shortcut_icon_source(path: &str) -> Option<(String, i32)> {
     }
 }
 
+/// 解析 .lnk 指向的程序路径（不要图标位置，只要真正要跑的那个 exe）。
+#[cfg(target_os = "windows")]
+pub(crate) fn shortcut_target(path: &str) -> Option<String> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::{Interface, PCWSTR};
+
+    ensure_com();
+    let w = wide(path);
+
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let persist: IPersistFile = link.cast().ok()?;
+        persist.Load(PCWSTR(w.as_ptr()), STGM_READ).ok()?;
+
+        let mut target = [0u16; 1024];
+        link.GetPath(&mut target, std::ptr::null_mut(), 0).ok()?;
+        let target_path = from_wide(&target);
+        (!target_path.is_empty()).then_some(target_path)
+    }
+}
+
 /// exe / dll / ico 里自带图标资源，按序号抽大图标。
 #[cfg(target_os = "windows")]
 fn extract_resource_icon(path: &str, index: i32) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {

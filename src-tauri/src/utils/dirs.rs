@@ -88,6 +88,11 @@ pub fn memos_dir() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("memos"))
 }
 
+/// get the clipboard history store
+pub fn clipboard_path() -> Result<PathBuf> {
+    Ok(nvmd_home_dir()?.join("clipboard.json"))
+}
+
 /// get the bookmark shelf path (local web links)
 pub fn bookmarks_path() -> Result<PathBuf> {
     Ok(nvmd_home_dir()?.join("bookmarks.json"))

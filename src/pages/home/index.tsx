@@ -21,6 +21,7 @@ import {
 } from '@/lib/background';
 import { getCurrent } from '@/services/api';
 import {
+  hidePanel,
   launcherOpen,
   launcherOverview,
   launcherSearch,
@@ -152,6 +153,8 @@ const Home: React.FC = () => {
   /** 从快捷条 / 快捷键打开：同样要刷新计数，否则排序跟不上 */
   const openFavorite = useCallback(
     async (path: string) => {
+      // 先收面板再开程序：面板置顶，留着会把新窗口压在下面，看着像没反应
+      void hidePanel();
       try {
         await launcherOpen(path);
       } catch {
@@ -209,6 +212,8 @@ const Home: React.FC = () => {
   // 打开结果：用系统默认方式，随后清空查询；计数变了顺手刷新头部快捷条
   const openHit = (hit?: Nvmd.LauncherHit) => {
     if (!hit) return;
+    // 同上：面板先让开，用户的下一眼应该落在被打开的程序上
+    void hidePanel();
     launcherOpen(hit.path)
       .catch(() => toast.error(t('Launcher-Open-Failed')))
       .finally(() => void refreshFavorites());
@@ -596,6 +601,7 @@ function activeNavKey(pathname: string): NavKey {
   if (pathname.startsWith('/tools')) return 'tools';
   if (pathname.startsWith('/novels')) return 'novel';
   if (pathname.startsWith('/memos')) return 'memo';
+  if (pathname.startsWith('/clipboard')) return 'clipboard';
   if (pathname.startsWith('/cloud-project')) return 'cloudProject';
   if (pathname.startsWith('/jdk')) return 'jdk';
   // 主题 / 提示 / 配置 / AI 联动 / 收藏夹配置 是「设置」的二级菜单，一级高亮都落在设置上

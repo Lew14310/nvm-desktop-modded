@@ -41,27 +41,45 @@ export function resolveNav<T extends NavLike>(
   if (!order?.length) return visible;
 
   const rank = new Map<string, number>();
-  order.forEach((key, index) => {
-    // 重复键只认第一次出现的位置
-    if (!rank.has(key)) rank.set(key, index);
+  for (const key of order) {
+    // 重复键只认第一次出现的位置，后面的空位不占名次
+    if (!rank.has(key)) rank.set(key, rank.size);
+  }
+
+  if (!visible.some((item) => rank.has(item.key))) return visible;
+
+  const top = [...rank.values()].reduce(
+    (max, value) => Math.max(max, value),
+    0,
+  );
+
+  // 存盘顺序里没有的键 = 升级后新增的菜单。它按内置位置插在前后两个已排名
+  // 菜单的中间，这样新菜单落在设计好的位置（剪贴板紧跟备忘录），而不是掉到末尾。
+  const slots = visible.map((item, index) => {
+    const own = rank.get(item.key);
+    if (own !== undefined) return { item, slot: own };
+
+    const neighbor = (step: -1 | 1) => {
+      for (let i = index + step; i >= 0 && i < visible.length; i += step) {
+        const found = rank.get(visible[i].key);
+        if (found !== undefined) return found;
+      }
+      return null;
+    };
+    const before = neighbor(-1);
+    const after = neighbor(1);
+
+    return {
+      item,
+      slot:
+        ((before ?? -1) + (after ?? top + 1)) / 2 +
+        // 同一段里有多个新菜单时靠内置顺序区分，别让它们互换位置
+        index / 1000,
+    };
   });
 
-  // 排序要稳定：没有排名的键视为「内置顺序的后半段」
-  return visible
-    .map((item, builtinIndex) => ({
-      item,
-      builtinIndex,
-      custom: rank.get(item.key),
-    }))
-    .sort((a, b) => {
-      if (a.custom !== undefined && b.custom !== undefined) {
-        return a.custom - b.custom;
-      }
-      if (a.custom !== undefined) return -1;
-      if (b.custom !== undefined) return 1;
-      return a.builtinIndex - b.builtinIndex;
-    })
-    .map((entry) => entry.item);
+  // sort 在现代引擎里是稳定的，slot 相同时保持内置顺序
+  return slots.sort((a, b) => a.slot - b.slot).map((entry) => entry.item);
 }
 
 /** 上移/下移一位，越界时原样返回（调用方不用自己判边界） */

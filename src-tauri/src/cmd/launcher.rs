@@ -641,7 +641,11 @@ pub fn handle_global_shortcut(shortcut: &Shortcut) -> bool {
         return false;
     };
     // 打开失败（程序被卸载等）吞掉即可，用户无感知总比弹错误好
-    let _ = launcher_open(path);
+    if launcher_open(path).is_ok() {
+        // 面板正开着的话立刻收起：它是置顶窗口，会把新程序的窗口压在下面，
+        // 用户看不到任何反馈，只会觉得「这快捷键怎么这么慢」。
+        crate::utils::resolve::hide_panel();
+    }
     true
 }
 
@@ -730,6 +734,121 @@ pub(crate) fn launch_with_arg(target: &str, arg: &str) -> CmdResult<()> {
         .map_err(|e| e.to_string())
 }
 
+/// 程序已经开着就把它拉到前台，成功返回 true。
+///
+/// 为什么需要这一步：微信、QQ、WebStorm 这类单实例程序，再走一次快捷方式等于
+/// 起一个新进程，新进程发现自己不是第一个，再靠单实例 IPC 通知老进程唤出窗口。
+/// 这段握手的代价常常是 3~5 秒，界面上就是「按了快捷键半天没反应」。
+/// 直接 ShowWindow + SwitchToThisWindow 老进程的主窗口就没有这段。
+#[cfg(target_os = "windows")]
+fn activate_running(path: &str) -> bool {
+    use std::collections::HashSet;
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GW_OWNER, GetForegroundWindow, GetWindow,
+        GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
+        SW_RESTORE, SetForegroundWindow, ShowWindow, SwitchToThisWindow, WS_EX_TOOLWINDOW,
+    };
+
+    // .lnk 先解析出真正的 exe 名；没有这一步就只能拿「微信.lnk」去比进程，永远比不中
+    let Some(exe_path) = super::launcher_icon::shortcut_target(path) else {
+        return false;
+    };
+    let Some(exe_name) = std::path::Path::new(&exe_path)
+        .file_name()
+        .and_then(|name| name.to_str())
+    else {
+        return false;
+    };
+    let want = exe_name.to_lowercase();
+
+    // 1. 按 exe 名找进程（ToolHelp 只给文件名，正好够用）
+    let mut pids: HashSet<u32> = HashSet::new();
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let name = String::from_utf16_lossy(&entry.szExeFile);
+                if name.trim_end_matches('\0').to_lowercase() == want {
+                    pids.insert(entry.th32ProcessID);
+                }
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    if pids.is_empty() {
+        return false;
+    }
+
+    // 2. 在这些进程里挑一个「像主窗口」的：可见、有标题、无 owner、不是工具窗口
+    struct Ctx<'a> {
+        pids: &'a HashSet<u32>,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn pick(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        // GetWindow 在「没有 owner」时返回 Err（windows-rs 把空句柄当错误），
+        // 所以 is_ok 才说明这是个子窗口
+        if !IsWindowVisible(hwnd).as_bool()
+            || GetWindowTextLengthW(hwnd) == 0
+            || GetWindow(hwnd, GW_OWNER).is_ok()
+            || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0
+        {
+            return BOOL(1);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
+        if ctx.pids.contains(&pid) {
+            ctx.found = Some(hwnd);
+            return BOOL(0); // 找到就停
+        }
+        BOOL(1)
+    }
+
+    let mut ctx = Ctx {
+        pids: &pids,
+        found: None,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(pick), LPARAM(&mut ctx as *mut Ctx as isize));
+    }
+    let Some(hwnd) = ctx.found else {
+        // 缩在托盘里没有可见窗口：交给 ShellExecute，它会走程序自己的唤出逻辑
+        return false;
+    };
+
+    // 3. 抢前台。SetForegroundWindow 在后台进程里经常被前台锁拦下，
+    //    失败就换 SwitchToThisWindow——托盘类程序一直靠它绕过前台锁。
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_RESTORE);
+        let _ = BringWindowToTop(hwnd);
+        if !SetForegroundWindow(hwnd).as_bool() {
+            SwitchToThisWindow(hwnd, true);
+        }
+        // 80ms 内没抢到就当失败（比如窗口在另一个虚拟桌面），退回正常启动
+        for _ in 0..8 {
+            if GetForegroundWindow() == hwnd {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        GetForegroundWindow() == hwnd
+    }
+}
+
 /// 用系统默认方式打开：exe/lnk 走 ShellExecute（自动解析快捷方式），
 /// wps/docx/pdf 等交给注册的默认程序（WPS / Office）。
 #[tauri::command]
@@ -738,9 +857,7 @@ pub fn launcher_open(path: String) -> CmdResult<()> {
     if !target.exists() {
         return Err(format!("文件不存在: {path}"));
     }
-    open::that(&target).map_err(|e| e.to_string())?;
 
-    // 启动成功才计数：失败时不该把这条顶到常用列表前面
     let ext = ext_of(&target);
     let name = target
         .file_stem()
@@ -748,20 +865,44 @@ pub fn launcher_open(path: String) -> CmdResult<()> {
         .unwrap_or("")
         .trim()
         .to_string();
-    bump_usage(&LauncherHit {
-        name,
-        path,
+    let hit = LauncherHit {
+        name: name.clone(),
+        path: path.clone(),
         kind: if ext == "lnk" || ext == "exe" {
             "app".to_string()
         } else {
             "doc".to_string()
         },
-        ext,
+        ext: ext.clone(),
         count: 0,
         pinned: false,
         shortcut: String::new(),
         icon: None,
-    });
+    };
+
+    // 已经开着的程序直接切前台：省掉单实例握手的那几秒
+    #[cfg(target_os = "windows")]
+    if (ext == "lnk" || ext == "exe") && activate_running(&path) {
+        logging!(info, Type::Cmd, true, "Launcher activate {name} (already running)");
+        bump_usage(&hit);
+        return Ok(());
+    }
+
+    // 这段时间只覆盖「交给系统 ShellExecute」，被打开程序自己的启动时间不在这里。
+    // 排查「快捷键打开很慢」时先看这条：若只有几毫秒，慢的就是目标程序冷启动。
+    let started = std::time::Instant::now();
+    open::that(&target).map_err(|e| e.to_string())?;
+    let shell_ms = started.elapsed().as_millis();
+
+    // 启动成功才计数：失败时不该把这条顶到常用列表前面
+    bump_usage(&hit);
+    logging!(
+        info,
+        Type::Cmd,
+        true,
+        "Launcher open {name}: shell {shell_ms}ms, total {}ms",
+        started.elapsed().as_millis()
+    );
     Ok(())
 }
 
