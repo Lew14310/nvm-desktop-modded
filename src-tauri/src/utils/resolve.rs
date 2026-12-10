@@ -533,7 +533,6 @@ fn autostart_targets_dev_build(_app_name: &str) -> bool {
 /// 按当前设置同步系统开机自启动注册状态。
 /// 只在状态与期望不一致时改动，避免每次启动都重写注册表/launchd。
 pub async fn sync_autostart() -> Result<()> {
-    use tauri::Manager;
     use tauri_plugin_autostart::ManagerExt;
 
     let enabled = Config::settings().await.data_arc().get_enable_autostart();

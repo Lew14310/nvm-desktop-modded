@@ -264,7 +264,9 @@ fn hicon_to_data_url(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> O
                 DIB_RGB_COLORS,
             )
         };
-        unsafe { DeleteDC(dc) };
+        unsafe {
+            let _ = DeleteDC(dc);
+        }
         if lines == 0 {
             return None;
         }

@@ -799,23 +799,26 @@ fn activate_running(path: &str) -> bool {
     }
 
     unsafe extern "system" fn pick(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let ctx = &mut *(lparam.0 as *mut Ctx);
-        // GetWindow 在「没有 owner」时返回 Err（windows-rs 把空句柄当错误），
-        // 所以 is_ok 才说明这是个子窗口
-        if !IsWindowVisible(hwnd).as_bool()
-            || GetWindowTextLengthW(hwnd) == 0
-            || GetWindow(hwnd, GW_OWNER).is_ok()
-            || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0
-        {
-            return BOOL(1);
+        // 2024 edition 里 unsafe fn 的函数体默认按安全代码检查，所以逐个包起来
+        unsafe {
+            let ctx = &mut *(lparam.0 as *mut Ctx);
+            // GetWindow 在「没有 owner」时返回 Err（windows-rs 把空句柄当错误），
+            // 所以 is_ok 才说明这是个子窗口
+            if !IsWindowVisible(hwnd).as_bool()
+                || GetWindowTextLengthW(hwnd) == 0
+                || GetWindow(hwnd, GW_OWNER).is_ok()
+                || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0
+            {
+                return BOOL(1);
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
+            if ctx.pids.contains(&pid) {
+                ctx.found = Some(hwnd);
+                return BOOL(0); // 找到就停
+            }
+            BOOL(1)
         }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
-        if ctx.pids.contains(&pid) {
-            ctx.found = Some(hwnd);
-            return BOOL(0); // 找到就停
-        }
-        BOOL(1)
     }
 
     let mut ctx = Ctx {
