@@ -6,6 +6,7 @@
   <p>通过桌面应用和命令行，在 macOS、Windows 和 Linux 上管理 Node.js 版本。</p>
 
   <p>
+    <a href="https://lew14310.github.io/nvm-desktop-modded/">官网</a> ·
     <a href="https://github.com/Lew14310/nvm-desktop-modded/releases">下载应用</a> ·
     <a href="#快速开始">快速开始</a> ·
     <a href="#命令行">命令行</a> ·

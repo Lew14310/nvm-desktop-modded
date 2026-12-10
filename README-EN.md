@@ -6,6 +6,7 @@
   <p>A desktop app and command-line companion for managing Node.js on macOS, Windows, and Linux.</p>
 
   <p>
+    <a href="https://lew14310.github.io/nvm-desktop-modded/">Website</a> ·
     <a href="https://github.com/Lew14310/nvm-desktop-modded/releases">Download</a> ·
     <a href="#quick-start">Quick start</a> ·
     <a href="#command-line">CLI</a> ·
