@@ -89,8 +89,14 @@ Use **NVM Desktop** to browse and organize your environments. Use **`nvmd`** in 
 **Cloud projects and memos**
 
 <p align="center">
-  <img src="./docs/images/fork/cloud-projects.png" alt="Cloud projects — remote repositories with one-click clone" width="49%" />
-  <img src="./docs/images/fork/memos.png" alt="Memos — Markdown editor" width="49%" />
+  <img src="./docs/images/fork/cloud-projects.jpg" alt="Cloud projects — remote repositories with one-click clone" width="49%" />
+  <img src="./docs/images/fork/memos.jpg" alt="Memos — view mode renders Markdown as written: headings, tables and syntax highlighting" width="49%" />
+</p>
+
+**Clipboard**
+
+<p align="center">
+  <img src="./docs/images/fork/clipboard.jpg" alt="Clipboard — filed by day, starred entries pinned, any entry turned into a memo" width="80%" />
 </p>
 
 **Novels**

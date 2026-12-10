@@ -89,8 +89,14 @@
 **云端拉取与备忘录**
 
 <p align="center">
-  <img src="./docs/images/fork/cloud-projects.png" alt="云端拉取 — 远程仓库列表与一键拉取" width="49%" />
-  <img src="./docs/images/fork/memos.png" alt="备忘录 — Markdown 编辑器" width="49%" />
+  <img src="./docs/images/fork/cloud-projects.jpg" alt="云端拉取 — 远程仓库列表与一键拉取" width="49%" />
+  <img src="./docs/images/fork/memos.jpg" alt="备忘录 — Markdown 查看模式，标题、表格与代码高亮按原样渲染" width="49%" />
+</p>
+
+**剪贴板**
+
+<p align="center">
+  <img src="./docs/images/fork/clipboard.jpg" alt="剪贴板 — 按天归档，星标固定，可转成备忘录" width="80%" />
 </p>
 
 **小说**
