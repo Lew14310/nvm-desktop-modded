@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.0.0';
+export const VERSION = 'v3.0.1';
 
 export const copy = {
   zh: {
@@ -23,7 +23,7 @@ export const copy = {
       badge: 'Windows · macOS · Linux',
       title: ['装好 Node，', '管好项目，', '顺手打一把'],
       lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口，还塞了一个能自己跑下去的挂机游戏《孤刃·裂隙行者》。装、切、开终端，都在一个面板里点完。',
-      primary: '下载 v3.0.0',
+      primary: '下载 v3.0.1',
       secondary: '看看源码',
       note: '免费开源 · MIT · Windows 安装包约 50 MB',
       stats: [
@@ -153,6 +153,29 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.0.1',
+          date: '2026-12-11',
+          summary: '修掉一处等级死锁，顺手补上背包一键熔炼与装备加锁。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '背包一键熔炼：每个部位留评分最高的一件，已加锁的一件不动，其余一次熔成金币与强化石',
+                '装备加锁：背包与装备面板都能单独上锁，锁上后不会被自动换装顶掉、不会被满包替换、也不会被分解',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '等级上限与下潜上限互相锁死：Lv95 最多到 101 层，而 101 层给出的等级上限正好是 95，两边一起卡住',
+                '等级墙改为按「可下潜深度」计算并留出余量，卡层时也能继续升级，最终仍受境界上限约束',
+                '角色面板与境界卡片显示真正生效的等级上限，被深度或境界卡住时直接写明原因',
+                '最后一个境界的突破按钮不再显示误导性的「还需 N 级」，改为「已达最高境界」',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.0.0',
           date: '2026-12-11',
@@ -314,7 +337,7 @@ export const copy = {
       badge: 'Windows · macOS · Linux',
       title: ['Install Node,', 'manage projects,', 'then dive a few floors'],
       lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window — plus a full idle game, Riftwalker, that keeps running while you work. Install, switch, open a terminal, all from a single panel.',
-      primary: 'Download v3.0.0',
+      primary: 'Download v3.0.1',
       secondary: 'Browse the source',
       note: 'Free and open source · MIT · ~50 MB Windows installer',
       stats: [
@@ -451,6 +474,30 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.0.1',
+          date: '2026-12-11',
+          summary:
+            'Fixes a level deadlock, and rounds out bag cleanup with bulk melting and gear locks.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'One-click melt keeps the best item per slot and anything locked, melting the rest for gold and stones',
+                'Gear locks, on both the bag and the equipped slot: a locked piece is never auto-replaced, never pushed out by a full bag, and never melted',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Level cap and depth cap had locked each other: Lv95 could only reach floor 101, and floor 101 handed back a cap of exactly 95',
+                'The level wall now measures attainable depth and leaves headroom, so a stalled run still levels up; the realm cap remains the hard stop',
+                'The hero panel and realm card show the cap that is actually in effect, and name the reason when depth or realm is holding it back',
+                'The last realm no longer shows a misleading "N levels to go" on a disabled button',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.0.0',
           date: '2026-12-11',

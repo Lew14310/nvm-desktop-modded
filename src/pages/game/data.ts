@@ -394,6 +394,11 @@ export type Item = {
   set?: SetKey;
   /** 重铸次数：每洗一次涨价 */
   rerolls?: number;
+  /**
+   * 锁定：不会被自动装备顶掉、不会被满包替换、不会被熔炼。
+   * 可选字段，旧存档里没有就是未锁。
+   */
+  lock?: boolean;
   /** 掉出这一件时的层数：数值重定标与图鉴都靠它反推 */
   depth: number;
 };

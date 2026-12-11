@@ -1963,13 +1963,21 @@ export class Game {
       // 包满 300：新装备必须打赢包内评分垫底的那件才配留下，
       // 否则它自己就是低价值，直接熔炼不占格
       if (m.bag.length >= BAG_MAX) {
-        let worst = 0;
-        for (let i = 1; i < m.bag.length; i++) {
+        // 只在未加锁的里面找垫底；全锁说明玩家不想让任何一件被顶掉
+        let worst = -1;
+        for (let i = 0; i < m.bag.length; i++) {
+          if (m.bag[i].lock) continue;
           if (
+            worst < 0 ||
             gearScore(m.bag[i], m.bag[i].cls) <
-            gearScore(m.bag[worst], m.bag[worst].cls)
+              gearScore(m.bag[worst], m.bag[worst].cls)
           )
             worst = i;
+        }
+        if (worst < 0) {
+          this.meltItem(item);
+          this.floatAt(x, y - 66, '背包已满 · 全锁', '#9aa4b2', 12);
+          return;
         }
         if (
           gearScore(item, item.cls) <= gearScore(m.bag[worst], m.bag[worst].cls)
@@ -2017,18 +2025,22 @@ export class Game {
     this.questTick('salvage');
   }
 
-  /** 包超上限时把评分最低的熔掉，保证包里永远是价值最高的那 300 件 */
+  /** 包超上限时把评分最低的熔掉，保证包里永远是价值最高的那 300 件（已加锁的不动） */
   private trimBag() {
     const m = this.meta;
     while (m.bag.length > BAG_MAX) {
-      let worst = 0;
-      for (let i = 1; i < m.bag.length; i++) {
+      let worst = -1;
+      for (let i = 0; i < m.bag.length; i++) {
+        if (m.bag[i].lock) continue;
         if (
+          worst < 0 ||
           gearScore(m.bag[i], m.bag[i].cls) <
-          gearScore(m.bag[worst], m.bag[worst].cls)
+            gearScore(m.bag[worst], m.bag[worst].cls)
         )
           worst = i;
       }
+      // 全都锁上了就不再动：宁可暂时超上限，也不熔一件玩家点名保留的
+      if (worst < 0) break;
       this.meltItem(m.bag.splice(worst, 1)[0]);
     }
   }
@@ -2037,7 +2049,12 @@ export class Game {
   wear(item: Item, auto = false) {
     const m = this.meta;
     const cur = m.gear[item.cls][item.slot];
-    if (auto && cur && gearScore(item, item.cls) <= gearScore(cur, item.cls))
+    // 自动换装不碰已加锁的部位：玩家锁上就是为了「这件别动」
+    if (
+      auto &&
+      cur &&
+      (cur.lock || gearScore(item, item.cls) <= gearScore(cur, item.cls))
+    )
       return false;
     if (cur) m.bag.unshift(cur);
     m.gear[item.cls][item.slot] = item;
@@ -2047,24 +2064,85 @@ export class Game {
     return true;
   }
 
-  /** 分解背包物品，换金币 + 强化石 */
+  /** 分解背包物品，换金币 + 强化石；已加锁的拒绝 */
   salvage(itemId: string) {
     const m = this.meta;
     const idx = m.bag.findIndex((x) => x.id === itemId);
-    if (idx < 0) return;
-    this.meltItem(m.bag.splice(idx, 1)[0]);
+    if (idx < 0) return { ok: false as const, reason: 'missing' as const };
+    const item = m.bag[idx];
+    if (item.lock) return { ok: false as const, reason: 'locked' as const };
+    m.bag.splice(idx, 1);
+    this.meltItem(item);
     this.emit();
+    return { ok: true as const, gain: salvageGold(item) };
   }
 
+  /** 批量熔炼某品质以下，已加锁的跳（返回熔掉的件数） */
   salvageAllBelow(quality: number) {
     const m = this.meta;
     const keep: Item[] = [];
+    let count = 0;
     for (const item of m.bag) {
-      if (item.quality < quality) this.meltItem(item);
-      else keep.push(item);
+      if (item.quality < quality && !item.lock) {
+        this.meltItem(item);
+        count += 1;
+      } else keep.push(item);
     }
     m.bag = keep;
-    this.emit();
+    if (count) this.emit();
+    return count;
+  }
+
+  /**
+   * 一键熔炼：保留「已加锁」和「每个职业-部位评分最高的那件」，其余全熔。
+   * 每格留一件保底，避免一键把当前能用的替换装也清空。
+   */
+  salvageJunk() {
+    const m = this.meta;
+    const bestOf = new Map<string, { id: string; score: number }>();
+    for (const it of m.bag) {
+      if (it.lock) continue;
+      const key = `${it.cls}-${it.slot}`;
+      const score = gearScore(it, it.cls);
+      const cur = bestOf.get(key);
+      if (!cur || score > cur.score) bestOf.set(key, { id: it.id, score });
+    }
+    const keep: Item[] = [];
+    let count = 0;
+    let gold = 0;
+    for (const it of m.bag) {
+      const best = bestOf.get(`${it.cls}-${it.slot}`)?.id === it.id;
+      if (it.lock || best) {
+        keep.push(it);
+        continue;
+      }
+      gold += salvageGold(it);
+      count += 1;
+      this.meltItem(it);
+    }
+    m.bag = keep;
+    if (count) this.emit();
+    return { count, gold };
+  }
+
+  /** 锁定/解锁：锁上后不会被自动换装顶掉、不会被满包替换、不会被熔炼 */
+  toggleLock(id: string) {
+    const m = this.meta;
+    let hit = false;
+    const flip = (x: Item) => {
+      if (x.id !== id) return x;
+      hit = true;
+      return { ...x, lock: !x.lock };
+    };
+    m.bag = m.bag.map(flip);
+    for (const k of Object.keys(m.gear) as ClassKey[]) {
+      for (const s of Object.keys(m.gear[k] ?? {}) as SlotKey[]) {
+        const it = m.gear[k][s];
+        if (it) m.gear[k][s] = flip(it);
+      }
+    }
+    if (hit) this.emit();
+    return hit;
   }
 
   setAutoEquip(on: boolean) {

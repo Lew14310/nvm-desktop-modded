@@ -387,7 +387,14 @@ function GearPanel({ game, snap }: { game: Game; snap: Snapshot }) {
         const canAfford =
           !!cost && snap.gold >= goldCost && snap.stones >= cost.stone;
         return (
-          <div key={slot.key} className={cn(card, 'flex gap-2')}>
+          <div
+            key={slot.key}
+            className={cn(
+              card,
+              'flex gap-2',
+              item?.lock && 'ring-1 ring-[#e0b34c]/35',
+            )}
+          >
             {item ? (
               <ItemIcon
                 cls={cls}
@@ -412,13 +419,33 @@ function GearPanel({ game, snap }: { game: Game; snap: Snapshot }) {
                   {slot.name}
                   {item && `·${QUALITY_NAMES[item.quality]}`}
                 </span>
-                {item ? (
-                  <EnhTag lv={lv} />
-                ) : (
-                  <span className='font-mono text-[11px] text-muted-foreground'>
-                    —
-                  </span>
-                )}
+                <div className='flex shrink-0 items-center gap-1'>
+                  {item ? (
+                    <EnhTag lv={lv} />
+                  ) : (
+                    <span className='font-mono text-[11px] text-muted-foreground'>
+                      —
+                    </span>
+                  )}
+                  {item && (
+                    <button
+                      onClick={() => game.toggleLock(item.id)}
+                      title={
+                        item.lock
+                          ? '已锁定：自动换装不会顶掉这件'
+                          : '锁定这件，避免被自动换装顶掉'
+                      }
+                      className={cn(
+                        'rounded px-1 text-[10px] leading-4 transition-colors',
+                        item.lock
+                          ? 'bg-[#e0b34c]/20 text-[#e0b34c]'
+                          : 'text-muted-foreground/50 hover:text-foreground',
+                      )}
+                    >
+                      {item.lock ? '已锁' : '锁定'}
+                    </button>
+                  )}
+                </div>
               </div>
               {item ? (
                 <>
@@ -460,7 +487,8 @@ function GearPanel({ game, snap }: { game: Game; snap: Snapshot }) {
         );
       })}
       <p className='px-1 text-[10px] text-muted-foreground'>
-        强化加在格子上：换装、分解都不会掉级。掉落的装备比身上强就自动穿上，被换下的回包。
+        强化加在格子上：换装、分解都不会掉级。掉落的装备比身上强就自动穿上，被换下的回包；
+        锁定的部位不会被自动换装覆盖。
       </p>
     </div>
   );
@@ -496,10 +524,21 @@ function BagPanel({ game, snap }: { game: Game; snap: Snapshot }) {
             size='sm'
             variant='outline'
             className='h-6 px-2 text-[11px]'
-            disabled={bag.every((x) => x.quality >= 2)}
-            onClick={() => game.salvageAllBelow(2)}
+            disabled={bag.every((x) => x.lock)}
+            onClick={() => {
+              const r = game.salvageJunk();
+              if (r.count) {
+                toast(`熔炼 ${r.count} 件`, {
+                  description: `+${fmt(r.gold)} 金币 · 每格最强与已加锁的都留着`,
+                });
+              } else {
+                toast('没有可熔的装备', {
+                  description: '每个部位只剩最强的一件，其余都已加锁',
+                });
+              }
+            }}
           >
-            熔精钢以下
+            一键熔炼
           </Button>
         </div>
       </div>
@@ -524,7 +563,14 @@ function BagPanel({ game, snap }: { game: Game; snap: Snapshot }) {
         // 这件穿上去会继承该格子的强化等级
         const lv = snap.enh[item.cls][item.slot] ?? 0;
         return (
-          <div key={item.id} className={cn(card, 'flex items-start gap-2')}>
+          <div
+            key={item.id}
+            className={cn(
+              card,
+              'flex items-start gap-2',
+              item.lock && 'ring-1 ring-[#e0b34c]/35',
+            )}
+          >
             <ItemIcon
               cls={item.cls}
               slot={item.slot}
@@ -533,13 +579,31 @@ function BagPanel({ game, snap }: { game: Game; snap: Snapshot }) {
               size={34}
             />
             <div className='min-w-0 flex-1'>
-              <span
-                className='block truncate text-[11px]'
-                style={{ color: QUALITY_COLORS[item.quality] }}
-              >
-                {CLASSES[item.cls].name} · {slotName} ·{' '}
-                {QUALITY_NAMES[item.quality]}
-              </span>
+              <div className='flex items-center gap-1'>
+                <span
+                  className='min-w-0 flex-1 truncate text-[11px]'
+                  style={{ color: QUALITY_COLORS[item.quality] }}
+                >
+                  {CLASSES[item.cls].name} · {slotName} ·{' '}
+                  {QUALITY_NAMES[item.quality]}
+                </span>
+                <button
+                  onClick={() => game.toggleLock(item.id)}
+                  title={
+                    item.lock
+                      ? '已锁定：不会被自动换装顶掉，也不会被熔炼'
+                      : '锁定这件，避免被顶掉或熔炼'
+                  }
+                  className={cn(
+                    'shrink-0 rounded px-1 text-[10px] leading-4 transition-colors',
+                    item.lock
+                      ? 'bg-[#e0b34c]/20 text-[#e0b34c]'
+                      : 'text-muted-foreground/50 hover:text-foreground',
+                  )}
+                >
+                  {item.lock ? '已锁' : '锁定'}
+                </button>
+              </div>
               <div className='mt-0.5 flex flex-wrap items-center gap-1'>
                 <EnhTag lv={lv} />
                 {item.set && (
@@ -602,8 +666,26 @@ function BagPanel({ game, snap }: { game: Game; snap: Snapshot }) {
                 </button>
               )}
               <button
-                onClick={() => game.salvage(item.id)}
-                className='rounded bg-muted px-1.5 text-[10px] text-muted-foreground hover:text-foreground'
+                disabled={item.lock}
+                title={item.lock ? '已锁定，先解锁再分解' : undefined}
+                onClick={() => {
+                  const r = game.salvage(item.id);
+                  if (r.ok) {
+                    toast(`已分解 · +${fmt(r.gain)} 金币`, {
+                      description: '强化等级在格子上，不会跟着装备走',
+                    });
+                  } else if (r.reason === 'locked') {
+                    toast.error('装备已锁定', {
+                      description: '先把标题右边的「已锁」点开',
+                    });
+                  }
+                }}
+                className={cn(
+                  'rounded bg-muted px-1.5 text-[10px] text-muted-foreground',
+                  item.lock
+                    ? 'cursor-not-allowed opacity-40'
+                    : 'hover:text-foreground',
+                )}
               >
                 分解
               </button>
@@ -614,6 +696,7 @@ function BagPanel({ game, snap }: { game: Game; snap: Snapshot }) {
       <p className='px-1 text-[10px] leading-4 text-muted-foreground'>
         包满 {snap.bagMax}{' '}
         后，只有评分高于包内垫底的新掉落才配留下，被顶掉的那件直接熔成金币与强化石。
+        锁定后既不会被顶掉，也不会被一键熔炼碰；一键熔炼每格留最强的一件。
         强化等级存在格子上，换装、分解都不会掉级。
       </p>
     </div>
