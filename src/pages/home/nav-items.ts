@@ -7,6 +7,7 @@ import {
   NotebookPen,
   Settings,
   Star,
+  Swords,
   Terminal,
   Wrench,
   type LucideIcon,
@@ -28,6 +29,7 @@ export type NavKey =
   | 'tools'
   | 'novel'
   | 'game'
+  | 'xixing'
   | 'setting'
   | 'env-vars';
 
@@ -67,6 +69,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'tools', label: 'Tools', icon: Wrench, path: '/tools' },
   { key: 'novel', label: 'novel', icon: BookOpen, path: '/novels' },
   { key: 'game', label: 'game', icon: Gamepad2, path: '/game' },
+  { key: 'xixing', label: 'xixing', icon: Swords, path: '/xixing' },
   // 设置底下是二级菜单（设置 / 主题 / 提示 / 配置），见 setting-tabs.tsx。
   // 「版本与更新」已经并入设置页（UpdatePanel 就在 setting.tsx 里），不再单独占一栏。
   { key: 'setting', label: 'Setting', icon: Settings, path: '/setting' },
