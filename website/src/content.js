@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.0.1';
+export const VERSION = 'v3.1.0';
 
 export const copy = {
   zh: {
@@ -23,7 +23,7 @@ export const copy = {
       badge: 'Windows · macOS · Linux',
       title: ['装好 Node，', '管好项目，', '顺手打一把'],
       lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口，还塞了一个能自己跑下去的挂机游戏《孤刃·裂隙行者》。装、切、开终端，都在一个面板里点完。',
-      primary: '下载 v3.0.1',
+      primary: `下载 ${VERSION}`,
       secondary: '看看源码',
       note: '免费开源 · MIT · Windows 安装包约 50 MB',
       stats: [
@@ -153,6 +153,39 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.1.0',
+          date: '2026-12-11',
+          summary: '让「放着不管」真的成立：战术人格、自动整理、离线时间线。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '战术人格三选一：孤狼只进不退（伤害 +12% · 收益 +10%）、猎手卡两次退一层、拾荒金币 +35% 但经验 −10%，决定打不过时怎么处理',
+                '离线时间线：归来弹窗把整夜拆成 2–6 段，逐段写着清了多少、进账多少，加起来正好是结算总额',
+                '夜间奇遇信：拾荒者的木箱、裂隙风暴、一封没有称呼的信，结果先定再算钱',
+                '长途加成：离开越久倍率越高，2 小时内 ×1、10 小时以上 ×2，一天开一次比每小时点一次更划算',
+                '自动整理三档：按品质自动上锁、低于同部位最高评分一定比例直接熔、每个部位保留几件',
+                '战报时间线：击退、掉落、里程碑、突破、人格切换按类型分色，倒序可翻',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '自动再战不再「打三架就停」：连输 3 次按战力反推能站的层自动降级，永远不停手',
+                '人格倍率接进统一结算，离线收益也能吃到人格加成，不再只有在开着窗口时生效',
+                '离线与在线的金币、经验改用同一套倍率（词条 / 天赋 / 图鉴 / 人格）',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '离线收益漏乘人格与图鉴倍率，导致纯挂机反而比在线亏一截',
+                '战报不分类型、翻不出「哪一层被劝退过」，现按类型上色并保留关键节点',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.0.1',
           date: '2026-12-11',
@@ -337,7 +370,7 @@ export const copy = {
       badge: 'Windows · macOS · Linux',
       title: ['Install Node,', 'manage projects,', 'then dive a few floors'],
       lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window — plus a full idle game, Riftwalker, that keeps running while you work. Install, switch, open a terminal, all from a single panel.',
-      primary: 'Download v3.0.1',
+      primary: `Download ${VERSION}`,
       secondary: 'Browse the source',
       note: 'Free and open source · MIT · ~50 MB Windows installer',
       stats: [
@@ -474,6 +507,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.1.0',
+          date: '2026-12-11',
+          summary:
+            'Making "leave it running" actually work: tactics, auto-tidy and an offline timeline.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Three tactics: Lone Wolf never retreats (+12% damage, +10% yields), Hunter drops one floor after two stalls, Scavenger trades 10% EXP for +35% gold — it decides what happens when a floor is too hard',
+                'Offline timeline: the return dialog splits the night into 2–6 segments, each with its own kills and income, adding up to the exact total',
+                'Night letters: a scavenger\u2019s crate, a rift storm, an unsigned letter — the outcome is rolled before the maths, so the letter always matches the ledger',
+                'Long-absence bonus: ×1 under 2 hours, up to ×2 past 10 hours, so checking in once a day beats checking in hourly',
+                'Auto-tidy: lock by quality, melt anything below a share of the best piece in its slot, keep N per slot',
+                'Battle timeline: retreats, drops, milestones, breakthroughs and tactic switches, colour-coded and newest first',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Auto-retry no longer gives up after three fights: after three losses it derives a floor the team can hold and keeps going, indefinitely',
+                'Tactic multipliers now flow through the shared stat pipeline, so offline income benefits from them too',
+                'Offline and online income use the same multipliers (affixes, talents, codex, tactics)',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Offline income skipped tactic and codex multipliers, making pure idling pay less than staying open',
+                'The battle log had no types, so "which floor pushed us back" was unfindable',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.0.1',
           date: '2026-12-11',
