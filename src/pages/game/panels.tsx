@@ -240,6 +240,13 @@ function HeroPanel({ game, snap }: { game: Game; snap: Snapshot }) {
           </span>
           <span>战力 {fmt(snap.cp)}</span>
         </div>
+        {snap.level >= snap.levelCap && (
+          <div className='mt-1 text-[11px] text-[#e0b34c]'>
+            {snap.levelCap < snap.realmCap
+              ? '已到当前深度给的等级上限，再往下打一层就会放宽'
+              : '已到境界等级上限，去「日常」突破境界'}
+          </div>
+        )}
         <div className='mt-1 text-[11px] text-muted-foreground'>
           第 {snap.depth} 层门槛 {fmt(snap.req)}
           {snap.depth >= snap.depthCap ? (
@@ -1416,20 +1423,20 @@ function DailyPanel({ game, snap }: { game: Game; snap: Snapshot }) {
         <div className={row}>
           <span className='text-xs font-medium'>境界</span>
           <span className='text-[11px] text-[#e0b34c]'>
-            {realmName} · 上限 Lv{snap.realmCap}
+            {realmName} · 上限 Lv{snap.levelCap}
           </span>
         </div>
         <div className='mt-1 h-1.5 overflow-hidden rounded bg-muted'>
           <div
             className='h-full bg-[#e0b34c]'
             style={{
-              width: `${Math.min(100, (snap.level / snap.realmCap) * 100).toFixed(1)}%`,
+              width: `${Math.min(100, (snap.level / snap.levelCap) * 100).toFixed(1)}%`,
             }}
           />
         </div>
         <div className='mt-1 flex justify-between text-[10px] text-muted-foreground'>
           <span>
-            Lv{snap.level} / {snap.realmCap}
+            Lv{snap.level} / {snap.levelCap}
           </span>
           {next && (
             <span>
@@ -1437,6 +1444,12 @@ function DailyPanel({ game, snap }: { game: Game; snap: Snapshot }) {
             </span>
           )}
         </div>
+        {snap.levelCap < snap.realmCap && (
+          <div className='mt-1.5 rounded bg-[#e0b34c]/10 px-1.5 py-1 text-[10px] leading-relaxed text-[#e0b34c]'>
+            境界还留着 Lv{snap.realmCap} 的余量，但当前深度只够升到 Lv
+            {snap.levelCap} —— 再往下打几层就会放宽，不用等。
+          </div>
+        )}
         <Button
           size='sm'
           variant='outline'
@@ -1459,9 +1472,11 @@ function DailyPanel({ game, snap }: { game: Game; snap: Snapshot }) {
             }
           }}
         >
-          {snap.level < snap.realmCap
-            ? `还需 ${snap.realmCap - snap.level} 级`
-            : '突破境界'}
+          {!next
+            ? '已达最高境界'
+            : snap.level < snap.realmCap
+              ? `还需 ${snap.realmCap - snap.level} 级`
+              : '突破境界'}
         </Button>
       </div>
 

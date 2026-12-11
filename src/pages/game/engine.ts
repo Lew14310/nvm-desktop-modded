@@ -75,6 +75,22 @@ export const REBIRTH_BONUS = 0.06;
 /** 等级硬上限：之后要靠境界突破（后续版本）才能继续升 */
 export const LEVEL_HARD_CAP = 200;
 /**
+ * 当前真正生效的等级上限 = min(硬上限, 境界上限, 深度墙)。
+ *
+ * 深度墙必须按「可下潜深度」算，不能只认已通关深度：`depthCap(lv) = 6 + lv` 与
+ * 深度墙 `5 + 0.9·depth` 一旦都用 m.depth，会互相卡死——Lv95 只能到 101 层，
+ * 101 层给的上限又正好是 95，`level < cap` 永远不成立，等级和深度一起停住。
+ * 取 depthCap(lv)-2 做保底后，深度墙的斜率（0.95）小于 1，等级总能自己往上走。
+ */
+function levelCapOf(level: number, depth: number, realm: number) {
+  const reach = Math.max(depth, depthCap(level) - 2);
+  return Math.min(
+    LEVEL_HARD_CAP,
+    realmLevelCap(realm),
+    5 + Math.floor(reach * 0.95),
+  );
+}
+/**
  * 存档版本 2：强化等级从装备搬到槽位（换装继承）、星级改成 10 大星 × 10 层。
  * 旧档在读档时自动迁移，不再直接丢弃。
  */
@@ -816,6 +832,8 @@ export type Snapshot = {
   /** 境界 */
   realm: number;
   realmCap: number;
+  /** 真正生效的等级上限（含深度墙），可能低于 realmCap */
+  levelCap: number;
   realmNext: { name: string; soul: number; pages: number } | null;
   autoSalvage: number;
   /** 图鉴收集进度 */
@@ -2063,11 +2081,7 @@ export class Game {
     m.exp += amount;
     // 等级跟着深度走：不设墙的话，层数越快→经验越多→等级越高→属性越强→层数更快，
     // 这个正反馈会让 Lv 在一分钟内冲到三位数，属性溢出成 Infinity。
-    const cap = Math.min(
-      LEVEL_HARD_CAP,
-      realmLevelCap(m.realm),
-      5 + Math.floor(m.depth * 0.9),
-    );
+    const cap = levelCapOf(m.level, m.depth, m.realm);
     let guard = 0;
     while (m.level < cap && m.exp >= expNeed(m.level) && guard++ < 50) {
       m.exp -= expNeed(m.level);
@@ -2766,6 +2780,7 @@ export class Game {
       })),
       realm: m.realm,
       realmCap: realmLevelCap(m.realm),
+      levelCap: levelCapOf(m.level, m.depth, m.realm),
       realmNext: REALMS[m.realm] ?? null,
       autoSalvage: m.autoSalvage,
       codex: m.codex.length,
