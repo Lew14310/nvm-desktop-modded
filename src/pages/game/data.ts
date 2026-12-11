@@ -1107,6 +1107,85 @@ export type FloorModDef = {
   drop: number;
 };
 
+/**
+ * 战术人格：纯挂机时替你做完所有决策。
+ * 玩家设一次，之后离线几小时也按这套性格推进——所以人格的差异必须落在
+ * 「退不退层 / 收益高低 / 打得狠不狠」上，不能是需要现场操作的机制。
+ */
+export type DoctrineKey = 'wolf' | 'hunter' | 'scavenger';
+
+export type DoctrineDef = {
+  key: DoctrineKey;
+  name: string;
+  tag: string;
+  desc: string;
+  /** 金币收益倍率 */
+  gold: number;
+  /** 经验收益倍率 */
+  exp: number;
+  /** 攻击力倍率 */
+  atk: number;
+  /** 触发退层时退几层；0 = 原地重来 */
+  retreat: number;
+  /** 连续失败几次才触发退层 */
+  patience: number;
+};
+
+export const DOCTRINES: DoctrineDef[] = [
+  {
+    key: 'wolf',
+    name: '孤狼',
+    tag: '只进不退',
+    desc: '伤害 +12% · 收益 +10%，被击退也原地重来，代价是永远卡在打不过的那层',
+    gold: 1.1,
+    exp: 1.1,
+    atk: 1.12,
+    retreat: 0,
+    patience: 99,
+  },
+  {
+    key: 'hunter',
+    name: '猎手',
+    tag: '稳扎稳打',
+    desc: '卡关两次退一层，收益与推进最平衡，适合大多数时候开着不管',
+    gold: 1,
+    exp: 1,
+    atk: 1,
+    retreat: 1,
+    patience: 2,
+  },
+  {
+    key: 'scavenger',
+    name: '拾荒',
+    tag: '闷声发财',
+    desc: '金币 +35% · 经验 -10%，卡一次就退两层，推进慢但攒钱最快',
+    gold: 1.35,
+    exp: 0.9,
+    atk: 0.96,
+    retreat: 2,
+    patience: 1,
+  },
+];
+
+export const doctrineByKey = (k: string) =>
+  DOCTRINES.find((d) => d.key === k) ?? DOCTRINES[1];
+
+/** 自动整理：挂机几小时回来不该还要手动清包 */
+export type AutoRules = {
+  /** 品质 >= 该值自动上锁；6 = 关闭 */
+  lockQuality: number;
+  /** 低于「同部位最高评分 × 该比例」直接熔；0 = 关闭 */
+  meltBelow: number;
+  /** 每个「职业-部位」最多保留几件未锁的 */
+  keepBest: number;
+};
+
+export const DEFAULT_AUTO_RULES: AutoRules = {
+  lockQuality: 6,
+  meltBelow: 0,
+  keepBest: 0,
+};
+
 export const FLOOR_MODS: FloorModDef[] = [
   {
     key: 'none',

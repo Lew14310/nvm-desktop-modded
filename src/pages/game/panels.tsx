@@ -10,6 +10,7 @@ import {
   BUILDING_MAX,
   CLASSES,
   DUNGEONS,
+  DOCTRINES,
   EXPEDITIONS,
   QUALITY_COLORS,
   QUALITY_NAMES,
@@ -76,6 +77,24 @@ const fmtLeft = (ms: number) => {
   const h = Math.floor(total / 60);
   const m = total % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
+};
+
+/** 时间线用：只显示时分，跨天也看得懂「这一夜是什么时候发生的」 */
+const clockOf = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(
+    d.getMinutes(),
+  ).padStart(2, '0')}`;
+};
+
+const LOG_COLOR: Record<string, string> = {
+  fail: '#d9484c',
+  drop: '#e0b34c',
+  realm: '#c9a3ff',
+  mile: '#ffc857',
+  melt: '#9aa4b2',
+  idle: '#8aa0b8',
+  event: '#7fd6a3',
 };
 
 /** 主属性：合计值 + 金色标注强化贡献，一眼能看出换了这件是赚还是亏 */
@@ -1124,6 +1143,117 @@ function IdlePanel({ game, snap }: { game: Game; snap: Snapshot }) {
     <div className='space-y-2'>
       <div className={card}>
         <div className={row}>
+          <span className='text-xs font-medium'>战术人格</span>
+          <span className='text-[10px] text-muted-foreground'>
+            不在时替你决策
+          </span>
+        </div>
+        <div className='mt-1.5 space-y-1'>
+          {DOCTRINES.map((d) => {
+            const on = snap.doctrine === d.key;
+            return (
+              <button
+                key={d.key}
+                onClick={() => game.setDoctrine(d.key)}
+                className={cn(
+                  'w-full rounded border px-1.5 py-1 text-left transition-colors',
+                  on
+                    ? 'border-[#c9a3ff]/60 bg-[#c9a3ff]/10'
+                    : 'border-border/60 hover:border-border',
+                )}
+              >
+                <div className='flex items-center justify-between'>
+                  <span
+                    className={cn(
+                      'text-[11px] font-medium',
+                      on && 'text-[#c9a3ff]',
+                    )}
+                  >
+                    {d.name}
+                    <span className='ml-1 text-[9px] font-normal text-muted-foreground'>
+                      {d.tag}
+                    </span>
+                  </span>
+                  {on && (
+                    <span className='text-[9px] text-[#c9a3ff]'>使用中</span>
+                  )}
+                </div>
+                <p className='mt-0.5 text-[10px] leading-4 text-muted-foreground'>
+                  {d.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className={card}>
+        <div className={row}>
+          <span className='text-xs font-medium'>自动整理</span>
+          <span className='text-[10px] text-muted-foreground'>
+            挂几小时回来不用清包
+          </span>
+        </div>
+        <div className='mt-1.5 space-y-1.5'>
+          <div className={row}>
+            <span className='text-[11px] text-muted-foreground'>自动上锁</span>
+            <select
+              value={snap.autoRules.lockQuality}
+              onChange={(e) =>
+                game.setAutoRules({ lockQuality: Number(e.target.value) })
+              }
+              className='h-6 rounded border border-border bg-card px-1 text-[10px] text-foreground outline-none'
+            >
+              <option value={6}>关闭</option>
+              {QUALITY_NAMES.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}以上
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={row}>
+            <span className='text-[11px] text-muted-foreground'>
+              熔掉明显更差的
+            </span>
+            <select
+              value={snap.autoRules.meltBelow}
+              onChange={(e) =>
+                game.setAutoRules({ meltBelow: Number(e.target.value) })
+              }
+              className='h-6 rounded border border-border bg-card px-1 text-[10px] text-foreground outline-none'
+            >
+              <option value={0}>关闭</option>
+              <option value={0.6}>低于 60%</option>
+              <option value={0.7}>低于 70%</option>
+              <option value={0.8}>低于 80%</option>
+            </select>
+          </div>
+          <div className={row}>
+            <span className='text-[11px] text-muted-foreground'>
+              同部位保留
+            </span>
+            <select
+              value={snap.autoRules.keepBest}
+              onChange={(e) =>
+                game.setAutoRules({ keepBest: Number(e.target.value) })
+              }
+              className='h-6 rounded border border-border bg-card px-1 text-[10px] text-foreground outline-none'
+            >
+              <option value={0}>不限制</option>
+              <option value={1}>最优 1 件</option>
+              <option value={2}>最优 2 件</option>
+              <option value={3}>最优 3 件</option>
+            </select>
+          </div>
+        </div>
+        <p className='mt-1 text-[10px] leading-4 text-muted-foreground'>
+          已锁的装备永远不会被熔、也不会被自动换下。规则改完立即生效。
+        </p>
+      </div>
+
+      <div className={card}>
+        <div className={row}>
           <span className='text-xs font-medium'>挂机宝箱</span>
           <span className='font-mono text-[11px] text-[#ffc857]'>
             {snap.chests} / 6
@@ -1827,6 +1957,36 @@ function ReportPanel({ snap }: { snap: Snapshot }) {
   const perHourKill = 30 * 60;
   return (
     <div className='space-y-2'>
+      <div className={card}>
+        <div className={row}>
+          <span className='text-xs font-medium'>时间线</span>
+          <span className='text-[10px] text-muted-foreground'>
+            {snap.log.length} 条记录
+          </span>
+        </div>
+        {snap.log.length === 0 ? (
+          <p className='mt-1 text-[10px] leading-4 text-muted-foreground'>
+            还没有记录。挂着不管，回来这里会写满这一夜发生过什么。
+          </p>
+        ) : (
+          <div className='mt-1 max-h-60 space-y-0.5 overflow-y-auto pr-1'>
+            {[...snap.log].reverse().map((e, i) => (
+              <div
+                key={`${e.at}-${i}`}
+                className='flex gap-1.5 text-[10px] leading-4'
+              >
+                <span className='shrink-0 font-mono text-muted-foreground/70'>
+                  {clockOf(e.at)}
+                </span>
+                <span style={{ color: LOG_COLOR[e.kind] ?? undefined }}>
+                  {e.text}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className={card}>
         <div className={row}>
           <span className='text-xs font-medium'>里程碑</span>

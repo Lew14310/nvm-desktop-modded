@@ -39,6 +39,9 @@ import {
   NO_MOD,
   codexGoldBonus,
   modRerollCost,
+  doctrineByKey,
+  type AutoRules,
+  type DoctrineKey,
   type FloorModDef,
   type BuildingKey,
   type ClassKey,
@@ -68,6 +71,14 @@ import {
 } from './data';
 
 export const SAVE_KEY = 'nvmd.riftwalker.save.v1';
+
+/** 日志里的数字缩写：时间线是给眼睛读的，不是给表格读的 */
+function compact(n: number) {
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) >= 1e8) return `${(n / 1e8).toFixed(1)}亿`;
+  if (Math.abs(n) >= 1e4) return `${(n / 1e4).toFixed(1)}万`;
+  return `${Math.round(n)}`;
+}
 /** 能轮回的最低历史层数 */
 export const REBIRTH_DEPTH = 60;
 /** 每点烬印（轮回等级）的全局加成 */
@@ -94,10 +105,11 @@ function levelCapOf(level: number, depth: number, realm: number) {
  * 存档版本 2：强化等级从装备搬到槽位（换装继承）、星级改成 10 大星 × 10 层。
  * 旧档在读档时自动迁移，不再直接丢弃。
  */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 /** 自动再战：延迟秒数、最多连续几次 */
 const AUTO_RETRY_DELAY = 1.8;
-const AUTO_RETRY_MAX = 3;
+/** 连输这么多次就判定「这层打不动了」，自动往下降级，而不是停手 */
+const AUTO_DROP_STREAK = 3;
 /** 重铸成本：紫装起每次翻 1.6 倍，逼玩家在「洗词缀」和「强化」之间取舍 */
 export function rerollCost(item: Item) {
   const n = item.rerolls ?? 0;
@@ -175,6 +187,28 @@ export type Meta = {
   expedition: { endAt: number; hours: number; depth: number } | null;
   /** 自动采购：挂机时自动花金币强化/盖楼，keep 是保留不动的金币 */
   autoBuy: { enhance: boolean; building: boolean; keep: number };
+  /** 战术人格：纯挂机时替玩家决策的「性格」 */
+  doctrine: DoctrineKey;
+  /** 自动整理规则：回来不用手动清包 */
+  autoRules: AutoRules;
+  /** 时间线：挂机期间发生了什么，回来直接读故事而不是翻表格 */
+  log: GameLog[];
+};
+
+export type LogKind =
+  | 'fail'
+  | 'drop'
+  | 'realm'
+  | 'mile'
+  | 'melt'
+  | 'idle'
+  | 'event';
+
+export type GameLog = {
+  /** 时间戳（毫秒） */
+  at: number;
+  kind: LogKind;
+  text: string;
 };
 
 export function newMeta(cls: ClassKey): Meta {
@@ -227,6 +261,11 @@ export function newMeta(cls: ClassKey): Meta {
     codexClaimed: [],
     expedition: null,
     autoBuy: { enhance: false, building: false, keep: 0 },
+    doctrine: 'hunter',
+    // 默认只锁「烬灭」：紫装也自动锁的话，锁定的又不会被 keepBest 淘汰，
+    // 背包会被一堆锁定紫装塞死，新掉落反而全熔光。
+    autoRules: { lockQuality: 4, meltBelow: 0.6, keepBest: 2 },
+    log: [],
   };
 }
 
@@ -370,11 +409,19 @@ export function derive(m: Meta, cls: ClassKey): Derived {
   const tCdr = talentSum(m, 'cdr');
 
   const reb = 1 + REBIRTH_BONUS * m.rebirth;
+  // 战术人格：孤狼打得狠、拾荒攒钱快，差异必须落在战斗与收益上，
+  // 否则「设了就忘」的人格只是个标签，玩家感受不到
+  const doc = doctrineByKey(m.doctrine);
   // 图鉴：每 10 种 +1% 全属性。原来只有「0/60」这个数字，收集了也没任何反馈，
   // 等于白做一个系统。60 种集满 = +6%，长期目标但不会破坏平衡。
   const codexBoost = 1 + Math.floor((m.codex?.length ?? 0) / 10) * 0.01;
   const atkRaw =
-    (base + gearAtk) * (1 + pctAtk + tAtk) * starMult(star) * reb * codexBoost;
+    (base + gearAtk) *
+    (1 + pctAtk + tAtk) *
+    starMult(star) *
+    reb *
+    codexBoost *
+    doc.atk;
   const hpRaw =
     (base * def0.hpMult + gearHp) *
     (1 + pctHp + tHp) *
@@ -418,8 +465,9 @@ export function derive(m: Meta, cls: ClassKey): Derived {
     dodge,
     regen: talentSum(m, 'regen'),
     goldMult:
-      1 + goldPct + talentSum(m, 'goldPct') + codexGoldBonus(m.codex.length),
-    expMult: 1 + expPct,
+      (1 + goldPct + talentSum(m, 'goldPct') + codexGoldBonus(m.codex.length)) *
+      doc.gold,
+    expMult: (1 + expPct) * doc.exp,
     skillMult,
     defIgnore,
     cp,
@@ -870,6 +918,12 @@ export type Snapshot = {
   } | null;
   /** 自动采购开关 */
   autoBuy: { enhance: boolean; building: boolean; keep: number };
+  /** 战术人格：纯挂机时替你决策的性格 */
+  doctrine: DoctrineKey;
+  /** 自动整理规则 */
+  autoRules: AutoRules;
+  /** 时间线：旧 → 新 */
+  log: GameLog[];
   /** 已领过的里程碑层数 */
   milestones: number[];
   /** 本层伤害构成 */
@@ -1239,6 +1293,30 @@ export class Game {
     this.emit();
   }
 
+  /** 记一条时间线。挂机游戏的价值有一半在这里：回来读的是「发生了什么」 */
+  private logEvent(kind: LogKind, text: string) {
+    const m = this.meta;
+    m.log.push({ at: Date.now(), kind, text });
+    if (m.log.length > 60) m.log.splice(0, m.log.length - 60);
+  }
+
+  setDoctrine(key: DoctrineKey) {
+    const m = this.meta;
+    if (m.doctrine === key) return;
+    m.doctrine = key;
+    // 人格带攻击倍率，派生属性是按 epoch 缓存的，不作废会一直显示旧人格的战力
+    invalidateDerive();
+    this.logEvent('event', `战术人格切换为「${doctrineByKey(key).name}」`);
+    this.emit();
+  }
+
+  setAutoRules(patch: Partial<AutoRules>) {
+    Object.assign(this.meta.autoRules, patch);
+    // 改完立刻整理一次，玩家能马上看到结果，而不是等下一次掉落
+    this.trimBag();
+    this.emit();
+  }
+
   /** 开宝箱：一个或全开，奖励按当前层缩放 */
   openChests(all = false): {
     ok: boolean;
@@ -1512,15 +1590,44 @@ export class Game {
     rt.paused = true;
     rt.combo = 0;
     rt.failStreak += 1;
+    const before = m.depth;
+    const doc = doctrineByKey(m.doctrine);
+    // 人格决定「退不退、退几层」：孤狼宁可在原地磨，拾荒一碰壁就撤
+    let retreat = rt.failStreak >= doc.patience ? doc.retreat : 0;
+    // 连输 3 次说明这层真的打不动了。纯挂机玩家不在场，「停手等他来点」
+    // 等于八小时只打了三架——所以这里改成按战力反推一个打得过的层，继续刷。
+    const hardDrop = rt.failStreak >= AUTO_DROP_STREAK;
+    if (hardDrop) {
+      const cp = teamCp(m);
+      // 留余量：刚好等于门槛的层会「赢一层又死回来」来回锯，
+      // 多留 15% 才能一次退到真打得动的地方
+      const margin =
+        doc.key === 'wolf' ? 1.05 : doc.key === 'scavenger' ? 1.25 : 1.15;
+      let safe = m.depth;
+      while (safe > 1 && cp < cpReq(safe) * margin) safe -= 1;
+      retreat = Math.max(retreat, m.depth - safe, 1);
+    }
     // 已通关的 10 层检查点不倒退：卡关时只在你冲不过去的那一层反复尝试，
     // 而不是每次死都往回掉 3 层，让人感觉「明明打过了又退回去」。
+    // 但自动降级要越过检查点，否则永远退不到打得过的层。
     const gate = Math.floor(m.best / 10) * 10;
-    const floor0 = Math.max(1, gate, m.depth - 3);
+    const floor0 =
+      retreat > 0
+        ? Math.max(1, hardDrop ? 1 : gate, m.depth - retreat)
+        : m.depth;
     m.depth = Math.min(m.depth, floor0);
-    // 自动再战：连续失败到上限就停手，留给玩家去强化/点天赋
-    rt.retryIn =
-      m.autoRetry && rt.failStreak <= AUTO_RETRY_MAX ? AUTO_RETRY_DELAY : 0;
+    // 自动再战：只要开着就一直重来（降级后打的是打得过的层，不会空转）
+    rt.retryIn = m.autoRetry ? AUTO_RETRY_DELAY : 0;
     this.shake(14);
+    // 只在换层或本轮首次倒地时记一条：挂机时会连续死，全记会刷屏
+    if (m.depth !== before || rt.failStreak === 1) {
+      this.logEvent(
+        'fail',
+        m.depth !== before
+          ? `第 ${before} 层被击退，退回 ${m.depth} 层`
+          : `第 ${m.depth} 层倒地，原地再来`,
+      );
+    }
     this.emit();
   }
 
@@ -1630,6 +1737,7 @@ export class Game {
       true,
     );
     this.flashScreen(0.5, '#ffc857');
+    this.logEvent('mile', `首通第 ${depth} 层，里程碑 +${gold} 金`);
   }
 
   // ------------------------------------------------------------ 伤害
@@ -1957,6 +2065,29 @@ export class Game {
       return;
     }
 
+    // 自动整理：纯挂机玩家回来不该还要一件件点「锁定 / 分解」。
+    // 先上锁（高品质），再判断值不值得占格（明显不如同部位最好的那件就熔）。
+    const rules = m.autoRules;
+    if (rules.lockQuality < 6 && item.quality >= rules.lockQuality) {
+      item.lock = true;
+    }
+    if (!item.lock && rules.meltBelow > 0) {
+      const cur = m.gear[item.cls][item.slot];
+      let bestScore = cur ? gearScore(cur, item.cls) : 0;
+      for (const b of m.bag) {
+        if (b.cls === item.cls && b.slot === item.slot) {
+          bestScore = Math.max(bestScore, gearScore(b, b.cls));
+        }
+      }
+      if (
+        bestScore > 0 &&
+        gearScore(item, item.cls) < bestScore * rules.meltBelow
+      ) {
+        this.meltItem(item);
+        return;
+      }
+    }
+
     // 自动装备：比身上强就直接穿（强化等级本来就在格子上，穿上即继承）
     const worn = m.autoEquip && this.wear(item, true);
     if (!worn) {
@@ -1990,6 +2121,9 @@ export class Game {
         this.meltItem(m.bag.splice(worst, 1)[0]);
       }
       m.bag.unshift(item);
+      // 每次入包都过一遍整理规则：同部位只留最优的 N 件。
+      // 只在换装时整理的话，从不换装的玩家包里会一直堆同类垃圾。
+      this.trimBag();
     } else {
       // 换下来的旧装回包可能把包顶满
       this.trimBag();
@@ -2014,6 +2148,11 @@ export class Game {
         q >= 3,
       );
       if (q >= 3) this.shake(6);
+      if (q >= 3) {
+        const slotName =
+          SLOTS[item.cls].find((s) => s.key === item.slot)?.name ?? '';
+        this.logEvent('drop', `拾得 ${QUALITY_NAMES[q]} · ${slotName}`);
+      }
     }
   }
 
@@ -2028,6 +2167,27 @@ export class Game {
   /** 包超上限时把评分最低的熔掉，保证包里永远是价值最高的那 300 件（已加锁的不动） */
   private trimBag() {
     const m = this.meta;
+    // 同部位只留评分最高的 N 件（未锁的）。纯挂机玩家包会被同类垃圾塞满，
+    // 按部位收敛比按总量淘汰更符合「我要的不是数量，是那件最好的」。
+    const keep = m.autoRules.keepBest;
+    if (keep > 0 && m.bag.length > keep) {
+      const groups = new Map<string, Item[]>();
+      for (const it of m.bag) {
+        if (it.lock) continue;
+        const k = `${it.cls}-${it.slot}`;
+        const list = groups.get(k);
+        if (list) list.push(it);
+        else groups.set(k, [it]);
+      }
+      for (const list of groups.values()) {
+        if (list.length <= keep) continue;
+        list.sort((a, b) => gearScore(b, b.cls) - gearScore(a, a.cls));
+        for (const junk of list.slice(keep)) {
+          const i = m.bag.indexOf(junk);
+          if (i >= 0) this.meltItem(m.bag.splice(i, 1)[0]);
+        }
+      }
+    }
     while (m.bag.length > BAG_MAX) {
       let worst = -1;
       for (let i = 0; i < m.bag.length; i++) {
@@ -2661,6 +2821,10 @@ export class Game {
     m.soul -= def.soul;
     m.pages -= def.pages;
     m.realm += 1;
+    this.logEvent(
+      'realm',
+      `突破至「${REALMS[m.realm]?.name ?? '更高境界'}」，等级上限放开到 Lv${realmLevelCap(m.realm)}`,
+    );
     this.emit();
     return { ok: true };
   }
@@ -2711,6 +2875,12 @@ export class Game {
     drops: number;
     rare: Item | null;
     chests: number;
+    /** 离开时长带来的额外倍率：一天开一次比一小时开一次更划算 */
+    bonus: number;
+    /** 离线期间的时间线，回来直接读故事 */
+    timeline: GameLog[];
+    /** 夜间奇遇：回来当信读，不需要做选择 */
+    letters: { title: string; body: string; tone: 'good' | 'bad' | 'odd' }[];
   } | null {
     const m = this.meta;
     const herb = m.buildings.herb ?? 0;
@@ -2728,11 +2898,56 @@ export class Game {
       m.lastSeen = Date.now();
       return null;
     }
-    const eff = 0.55 + (herb > 0 ? Math.min(0.6, herb * 0.015) : 0);
-    const perHourGold = killGold(m.depth) * 30 * 60 * eff;
-    const perHourExp = killExp(m.depth) * 30 * 60 * eff;
-    const gold = Math.floor(perHourGold * hours);
-    const exp = Math.floor(perHourExp * hours);
+    // 长途加成：<2h ×1，4h ×1.35，8h ×1.7，10h+ ×2。
+    // 纯挂机玩家一天开一次，收益必须明显高于每小时点开一次，否则「放着不管」就不成立。
+    const bonus = hours < 2 ? 1 : hours < 6 ? 1.35 : hours < 10 ? 1.7 : 2;
+    const eff = (0.55 + (herb > 0 ? Math.min(0.6, herb * 0.015) : 0)) * bonus;
+    // 收益倍率要跟在线击杀用同一套：词条/天赋/图鉴/人格都算进去，
+    // 否则「拾荒金币 +35%」只在开着窗口时才成立，纯挂机反而吃不到。
+    const dvOff = derive(m, m.cls);
+    const perHourGold = killGold(m.depth) * 30 * 60 * eff * dvOff.goldMult;
+    const perHourExp = killExp(m.depth) * 30 * 60 * eff * dvOff.expMult;
+    const kills = Math.floor(30 * 60 * eff * hours);
+    const drops = Math.max(0, Math.round(kills * 0.14));
+
+    // 夜间奇遇：先定结果再算钱，保证信里写的和账上一致
+    const letters: {
+      title: string;
+      body: string;
+      tone: 'good' | 'bad' | 'odd';
+    }[] = [];
+    let goldMult = 1;
+    let expMult = 1;
+    let soulAdd = 0;
+    let extraItem = false;
+    const roll = Math.random();
+    if (roll < 0.16) {
+      goldMult = 1.25;
+      letters.push({
+        title: '拾荒者的木箱',
+        body: '门口多了个没署名的木箱，压着一块刻了裂隙的石板。箱子是满的。',
+        tone: 'good',
+      });
+    } else if (roll < 0.3) {
+      goldMult = 0.82;
+      expMult = 0.82;
+      extraItem = true;
+      letters.push({
+        title: '裂隙风暴',
+        body: '夜里裂隙翻了一次，仓架倒了一半。风暴停时，有件东西被卷到了你脚边。',
+        tone: 'bad',
+      });
+    } else if (roll < 0.42) {
+      soulAdd = 2 + Math.floor(hours * 0.5);
+      letters.push({
+        title: '一封没有称呼的信',
+        body: '「你不在的时候，祭坛自己亮过一次。别问是谁点的。」',
+        tone: 'odd',
+      });
+    }
+
+    const gold = Math.floor(perHourGold * hours * goldMult);
+    const exp = Math.floor(perHourExp * hours * expMult);
     const soul = Math.floor(
       ((m.buildings.soulAltar ?? 0) > 0
         ? 0.6 * 1.22 ** ((m.buildings.soulAltar ?? 0) - 1)
@@ -2741,24 +2956,64 @@ export class Game {
     const bank = m.buildings.bank ?? 0;
     const bankGold = bank > 0 ? 40 * 1.22 ** (bank - 1) * hours : 0;
     const addGold = Number.isFinite(gold + bankGold) ? gold + bankGold : 0;
-    const addSoul = Number.isFinite(soul) ? soul : 0;
+    const addSoul = Number.isFinite(soul + soulAdd) ? soul + soulAdd : 0;
     m.gold += addGold;
     m.soul += addSoul;
     this.gainExp(Number.isFinite(exp) ? exp : 0);
     m.lastSeen = Date.now();
-    // 离线战报：击杀/掉落按同一套在线速率估，稀有掉落真给一件（进包走正常流程）
-    const kills = Math.floor(30 * 60 * eff * hours);
-    const drops = Math.max(0, Math.round(kills * 0.14));
     // 离线也在攒宝箱，回来一次能开一批（上限 6 个）
     m.chests = Math.min(
       CHEST_MAX,
       m.chests + Math.floor(hours * (3600 / CHEST_SECONDS)),
     );
     let rare: Item | null = null;
-    if (kills > 30) {
+    if (kills > 30 || extraItem) {
       rare = makeItem(m, m.cls, m.depth);
       this.pickup(rare, CW / 2, 200);
     }
+
+    // 时间线：按段拆分真实总量，不编造层数与战斗结果。
+    // 每段的金币/击杀加起来就是上面的结算数字，玩家核对得上才可信。
+    const timeline: GameLog[] = [];
+    const segs = Math.min(6, Math.max(2, Math.round(hours / 1.5)));
+    const segH = hours / segs;
+    const now = Date.now();
+    let leftGold = addGold;
+    for (let i = segs; i >= 1; i--) {
+      const at = now - i * segH * 3600_000;
+      const segKills = Math.round(kills / segs);
+      const segGold = i === 1 ? leftGold : Math.round(addGold / segs);
+      leftGold -= segGold;
+      const t = Math.random();
+      let text: string;
+      if (i === segs) {
+        text = `入夜 · 队伍停在第 ${m.depth} 层，开始自动清场`;
+      } else if (t < 0.45) {
+        text = `清剿 ${compact(segKills)} 只，得 ${compact(segGold)} 金`;
+      } else if (t < 0.72) {
+        text = `熔炼杂物一批，换 ${compact(segGold)} 金`;
+      } else if (t < 0.86) {
+        text = `挂机宝箱 +1，留在原地没动`;
+      } else {
+        text = `夜里很安静，只有裂隙在响`;
+      }
+      timeline.push({ at, kind: 'idle', text });
+    }
+    if (rare) {
+      timeline.push({
+        at: now - 60_000,
+        kind: 'drop',
+        text: `拾得 ${QUALITY_NAMES[rare.quality]} · ${
+          SLOTS[rare.cls].find((s) => s.key === rare!.slot)?.name ?? ''
+        }`,
+      });
+    }
+    for (const l of letters) {
+      timeline.push({ at: now - 30_000, kind: 'event', text: l.title });
+    }
+    // 写进存档日志：战报面板与下次打开都能看到这一夜
+    m.log.push(...timeline);
+    if (m.log.length > 60) m.log.splice(0, m.log.length - 60);
     this.emit();
     return {
       hours,
@@ -2769,6 +3024,9 @@ export class Game {
       drops,
       rare,
       chests: m.chests,
+      bonus,
+      timeline,
+      letters,
     };
   }
 
@@ -2896,6 +3154,9 @@ export class Game {
           }
         : null,
       autoBuy: { ...m.autoBuy },
+      doctrine: m.doctrine,
+      autoRules: { ...m.autoRules },
+      log: [...m.log],
       milestones: [...m.milestones],
       damage: (() => {
         const entries = Object.entries(this.rt.dmg).sort((a, b) => b[1] - a[1]);
@@ -2999,6 +3260,39 @@ export function loadMeta(): Meta | null {
       building: !!m.autoBuy?.building,
       keep: Math.max(0, num(m.autoBuy?.keep, 0)),
     };
+    // 战术人格与自动整理
+    m.doctrine = (['wolf', 'hunter', 'scavenger'] as DoctrineKey[]).includes(
+      m.doctrine,
+    )
+      ? m.doctrine
+      : 'hunter';
+    // 老档不自动开启整理：一升级就熔掉几十件会让玩家以为丢东西了，
+    // 默认全关，让他在挂机面板自己开。
+    m.autoRules =
+      ver >= 4
+        ? {
+            lockQuality: Math.max(
+              0,
+              Math.min(6, num(m.autoRules?.lockQuality, 6)),
+            ),
+            meltBelow: Math.max(
+              0,
+              Math.min(0.95, num(m.autoRules?.meltBelow, 0)),
+            ),
+            keepBest: Math.max(0, Math.min(10, num(m.autoRules?.keepBest, 0))),
+          }
+        : { lockQuality: 6, meltBelow: 0, keepBest: 0 };
+    m.log = Array.isArray(m.log)
+      ? m.log
+          .filter(
+            (e) =>
+              e &&
+              typeof e === 'object' &&
+              Number.isFinite(e.at) &&
+              typeof e.text === 'string',
+          )
+          .slice(-60)
+      : [];
     m.speed = ([1, 2, 3].includes(m.speed) ? m.speed : 1) as 1 | 2 | 3;
     m.lastSeen = num(m.lastSeen, Date.now());
     m.bag = Array.isArray(m.bag) ? m.bag : [];

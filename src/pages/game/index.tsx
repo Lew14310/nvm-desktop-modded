@@ -37,6 +37,30 @@ import { GamePanel, ItemIcon, PANELS, type PanelKey } from './panels';
  * 天赋 6 线 → 独立星级 → 副本 → 孤营建筑 → 境界突破 → 轮回 → 离线结算 → 本地存档。
  */
 
+/** 离线弹窗里的时间线：只显示时分，够判断「这一夜是什么时候发生的事」 */
+const clockOf = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(
+    d.getMinutes(),
+  ).padStart(2, '0')}`;
+};
+
+const LOG_COLOR: Record<string, string> = {
+  fail: '#d9484c',
+  drop: '#e0b34c',
+  realm: '#c9a3ff',
+  mile: '#ffc857',
+  melt: '#9aa4b2',
+  idle: '#8aa0b8',
+  event: '#7fd6a3',
+};
+
+const LETTER_COLOR = {
+  good: '#7fd6a3',
+  bad: '#d9484c',
+  odd: '#c9a3ff',
+};
+
 function ClassPick({ onPick }: { onPick: (cls: ClassKey) => void }) {
   return (
     <div className='flex min-h-0 flex-1 items-center justify-center'>
@@ -479,9 +503,16 @@ export function GamePage() {
       </AlertDialog>
 
       {offline && (
-        <div className='absolute inset-0 z-50 flex items-center justify-center bg-black/60'>
-          <div className='w-64 rounded-xl border border-border bg-card p-4'>
-            <p className='text-sm font-medium'>离线结算</p>
+        <div className='absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4'>
+          <div className='max-h-full w-80 overflow-y-auto rounded-xl border border-border bg-card p-4'>
+            <div className='flex items-center justify-between'>
+              <p className='text-sm font-medium'>离线结算</p>
+              {offline.bonus > 1 && (
+                <span className='rounded bg-[#ffc857]/15 px-1.5 py-0.5 text-[10px] text-[#ffc857]'>
+                  长途加成 ×{offline.bonus}
+                </span>
+              )}
+            </div>
             <p className='mt-1 text-[11px] text-muted-foreground'>
               离开了 {offline.hours.toFixed(1)} 小时，队伍一直在打。
             </p>
@@ -545,6 +576,45 @@ export function GamePage() {
                 </div>
               </div>
             )}
+
+            {offline.timeline.length > 0 && (
+              <div className='mt-2 border-t border-border/60 pt-2'>
+                <p className='text-[10px] text-muted-foreground'>这一夜</p>
+                <div className='mt-1 max-h-32 space-y-0.5 overflow-y-auto pr-1'>
+                  {offline.timeline.map((e, i) => (
+                    <div
+                      key={`${e.at}-${i}`}
+                      className='flex gap-1.5 text-[10px] leading-4'
+                    >
+                      <span className='shrink-0 font-mono text-muted-foreground/70'>
+                        {clockOf(e.at)}
+                      </span>
+                      <span style={{ color: LOG_COLOR[e.kind] ?? undefined }}>
+                        {e.text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {offline.letters.map((l, i) => (
+              <div
+                key={i}
+                className='mt-2 rounded border border-border/60 bg-muted/30 p-1.5'
+              >
+                <p
+                  className='text-[10px] font-medium'
+                  style={{ color: LETTER_COLOR[l.tone] }}
+                >
+                  {l.title}
+                </p>
+                <p className='mt-0.5 text-[10px] leading-4 text-muted-foreground'>
+                  {l.body}
+                </p>
+              </div>
+            ))}
+
             <Button
               size='sm'
               className='mt-3 h-7 w-full text-xs'
