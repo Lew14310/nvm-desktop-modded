@@ -1,4 +1,5 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import {
   Check,
   Download,
@@ -9,7 +10,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
@@ -36,13 +37,34 @@ import {
   setPanelAlpha,
 } from '@/lib/background';
 import {
+  SNOW_CHANGED,
+  snowState,
+  updateSnow,
+  type SnowShape,
+  type SnowTone,
+} from '@/lib/snow';
+import {
   applyWindowSize,
+  backgroundCoverFill,
   backgroundVideoDownload,
   backgroundVideoList,
 } from '@/services/cmds';
 import { PageHeader } from '@/components/page-header';
 import { NavPosition, Themes } from '@/types';
 import { cn } from '@/lib/utils';
+
+const SNOW_SHAPES: { value: SnowShape; label: string }[] = [
+  { value: 'dot', label: 'Snow-Shape-Dot' },
+  { value: 'star', label: 'Snow-Shape-Star' },
+  { value: 'flake', label: 'Snow-Shape-Flake' },
+  { value: 'text', label: 'Snow-Shape-Text' },
+];
+
+const SNOW_TONES: { value: SnowTone; label: string }[] = [
+  { value: 'solid', label: 'Snow-Tone-Solid' },
+  { value: 'rainbow', label: 'Snow-Tone-Rainbow' },
+  { value: 'gradient', label: 'Snow-Tone-Gradient' },
+];
 
 const LANGUAGE_OPTIONS = [
   { value: 'zh-CN', label: '简体中文' },
@@ -372,71 +394,30 @@ function ThemePreview() {
   );
 }
 
-/** 在线视频有几十个，缩略图滚到可见才挂 src，避免一次性拉几十个视频 */
-/** 列表缩略图：把视频定格到接口给的封面时间点，当静态图用（不播放）。 */
-function LazyVideo({ src, coverTime }: { src: string; coverTime?: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  // 进入视口才挂 src，避免一次把整页视频都拉下来
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el || visible) return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '160px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [visible]);
-
-  // 元数据到了就 seek 到封面点：帧画出来之前先垫一块底色，避免闪黑
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el || !visible) return;
-    const seek = () => {
-      const parsed = Number(coverTime);
-      // 接口常给 "0"，但不少视频开头是黑场，往后挪一点点更稳
-      el.currentTime = Number.isFinite(parsed) && parsed > 0 ? parsed : 0.08;
-    };
-    const reveal = () => setReady(true);
-    if (el.readyState >= 1) seek();
-    el.addEventListener('loadedmetadata', seek);
-    el.addEventListener('seeked', reveal);
-    el.addEventListener('loadeddata', reveal);
-    return () => {
-      el.removeEventListener('loadedmetadata', seek);
-      el.removeEventListener('seeked', reveal);
-      el.removeEventListener('loadeddata', reveal);
-    };
-  }, [visible, coverTime]);
-
-  return (
-    <>
-      <video
-        ref={videoRef}
-        src={visible ? src : undefined}
-        muted
-        playsInline
-        preload='auto'
-        className={cn(
-          'size-full object-cover transition-opacity duration-500',
-          ready ? 'opacity-100' : 'opacity-0',
-        )}
+/**
+ * 列表缩略图：只读本地封面（一张约 40KB 的 jpg）。
+ *
+ * 以前每个格子里挂的都是 `<video preload="auto">`，滚到可见就拉整段视频，
+ * 而单个视频有 30 多 MB——这才是主题页一进去就卡的真正原因。
+ */
+function CoverThumb({ video }: { video: Nvmd.WallpaperVideo }) {
+  if (video.cover) {
+    return (
+      <img
+        src={convertFileSrc(video.cover)}
+        alt=''
+        loading='lazy'
+        decoding='async'
+        className='size-full object-cover'
       />
-      {!ready && (
-        <span
-          aria-hidden='true'
-          className='absolute inset-0 animate-pulse bg-muted/70'
-        />
-      )}
-    </>
+    );
+  }
+  // 封面还没补齐：先占位，绝不为了一张缩略图去下视频
+  return (
+    <span
+      aria-hidden='true'
+      className='absolute inset-0 animate-pulse bg-muted/70'
+    />
   );
 }
 
@@ -530,20 +511,37 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
   const [listLoading, setListLoading] = useState(false);
   const [cache, setCache] = useState(readBackgroundCache);
   const [busyId, setBusyId] = useState('');
+  const [snow, setSnow] = useState(snowState);
   useEffect(() => {
     const onChange = () => setBg(backgroundState());
     window.addEventListener('nvmd-background-change', onChange);
     return () => window.removeEventListener('nvmd-background-change', onChange);
   }, []);
+  useEffect(() => {
+    const onChange = () => setSnow(snowState());
+    window.addEventListener(SNOW_CHANGED, onChange);
+    return () => window.removeEventListener(SNOW_CHANGED, onChange);
+  }, []);
 
   const loadVideos = async () => {
     setListLoading(true);
+    let list: Nvmd.WallpaperVideo[] = [];
     try {
-      setVideos(await backgroundVideoList());
+      // 后端把列表落盘缓存一周，正常情况这条命令只读本地 JSON
+      list = await backgroundVideoList();
     } catch {
-      setVideos([]);
-    } finally {
-      setListLoading(false);
+      list = [];
+    }
+    setVideos(list);
+    setListLoading(false);
+    if (!list.some((video) => !video.cover)) return;
+
+    // 首次（或新增了壁纸）时封面还没下过：补齐后换成静态图。
+    // 失败也不清空列表，占位格照样能点选，下次进来再补。
+    try {
+      setVideos(await backgroundCoverFill());
+    } catch {
+      // 网络问题，留着占位即可
     }
   };
 
@@ -1093,10 +1091,7 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
                             'ring-2 ring-primary ring-offset-1 ring-offset-popover',
                         )}
                       >
-                        <LazyVideo
-                          src={video.src}
-                          coverTime={video.coverTime}
-                        />
+                        <CoverThumb video={video} />
                         <span className='absolute right-0.5 bottom-0.5 rounded-xs bg-background/80 px-1 text-[0.5625rem] leading-tight tabular-nums'>
                           {String(index + 1).padStart(2, '0')}
                         </span>
@@ -1121,6 +1116,126 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
                 </div>
               )}
             </>
+          )}
+        </fieldset>
+
+        {/* 飘雪：面板氛围特效，和动态背景互不影响 */}
+        <fieldset className='min-w-0 space-y-2'>
+          <legend className='text-xs font-medium'>{t('Snow')}</legend>
+          <label className='flex cursor-pointer items-center justify-between rounded-lg bg-surface-40 px-3 py-2 text-xs'>
+            <span>{t('Snow-Enable')}</span>
+            <Switch
+              checked={snow.enabled}
+              onCheckedChange={(value) => updateSnow({ enabled: value })}
+            />
+          </label>
+
+          {snow.enabled && (
+            <div className='space-y-2.5 rounded-lg bg-surface-40 px-3 py-2.5'>
+              {/* 样式：圆点 / 星形 / 雪花 / 自定义文字 */}
+              <div className='space-y-1.5'>
+                <span className='text-xs'>{t('Snow-Shape')}</span>
+                <div className='grid grid-cols-4 gap-1'>
+                  {SNOW_SHAPES.map((option) => {
+                    const isActive = snow.shape === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type='button'
+                        aria-pressed={isActive}
+                        onClick={() => updateSnow({ shape: option.value })}
+                        className={cn(
+                          selectionClassName,
+                          'cursor-pointer rounded-md py-1.5 text-[0.625rem] text-muted-foreground transition-colors hover:text-foreground',
+                          isActive && 'bg-background text-foreground shadow-xs',
+                        )}
+                      >
+                        {t(option.label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 选「文字」才需要填内容 */}
+              {snow.shape === 'text' && (
+                <Input
+                  value={snow.text}
+                  maxLength={8}
+                  placeholder={t('Snow-Text-Placeholder')}
+                  aria-label={t('Snow-Text-Placeholder')}
+                  onChange={(event) => updateSnow({ text: event.target.value })}
+                  className='h-7 text-xs'
+                />
+              )}
+
+              {/* 配色：单色 / 七彩 / 渐变 */}
+              <div className='space-y-1.5'>
+                <span className='text-xs'>{t('Snow-Tone')}</span>
+                <div className='grid grid-cols-3 gap-1'>
+                  {SNOW_TONES.map((option) => {
+                    const isActive = snow.tone === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type='button'
+                        aria-pressed={isActive}
+                        onClick={() => updateSnow({ tone: option.value })}
+                        className={cn(
+                          selectionClassName,
+                          'flex cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-[0.625rem] text-muted-foreground transition-colors hover:text-foreground',
+                          isActive && 'bg-background text-foreground shadow-xs',
+                        )}
+                      >
+                        <span
+                          aria-hidden='true'
+                          className='size-2.5 rounded-full'
+                          style={{
+                            background:
+                              option.value === 'solid'
+                                ? 'currentColor'
+                                : option.value === 'rainbow'
+                                  ? 'conic-gradient(#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f87171)'
+                                  : 'linear-gradient(90deg,#38bdf8,#a78bfa)',
+                          }}
+                        />
+                        {t(option.label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 雪量 */}
+              <div className='space-y-1.5'>
+                <label className='flex items-center justify-between text-xs'>
+                  <span>{t('Snow-Density')}</span>
+                  <span className='tabular-nums text-muted-foreground'>
+                    {snow.density}%
+                  </span>
+                </label>
+                <input
+                  type='range'
+                  min={30}
+                  max={250}
+                  step={10}
+                  value={snow.density}
+                  aria-label={t('Snow-Density')}
+                  onChange={(event) =>
+                    updateSnow({ density: Number(event.target.value) })
+                  }
+                  className='w-full accent-[var(--primary)]'
+                />
+              </div>
+
+              <label className='flex cursor-pointer items-center justify-between text-xs'>
+                <span>{t('Snow-Drift')}</span>
+                <Switch
+                  checked={snow.drift}
+                  onCheckedChange={(value) => updateSnow({ drift: value })}
+                />
+              </label>
+            </div>
           )}
         </fieldset>
       </div>

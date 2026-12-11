@@ -148,6 +148,7 @@ pub fn run() {
             // dynamic backgrounds (online video list + on-demand download)
             cmd::background::background_video_list,
             cmd::background::background_video_download,
+            cmd::background::background_cover_fill,
             // memos (markdown notes)
             cmd::memo::memo_list,
             cmd::memo::memo_read,

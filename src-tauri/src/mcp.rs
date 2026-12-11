@@ -1716,7 +1716,7 @@ impl NvmDesktopMcp {
         annotations(read_only_hint = true)
     )]
     async fn list_background_videos(&self) -> Result<String, McpError> {
-        let videos = cmd::background::background_video_list()
+        let videos = cmd::background::background_video_list(None)
             .await
             .map_err(internal_error)?;
         json_text(&videos)

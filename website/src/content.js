@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v2.3.6';
+export const VERSION = 'v3.0.0';
 
 export const copy = {
   zh: {
@@ -21,21 +21,21 @@ export const copy = {
     },
     hero: {
       badge: 'Windows · macOS · Linux',
-      title: ['装好 Node，', '管好项目，', '顺手记点东西'],
-      lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口。装、切、开终端，都在一个面板里点完。',
-      primary: '下载 v2.3.6',
+      title: ['装好 Node，', '管好项目，', '顺手打一把'],
+      lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口，还塞了一个能自己跑下去的挂机游戏《孤刃·裂隙行者》。装、切、开终端，都在一个面板里点完。',
+      primary: '下载 v3.0.0',
       secondary: '看看源码',
       note: '免费开源 · MIT · Windows 安装包约 50 MB',
       stats: [
         ['3', '平台支持'],
-        ['200', '条剪贴记录 / 天'],
+        ['12', '游戏面板'],
         ['9', '个日常模块'],
       ],
     },
     features: {
       eyebrow: '功能',
       title: '该在一个窗口里的事，就不该开五个程序',
-      lead: '版本、项目、收藏夹、备忘、剪贴板都是同一天里会反复碰的东西，放在一起才顺手。',
+      lead: '版本、项目、收藏夹、备忘、剪贴板都是同一天里会反复碰的东西，放在一起才顺手；忙完了，还能顺手下去打一层。',
       newTag: '新增',
       items: [
         {
@@ -61,6 +61,10 @@ export const copy = {
         {
           title: '剪贴板历史',
           body: '任意程序里复制的文字自动记下来，按天归档；每天 200 条，星标不会被挤掉，看中哪条一键转成备忘录。',
+        },
+        {
+          title: '挂机游戏《孤刃·裂隙行者》',
+          body: '选一个职业自动往下打，8 套像素场景随机切；装备、强化、天赋、星级、副本、孤营，加上宝箱、词缀、远征和离线结算。关掉窗口也在长，回来一次收完。',
           isNew: true,
         },
         {
@@ -73,7 +77,7 @@ export const copy = {
         },
         {
           title: '外观随便调',
-          body: '玻璃拟态面板、动态视频背景、透明度与背景模糊都可拖；明暗模式、多种主题与语言随时换。',
+          body: '玻璃拟态面板、动态视频背景（列表缓存一周、封面缩略图落盘）、飘雪特效、透明度与背景模糊都可拖；明暗模式、多种主题与语言随时换。',
         },
       ],
     },
@@ -120,6 +124,18 @@ export const copy = {
             '复制的文字按天归档，星标固定在顶部，看中哪条一键转成备忘录。',
         },
         {
+          label: '游戏',
+          src: 'shots/game-battle.jpg',
+          caption:
+            '自动推层：8 套像素场景随机切换，技能按 CD 自动释放，右侧是实时战力与本层门槛。',
+        },
+        {
+          label: '挂机',
+          src: 'shots/game-idle.jpg',
+          caption:
+            '挂机宝箱、本层词缀、扫荡与远征；关掉应用也会按离开时长结算。',
+        },
+        {
           label: '云端拉取',
           src: 'shots/cloud-projects.jpg',
           caption: '多个 Git 账号的远程仓库列表，一键拉到本地。',
@@ -137,6 +153,39 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.0.0',
+          date: '2026-12-11',
+          summary: '版本号跳到 3.0：加了一整个能自己跑下去的挂机游戏。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '新一级菜单《孤刃·裂隙行者》：双职业开局，Lv25 解锁第二人，等级共享、星级各自独立',
+                '自动推层，8 套像素场景随机切换，人物用素材库里的真实精灵帧，技能按 CD 自动释放',
+                '装备 6 部位 × 5 品质，紫装金装掉落带闪光；强化加在槽位上，换装、分解都不掉级',
+                '300 格背包可开自动替换与熔炼；天赋 6 线 36 节点、星级 100 层、4 座副本、孤营 8 建筑',
+                '挂机八件套：宝箱、本层词缀、远征、扫荡、里程碑、日常、成就，以及 60 格图鉴',
+                '主题新增飘雪：四种样式、三种配色，可给面板边框积雪；动态背景列表缓存一周并预存封面缩略图',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '数值重定标为单条骨架曲线，深度上限 = 6 + 等级：60 级约 3,800 战力，约 90 分钟到下潜上限',
+                '面板改读每帧快照，点天赋、升星、孤营当场生效，不用切页刷新',
+                '背包展开显示全部词缀与主属性，强化用金色标签与括号增量标注',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '旧存档升级不再丢进度：逐字段校验补默认值，旧装备按原公式反解层数后重算',
+                '离线结算缺时间戳时不再算出 NaN 金币，把整个存档带崩',
+              ],
+            },
+          ],
+        },
         {
           version: 'v2.3.6',
           date: '2026-12-10',
@@ -246,7 +295,7 @@ export const copy = {
         upstream: '上游项目',
         license: 'MIT 许可',
       },
-      note: '本项目是 1111mp/nvm-desktop（tauri 分支）的二次开发版本：界面与交互整体重做，并在 Node.js 之外扩展了 Git、JDK 和小说模块。原版的安装方式、CLI 与常规用法请参考原仓库文档。',
+      note: '本项目是 1111mp/nvm-desktop（tauri 分支）的二次开发版本：界面与交互整体重做，并在 Node.js 之外扩展了 Git、JDK、小说和一个内置挂机游戏。原版的安装方式、CLI 与常规用法请参考原仓库文档。',
       rights: '基于 MIT 许可发布。',
     },
   },
@@ -263,21 +312,21 @@ export const copy = {
     },
     hero: {
       badge: 'Windows · macOS · Linux',
-      title: ['Install Node,', 'manage projects,', 'keep small notes'],
-      lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window. Install, switch, open a terminal — all from a single panel.',
-      primary: 'Download v2.3.6',
+      title: ['Install Node,', 'manage projects,', 'then dive a few floors'],
+      lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window — plus a full idle game, Riftwalker, that keeps running while you work. Install, switch, open a terminal, all from a single panel.',
+      primary: 'Download v3.0.0',
       secondary: 'Browse the source',
       note: 'Free and open source · MIT · ~50 MB Windows installer',
       stats: [
         ['3', 'platforms'],
-        ['200', 'clipboard entries a day'],
+        ['12', 'game panels'],
         ['9', 'everyday modules'],
       ],
     },
     features: {
       eyebrow: 'Features',
       title: 'Things that belong in one window',
-      lead: 'Versions, projects, bookmarks, notes and clipboard are the bits you touch all day. Keeping them together is the whole point.',
+      lead: 'Versions, projects, bookmarks, notes and clipboard are the bits you touch all day. Keeping them together is the whole point — and when you need a break, there is a dungeon waiting.',
       newTag: 'New',
       items: [
         {
@@ -303,6 +352,10 @@ export const copy = {
         {
           title: 'Clipboard history',
           body: 'Text copied anywhere is recorded per day: 200 entries, starred ones never pushed out, and any entry can become a memo in one click.',
+        },
+        {
+          title: 'Idle game — Riftwalker',
+          body: 'Pick a class and let it fight its way down through eight randomised pixel scenes. Gear, enhancement, talents, stars, dungeons and a camp — plus chests, floor modifiers, expeditions and offline settlement that keep going after you close the window.',
           isNew: true,
         },
         {
@@ -315,7 +368,7 @@ export const copy = {
         },
         {
           title: 'Make it yours',
-          body: 'Glass panels, a video background, adjustable opacity and blur, light / dark modes, themes and languages.',
+          body: 'Glass panels, a video background (list cached for a week, covers stored locally), snow effects, adjustable opacity and blur, light / dark modes, themes and languages.',
         },
       ],
     },
@@ -367,6 +420,18 @@ export const copy = {
             'Copied text filed by day, starred entries pinned on top, any entry turned into a memo.',
         },
         {
+          label: 'Game',
+          src: 'shots/game-battle.jpg',
+          caption:
+            'Auto-descend through eight randomised pixel scenes, skills on cooldown, live combat power and the floor threshold on the right.',
+        },
+        {
+          label: 'Idle',
+          src: 'shots/game-idle.jpg',
+          caption:
+            'Chests, floor modifiers, sweeps and expeditions — and settlement when you come back.',
+        },
+        {
           label: 'Cloud',
           src: 'shots/cloud-projects.jpg',
           caption:
@@ -386,6 +451,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.0.0',
+          date: '2026-12-11',
+          summary:
+            'A major bump: the app now ships a full idle game that keeps running without you.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'A new top-level menu, Riftwalker: two classes, the second unlocks at Lv25, levels shared and stars separate',
+                'Auto-descend through eight randomised pixel scenes, real sprite frames, skills fired on cooldown',
+                'Six gear slots across five qualities with glitter on purple and gold drops; enhancement lives on the slot and survives swapping',
+                'A 300-slot bag with automatic replacement and melting; six talent lines (36 nodes), 100 star layers, four dungeons, eight camp buildings',
+                'Idle kit: chests, floor modifiers, expeditions, sweeps, milestones, dailies, achievements and a 60-entry codex',
+                'Snow effects in the theme panel (four shapes, three tone modes, snow on panel borders); the video list is cached for a week with local cover thumbnails',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Rebalanced onto one curve with a depth cap of 6 + level: about 3,800 combat power at Lv60 and roughly 90 minutes to the cap',
+                'Panels read a fresh snapshot each frame, so talents, stars and camp upgrades apply instantly',
+                'Gear rows show every affix and main stat; enhancement is marked with a gold tag and the delta in brackets',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Old saves no longer break on upgrade: every field is validated with a default, and legacy gear is back-solved and regenerated on the new curve',
+                'A missing timestamp no longer turns offline settlement into NaN gold and corrupts the save',
+              ],
+            },
+          ],
+        },
         {
           version: 'v2.3.6',
           date: '2026-12-10',
@@ -505,7 +604,7 @@ export const copy = {
         upstream: 'Upstream project',
         license: 'MIT license',
       },
-      note: 'A fork of 1111mp/nvm-desktop (the tauri branch): the interface and interactions were rebuilt from scratch, and Git, JDK and a novel reader were added on top of Node.js. Installation, the CLI and general usage follow the upstream documentation.',
+      note: 'A fork of 1111mp/nvm-desktop (the tauri branch): the interface and interactions were rebuilt from scratch, and Git, JDK, a novel reader and an idle game were added on top of Node.js. Installation, the CLI and general usage follow the upstream documentation.',
       rights: 'Released under the MIT license.',
     },
   },

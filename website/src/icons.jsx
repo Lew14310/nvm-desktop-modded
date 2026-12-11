@@ -92,6 +92,17 @@ export function IconCoffee(props) {
   );
 }
 
+export function IconGame(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d='M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.8 4A4.2 4.2 0 0 1 16 19.6l-1.3-1.6a1.4 1.4 0 0 0-1.1-.5h-3.2a1.4 1.4 0 0 0-1.1.5L8 19.6a4.2 4.2 0 0 1-4.1-3.2l-.8-4A4.5 4.5 0 0 1 7.5 7Z' />
+      <path d='M7.5 11v3M6 12.5h3' />
+      <circle cx='16' cy='11.6' r='.9' />
+      <circle cx='17.6' cy='13.8' r='.9' />
+    </svg>
+  );
+}
+
 export function IconPalette(props) {
   return (
     <svg {...base} {...props}>

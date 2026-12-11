@@ -1,3 +1,4 @@
+import { Snow } from '@/components/snow';
 import { Button } from '@/components/ui';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { Search, Star } from 'lucide-react';
@@ -398,6 +399,8 @@ const Home: React.FC = () => {
                 preload='metadata'
               />
             )}
+            {/* 飘雪氛围层：纯装饰，盖在内容之上、搜索栏之下，不接鼠标事件 */}
+            <Snow />
             {shortcutMode && (
               <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
                 {/* 常用软件快捷条：按置顶 + 打开次数排，最多 FAVORITES_LIMIT 个。
@@ -600,6 +603,7 @@ function activeNavKey(pathname: string): NavKey {
   if (pathname.startsWith('/bookmarks')) return 'bookmark';
   if (pathname.startsWith('/tools')) return 'tools';
   if (pathname.startsWith('/novels')) return 'novel';
+  if (pathname.startsWith('/game')) return 'game';
   if (pathname.startsWith('/memos')) return 'memo';
   if (pathname.startsWith('/clipboard')) return 'clipboard';
   if (pathname.startsWith('/cloud-project')) return 'cloudProject';

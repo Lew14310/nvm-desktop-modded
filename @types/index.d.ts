@@ -145,6 +145,8 @@ declare global {
       src: string;
       /** 接口建议的封面时间点（秒），用来把首帧定格成缩略图 */
       coverTime?: string;
+      /** 本地封面缩略图绝对路径；已经缓存过才有 */
+      cover?: string;
     }
 
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */

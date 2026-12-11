@@ -733,10 +733,21 @@ export function bookmarkCacheIcons(entries: { id: string; icon: string }[]) {
 
 /**
  * @description: 在线动态背景视频列表（接口分页已在本端合并）。
+ * 结果在本地落盘缓存一周，`force` 为 true 时强制回源。
+ * @param {boolean} force 是否跳过缓存
  * @return {Promise<Nvmd.WallpaperVideo[]>}
  */
-export function backgroundVideoList() {
-  return invoke<Nvmd.WallpaperVideo[]>('background_video_list');
+export function backgroundVideoList(force = false) {
+  return invoke<Nvmd.WallpaperVideo[]>('background_video_list', { force });
+}
+
+/**
+ * @description: 补齐缺失的本地封面缩略图，返回带 cover 路径的最新列表。
+ * 每张约 40KB，只在首次进主题页时下载，之后直接读本地文件。
+ * @return {Promise<Nvmd.WallpaperVideo[]>}
+ */
+export function backgroundCoverFill() {
+  return invoke<Nvmd.WallpaperVideo[]>('background_cover_fill');
 }
 
 /**
