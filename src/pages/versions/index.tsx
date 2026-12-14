@@ -397,7 +397,7 @@ export const Versions: React.FC = () => {
             <Button
               variant='ghost'
               size='sm'
-              className='h-8 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2.5 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
+              className='h-6 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
               aria-busy={loading}
               disabled={loading}
               onClick={onDataUpdate}

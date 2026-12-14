@@ -121,7 +121,7 @@ export const GroupCreator: React.FC<Props> = ({
         render={
           <Button
             variant='secondary'
-            className={workspaceStyles.primaryAction}
+            className={workspaceStyles.headerAction}
             disabled={disabled}
           >
             <ListPlus />

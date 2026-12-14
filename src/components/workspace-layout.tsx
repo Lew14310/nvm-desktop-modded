@@ -11,6 +11,9 @@ export const workspaceStyles = {
   option: floatingOptionClassName,
   primaryAction:
     'h-9 gap-2 rounded-xl border-0 bg-primary/10 bg-linear-to-br from-primary/5 to-transparent px-3.5 text-xs text-foreground shadow-xs shadow-primary/5 hover:bg-primary/15',
+  /** 页面头里的主操作：矮一档（24px），配合 30px 的页头 */
+  headerAction:
+    'h-6 gap-1.5 rounded-lg border-0 bg-primary/10 bg-linear-to-br from-primary/5 to-transparent px-2 text-xs text-foreground shadow-xs shadow-primary/5 hover:bg-primary/15',
   refreshAction:
     'group h-8 gap-2 rounded-lg border-0 bg-surface-40 px-3 text-xs font-medium text-muted-foreground hover:bg-surface-hover-80 hover:text-foreground',
   removeAction:

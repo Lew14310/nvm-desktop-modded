@@ -605,7 +605,7 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
         actions={
           <Button
             variant='ghost'
-            size='icon-sm'
+            size='icon-xs'
             title={t('Theme-Reset')}
             aria-label={t('Theme-Reset')}
             onClick={() => {

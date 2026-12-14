@@ -401,7 +401,7 @@ export const Component: React.FC = () => {
           <Button
             variant='ghost'
             size='sm'
-            className='h-8 gap-1.5 px-2.5 text-xs text-muted-foreground'
+            className='h-6 gap-1.5 px-2 text-xs text-muted-foreground'
             disabled={!downloadDir}
             title={downloadDir}
             onClick={() => downloadDir && void openDir(downloadDir)}
@@ -412,7 +412,7 @@ export const Component: React.FC = () => {
           <Button
             variant='ghost'
             size='sm'
-            className='h-8 gap-1.5 rounded-lg bg-card/80 px-2.5 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
+            className='h-6 gap-1.5 rounded-lg bg-card/80 px-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
             aria-busy={loading}
             disabled={loading}
             onClick={() => void refresh()}

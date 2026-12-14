@@ -741,7 +741,7 @@ export const Component: React.FC = () => {
             </span>
             <Button
               variant='secondary'
-              className={workspaceStyles.primaryAction}
+              className={workspaceStyles.headerAction}
               onClick={onAddProject}
             >
               <FolderPlus className='size-4' />

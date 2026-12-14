@@ -371,7 +371,7 @@ export const Component: React.FC = () => {
           <Button
             variant='secondary'
             size='sm'
-            className='h-8 gap-1.5 px-2.5 text-xs'
+            className='h-6 gap-1.5 px-2 text-xs'
             disabled={importing}
             onClick={pickFiles}
           >
@@ -385,7 +385,7 @@ export const Component: React.FC = () => {
           <Button
             variant='ghost'
             size='sm'
-            className='h-8 gap-1.5 px-2.5 text-xs'
+            className='h-6 gap-1.5 px-2 text-xs'
             disabled={importing}
             onClick={pickFolder}
           >

@@ -435,7 +435,7 @@ export const Component: React.FC = () => {
         <Button
           variant='secondary'
           size='sm'
-          className='h-8 shrink-0 gap-1.5 px-2.5 text-xs'
+          className='h-6 shrink-0 gap-1.5 px-2 text-xs'
           onClick={() => setAccountsOpen(true)}
         >
           <KeyRound className='size-3.5' strokeWidth={1.7} />
