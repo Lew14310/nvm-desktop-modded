@@ -9,6 +9,13 @@ export function launcherSearch(query: string) {
 }
 
 /**
+ * @description: 当前面板是不是快捷键模式，显示时用来校正顶部搜索栏
+ */
+export function panelMode() {
+  return invoke<boolean>('panel_mode');
+}
+
+/**
  * @description: 用系统默认方式打开程序/快捷方式/文档
  */
 export function launcherOpen(path: string) {

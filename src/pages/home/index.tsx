@@ -26,6 +26,7 @@ import {
   launcherOpen,
   launcherOverview,
   launcherSearch,
+  panelMode,
 } from '@/services/cmds';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
@@ -273,6 +274,17 @@ const Home: React.FC = () => {
     // setTimeout(0) 是宏任务，保证 React 已经把上面那次 setState 提交成 DOM。
     void listen('nvmd-panel-shown', () => {
       window.setTimeout(() => launcherRef.current?.focus(), 0);
+      // 模式事件是在窗口还藏着的时候发的，WebView 若暂停了脚本就会错过，
+      // 上一次快捷键留下的搜索栏便会一直挂着。露面后按后端真实状态对一次账。
+      void panelMode()
+        .then((mode) => {
+          setShortcutMode(mode);
+          if (!mode) {
+            setLauncherQuery('');
+            setLauncherHits([]);
+          }
+        })
+        .catch(() => {});
     })
       .then(keep)
       .catch(() => {});

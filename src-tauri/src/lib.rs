@@ -12,7 +12,7 @@ use crate::{
     utils::{logging::Type, resolve},
 };
 use once_cell::sync::OnceCell;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub static APP_HANDLE: OnceCell<AppHandle> = OnceCell::new();
 
@@ -71,11 +71,23 @@ pub fn run() {
                     "io.github.mp1111.nvm_desktop"
                 })
                 .callback(|app_handle, _argc, _cwd| {
-                    if let Some(window) = app_handle.get_webview_window("main") {
+                    // 再次启动应用（任务栏 / 桌面图标）等同于普通唤起：先把布局切回
+                    // 普通模式，否则上一次快捷键留下的搜索栏与快捷软件条会跟着窗口
+                    // 一起回来——窗口高度也还带着那条 71px。
+                    let app = app_handle.clone();
+                    AsyncHandler::spawn(move || async move {
+                        let Some(window) = app.get_webview_window("main") else {
+                            return;
+                        };
+                        if !window.is_visible().unwrap_or(false) {
+                            let _ = resolve::apply_panel_mode(&window, false).await;
+                            let _ = window.emit(resolve::PANEL_MODE_EVENT, false);
+                        }
                         let _ = window.show();
                         let _ = window.unminimize();
                         let _ = window.set_focus();
-                    }
+                        let _ = window.emit(resolve::PANEL_SHOWN_EVENT, ());
+                    });
                 })
                 .build(),
         )
@@ -101,6 +113,8 @@ pub fn run() {
             cmd::setting::read_settings,
             cmd::setting::update_settings,
             cmd::setting::shortcut_status,
+            // window
+            cmd::app::panel_mode,
             // data directory
             cmd::data_dir::get_data_dir_info,
             cmd::data_dir::set_data_dir,

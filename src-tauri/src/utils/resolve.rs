@@ -48,6 +48,14 @@ pub fn shortcut_error() -> Option<String> {
     SHORTCUT_ERROR.lock().ok().and_then(|err| err.clone())
 }
 
+/// 当前窗口是不是快捷键模式（顶部多一条搜索栏）。
+///
+/// 前端拿它做显示时的对账：`nvmd-panel-mode` 事件是在窗口还藏着的时候发的，
+/// WebView 若暂停了脚本执行就会错过，单靠事件会把上一次的搜索栏留在界面上。
+pub fn shortcut_mode() -> bool {
+    SHORTCUT_MODE.load(Ordering::Relaxed)
+}
+
 /// handle something when start app
 pub fn resolve_setup_async() {
     AsyncHandler::spawn(|| async {
@@ -430,11 +438,10 @@ pub async fn toggle_panel_centered() -> Result<()> {
 /// 按唤起方式调整窗口高度：快捷键模式多一条搜索栏，托盘模式回到设置值。
 /// min/max 必须一起放开，否则创建窗口时锁死的上限会把 set_size 拉回去。
 /// 返回算好的逻辑尺寸给定位函数用——set_size 后立刻读 inner_size 不保证拿到新值。
-async fn apply_panel_mode(
+pub async fn apply_panel_mode(
     window: &tauri::WebviewWindow,
     shortcut: bool,
-) -> Result<tauri::LogicalSize<f64>> {
-    let settings = Config::settings().await.data_arc().into_response();
+) -> Result<tauri::LogicalSize<f64>> {    let settings = Config::settings().await.data_arc().into_response();
     let width = settings
         .window_width
         .filter(|value| value.is_finite() && *value > 0.0)

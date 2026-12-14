@@ -18,6 +18,12 @@ pub fn restart(app_handle: tauri::AppHandle) -> CmdResult {
     app::restart(&app_handle).stringify_err()
 }
 
+/// 当前面板是不是快捷键模式，前端在显示时用它校正布局
+#[tauri::command]
+pub fn panel_mode() -> CmdResult<bool> {
+    Ok(crate::utils::resolve::shortcut_mode())
+}
+
 /// quit the application completely (bypassing the close-button preference)
 #[tauri::command]
 pub fn exit_app() -> CmdResult<()> {
