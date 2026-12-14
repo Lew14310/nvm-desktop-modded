@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 
+import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { useAppContext } from '@/app-context';
 import { getCurrent } from '@/services/api';
 import {
@@ -366,7 +367,7 @@ export const Component: React.FC = () => {
         id='installed-catalog'
         className='flex min-h-0 flex-1 flex-col overflow-hidden'
       >
-        <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
+        <header className={PAGE_HEADER_CLASS}>
           <h2 className='text-sm font-semibold'>{t('Installed-Catalog')}</h2>
           <div className='flex items-center gap-2'>
             <span className='text-xs text-muted-foreground tabular-nums'>

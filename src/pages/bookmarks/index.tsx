@@ -456,7 +456,8 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
-      <header className='shrink-0 pt-3'>
+      {/* 与标题头对齐：搜索框 32px + 上留白 10px = 42px，切页时内容区不跳 */}
+      <header className='shrink-0 pt-2.5'>
         <form
           className='flex items-center gap-2'
           onSubmit={(event) => {

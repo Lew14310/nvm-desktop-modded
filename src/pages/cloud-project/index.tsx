@@ -46,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui';
+import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { getCurrent } from '@/services/api';
 import {
   gitAccountDefault,
@@ -423,7 +424,7 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-      <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
+      <header className={PAGE_HEADER_CLASS}>
         <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
           <FolderGit2
             className='size-3.5 shrink-0 text-muted-foreground'

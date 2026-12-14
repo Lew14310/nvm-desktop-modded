@@ -1,3 +1,4 @@
+import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { WorkspaceRemoveDialog } from '@/components/workspace-remove-dialog';
 import { workspaceStyles } from '@/components/workspace-layout';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -725,14 +726,16 @@ export const Component: React.FC = () => {
         id='project-catalog'
         className='flex min-h-0 flex-1 flex-col overflow-hidden'
       >
-        <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
-          <div className='flex items-baseline gap-2'>
-            <h2 className='text-sm font-semibold'>{t('Project-Catalog')}</h2>
+        <header className={PAGE_HEADER_CLASS}>
+          <div className='flex min-w-0 items-baseline gap-2'>
+            <h2 className='truncate text-sm font-semibold'>
+              {t('Project-Catalog')}
+            </h2>
             <span className='text-xs text-muted-foreground tabular-nums'>
               {t('Project-Count', { count: projects.length })}
             </span>
           </div>
-          <div className='flex items-center gap-2.5'>
+          <div className='flex shrink-0 items-center gap-2.5'>
             <span className='hidden text-[0.625rem] text-muted-foreground sm:inline'>
               {t('Drag-To-Reorder')}
             </span>

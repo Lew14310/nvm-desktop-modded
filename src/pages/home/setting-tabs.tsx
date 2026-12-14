@@ -35,7 +35,8 @@ export function SettingTabs() {
   const { pathname } = useLocation();
 
   return (
-    <div className='flex shrink-0 flex-wrap items-center gap-2'>
+    // 不换行：窗口窄时横向滚动，避免 7 个标签折成两行把页头下面的高度顶开
+    <div className='scrollbar-hidden flex h-7 shrink-0 items-center gap-2 overflow-x-auto'>
       <div
         role='tablist'
         aria-label={t('Setting')}

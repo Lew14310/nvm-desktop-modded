@@ -1,3 +1,4 @@
+import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { useInstallTasks } from '@/components/install-tasks';
 import { isInstallActive } from '@/lib/install-tasks';
 import {
@@ -381,7 +382,7 @@ export const Versions: React.FC = () => {
           id='version-catalog'
           className='flex min-h-0 flex-1 flex-col overflow-hidden'
         >
-          <header className='flex shrink-0 items-center justify-between gap-3 border-b border-border/60 pb-2.5'>
+          <header className={PAGE_HEADER_CLASS}>
             <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
               <Terminal
                 className='size-3.5 shrink-0 text-muted-foreground'
