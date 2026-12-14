@@ -456,8 +456,8 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
-      {/* 与标题头同高：搜索框 30px，切页时下方内容不跳 */}
-      <header className='shrink-0'>
+      {/* 搜索页专属：输入框保持 44px 的醒目尺寸，不跟随页头收窄 */}
+      <header className='shrink-0 pt-3'>
         <form
           className='flex items-center gap-2'
           onSubmit={(event) => {
@@ -473,7 +473,7 @@ export const Component: React.FC = () => {
                   <button
                     type='button'
                     title={t('Bookmark-Engine-Title')}
-                    className='absolute top-1/2 left-2 z-10 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-md bg-muted/70 pr-2 pl-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
+                    className='absolute top-1/2 left-2 z-10 flex h-8 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-md bg-muted/70 pr-2 pl-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
                   >
                     <span
                       className='grid size-[18px] shrink-0 place-items-center overflow-hidden rounded-full text-[9px] font-bold text-white ring-1 ring-black/10'
@@ -545,7 +545,7 @@ export const Component: React.FC = () => {
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('Bookmark-Search-Placeholder')}
               aria-label={t('Bookmark-Search-Placeholder')}
-              className='h-[1.875rem] rounded-lg border-border/60 bg-card/70 pr-10 pl-[9rem] text-sm shadow-xs transition-colors focus-visible:bg-card'
+              className='h-11 rounded-lg border-border/60 bg-card/70 pr-10 pl-[9rem] text-sm shadow-xs transition-colors focus-visible:bg-card'
             />
             {query && (
               <button
