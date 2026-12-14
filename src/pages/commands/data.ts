@@ -5,6 +5,9 @@
  * `tags` 放英文关键词，让搜索既能按中文说明命中，也能按 `install`、`undo`
  * 这类英文习惯词命中。
  */
+/** 命令只在某个平台成立时标注；不写即跨平台 */
+export type CommandPlatform = 'win' | 'mac';
+
 export type CommandItem = {
   /** 实际要执行的命令；点整行复制这一条 */
   cmd: string;
@@ -12,15 +15,19 @@ export type CommandItem = {
   desc: string;
   /** 额外搜索词（空格分隔），不显示 */
   tags?: string;
+  /** 该条目专属于哪个平台（组级已标注时可省略） */
+  platform?: CommandPlatform;
 };
 
 export type CommandGroup = {
   title: string;
+  /** 整组属于某个平台时标注，组内条目不必重复写 */
+  platform?: CommandPlatform;
   items: CommandItem[];
 };
 
 export type CommandSection = {
-  id: 'node' | 'npm' | 'pnpm' | 'npx' | 'git';
+  id: 'node' | 'npm' | 'pnpm' | 'npx' | 'nvm' | 'nvmd' | 'git';
   /** tab 上的短标签 */
   label: string;
   /** tab 悬停提示 */
@@ -428,6 +435,339 @@ export const COMMAND_SECTIONS: CommandSection[] = [
     ],
   },
   {
+    id: 'nvm',
+    label: 'nvm',
+    hint: '系统级切换 Node；Windows 与 macOS 是两套不同的命令',
+    tags: 'nvm node version switch nvm-sh 版本切换 换版本',
+    groups: [
+      {
+        title: '安装 nvm 本身',
+        items: [
+          {
+            cmd: 'winget install CoreyButler.NVMforWindows',
+            desc: 'Windows 用它装 nvm-windows',
+            tags: 'install winget setup',
+            platform: 'win',
+          },
+          {
+            cmd: 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash',
+            desc: 'macOS / Linux 用官方脚本安装',
+            tags: 'install script curl',
+            platform: 'mac',
+          },
+          {
+            cmd: 'brew install nvm',
+            desc: 'macOS 用 Homebrew 安装',
+            tags: 'install brew homebrew',
+            platform: 'mac',
+          },
+          {
+            cmd: 'source ~/.zshrc',
+            desc: '装完让它进 PATH，或直接重开终端',
+            tags: 'path reload shell',
+            platform: 'mac',
+          },
+          {
+            cmd: 'nvm version',
+            desc: '确认 nvm-windows 装好了',
+            tags: 'version check',
+            platform: 'win',
+          },
+          {
+            cmd: 'command -v nvm',
+            desc: '确认 nvm-sh 已加载（应输出 nvm）',
+            tags: 'version check which',
+            platform: 'mac',
+          },
+        ],
+      },
+      {
+        title: 'nvm-windows 常用命令',
+        platform: 'win',
+        items: [
+          {
+            cmd: 'nvm list',
+            desc: '列出本机已安装的版本',
+            tags: 'ls list installed',
+          },
+          {
+            cmd: 'nvm list available',
+            desc: '查远端可安装的版本（代替 ls-remote）',
+            tags: 'remote available all',
+          },
+          {
+            cmd: 'nvm install 20.18.0',
+            desc: '安装指定版本',
+            tags: 'install add',
+          },
+          {
+            cmd: 'nvm use 20.18.0',
+            desc: '切到该版本（需管理员终端）',
+            tags: 'use switch',
+          },
+          {
+            cmd: 'nvm uninstall 20.18.0',
+            desc: '卸载指定版本',
+            tags: 'remove uninstall',
+          },
+          {
+            cmd: 'nvm on',
+            desc: '启用 nvm 接管 node 命令',
+            tags: 'enable',
+          },
+          {
+            cmd: 'nvm off',
+            desc: '停用接管，交还给系统 PATH',
+            tags: 'disable',
+          },
+          {
+            cmd: 'nvm arch',
+            desc: '看当前跑的是 32 还是 64 位',
+            tags: 'arch x64 x86 bit',
+          },
+          {
+            cmd: 'nvm root',
+            desc: '查看 nvm 的安装目录',
+            tags: 'root dir path',
+          },
+          {
+            cmd: 'nvm node_mirror https://npmmirror.com/mirrors/node/',
+            desc: '换 Node 下载镜像，治下载卡住',
+            tags: 'mirror registry cn',
+          },
+          {
+            cmd: 'nvm npm_mirror https://npmmirror.com/mirrors/npm/',
+            desc: '换 npm 下载镜像',
+            tags: 'mirror registry cn',
+          },
+          {
+            cmd: 'nvm proxy none',
+            desc: '清掉代理设置（下载失败时先试）',
+            tags: 'proxy network',
+          },
+        ],
+      },
+      {
+        title: 'nvm-sh 常用命令',
+        platform: 'mac',
+        items: [
+          {
+            cmd: 'nvm ls',
+            desc: '列出本机已安装的版本',
+            tags: 'list installed',
+          },
+          {
+            cmd: 'nvm ls-remote',
+            desc: '远端可安装版本（代替 list available）',
+            tags: 'remote available all',
+          },
+          {
+            cmd: 'nvm ls-remote --lts',
+            desc: '只看远端 LTS 版本',
+            tags: 'remote lts',
+          },
+          {
+            cmd: 'nvm install 20.18.0',
+            desc: '安装指定版本',
+            tags: 'install add',
+          },
+          {
+            cmd: 'nvm install --lts',
+            desc: '安装最新 LTS',
+            tags: 'install lts',
+          },
+          {
+            cmd: 'nvm use 20.18.0',
+            desc: '切到该版本（只对当前 shell 生效）',
+            tags: 'use switch',
+          },
+          {
+            cmd: 'nvm use --lts',
+            desc: '切到最新 LTS',
+            tags: 'use lts',
+          },
+          {
+            cmd: 'nvm current',
+            desc: '当前用的是哪个版本',
+            tags: 'current version',
+          },
+          {
+            cmd: 'nvm alias default 20.18.0',
+            desc: '设默认版本，新开终端就用它',
+            tags: 'default alias persistent',
+          },
+          {
+            cmd: 'nvm unalias default',
+            desc: '删掉某个别名',
+            tags: 'alias remove',
+          },
+          {
+            cmd: 'nvm uninstall 20.18.0',
+            desc: '卸载指定版本',
+            tags: 'remove uninstall',
+          },
+          {
+            cmd: 'nvm exec 20.18.0 node -v',
+            desc: '临时用某版本执行一条命令',
+            tags: 'exec temporary',
+          },
+          {
+            cmd: 'nvm run 20.18.0 app.js',
+            desc: '用指定版本跑脚本',
+            tags: 'run script',
+          },
+          {
+            cmd: 'nvm which 20.18.0',
+            desc: '看该版本 node 的真实路径',
+            tags: 'which path bin',
+          },
+          {
+            cmd: 'nvm reinstall-packages 18.20.0',
+            desc: '把旧版本的全局包迁到当前版本',
+            tags: 'migrate global packages',
+          },
+          {
+            cmd: 'nvm deactivate',
+            desc: '退出 nvm 环境，恢复系统 node',
+            tags: 'deactivate off',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'nvmd',
+    label: 'nvmd',
+    hint: '本应用附带的命令行，全局 / 项目级切换都在这里',
+    tags: 'nvmd nvm-desktop cli app 命令行',
+    groups: [
+      {
+        title: '版本管理',
+        items: [
+          {
+            cmd: 'nvmd --version',
+            desc: '确认 CLI 可用并查看版本',
+            tags: 'version check',
+          },
+          {
+            cmd: 'nvmd list',
+            desc: '列出已安装的版本',
+            tags: 'ls installed',
+          },
+          {
+            cmd: 'nvmd current',
+            desc: '查看当前生效的版本',
+            tags: 'current version',
+          },
+          {
+            cmd: 'nvmd install 20.18.0',
+            desc: '安装指定版本（等同应用内安装）',
+            tags: 'install add',
+          },
+          {
+            cmd: 'nvmd use 20.18.0',
+            desc: '设为全局默认版本',
+            tags: 'use global default',
+          },
+          {
+            cmd: 'nvmd uninstall 20.18.0',
+            desc: '卸载指定版本',
+            tags: 'remove uninstall',
+          },
+          {
+            cmd: 'nvmd which node',
+            desc: '查 node 实际指向哪个版本',
+            tags: 'which path bin',
+          },
+          {
+            cmd: 'nvmd which npm',
+            desc: '查 npm 实际指向哪个版本',
+            tags: 'which path bin',
+          },
+          {
+            cmd: 'nvmd --help',
+            desc: '列出全部子命令',
+            tags: 'help usage',
+          },
+        ],
+      },
+      {
+        title: '项目级切换',
+        items: [
+          {
+            cmd: 'nvmd use 20.18.0 --project',
+            desc: '写进当前目录的版本文件，只管这个项目',
+            tags: 'project local pin per-directory',
+          },
+          {
+            cmd: 'nvmd use 20.18.0 --project --force',
+            desc: '项目没登记过时也强写版本文件',
+            tags: 'project force',
+          },
+          {
+            cmd: 'type .nvmdrc',
+            desc: '查看项目版本文件内容',
+            tags: 'read version file cat',
+            platform: 'win',
+          },
+          {
+            cmd: 'cat .nvmdrc',
+            desc: '查看项目版本文件内容',
+            tags: 'read version file type',
+            platform: 'mac',
+          },
+        ],
+      },
+      {
+        title: 'PATH 与定位',
+        items: [
+          {
+            cmd: 'where.exe node',
+            desc: '确认 node 指向 nvmd 的 shim',
+            tags: 'where path which',
+            platform: 'win',
+          },
+          {
+            cmd: 'where.exe nvmd',
+            desc: '确认 nvmd 在 PATH 里',
+            tags: 'where path which',
+            platform: 'win',
+          },
+          {
+            cmd: 'echo %USERPROFILE%\\.nvmd\\bin',
+            desc: '该目录需要排在其它 Node 之前',
+            tags: 'path bin env',
+            platform: 'win',
+          },
+          {
+            cmd: 'which node',
+            desc: '确认 node 指向 nvmd 的 shim',
+            tags: 'which path where',
+            platform: 'mac',
+          },
+          {
+            cmd: 'which nvmd',
+            desc: '确认 nvmd 在 PATH 里',
+            tags: 'which path where',
+            platform: 'mac',
+          },
+          {
+            cmd: "echo $PATH | tr ':' '\\n' | grep -i nvmd",
+            desc: '检查 PATH 里有没有 nvmd 的 bin',
+            tags: 'path bin env',
+            platform: 'mac',
+          },
+          {
+            cmd: 'source ~/.zshrc',
+            desc: '改完 PATH 后重载，或直接重开终端',
+            tags: 'path reload shell',
+            platform: 'mac',
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: 'git',
     label: 'Git',
     hint: '提交、分支、同步与撤销',
@@ -688,15 +1028,23 @@ export function flattenCommands(sections: CommandSection[]) {
   );
 }
 
+/** 平台在搜索里的展开写法，`win` 也要能被 `windows` 命中 */
+function platformWords(platform?: CommandPlatform) {
+  if (!platform) return '';
+  return platform === 'win' ? 'win windows' : 'mac macos mac-os';
+}
+
 /** 一条命令是否命中搜索词 */
 export function matchCommand(
   item: CommandItem,
   section: CommandSection,
   query: string,
+  group?: CommandGroup,
 ): boolean {
   if (!query) return true;
-  const hay =
-    `${item.cmd} ${item.desc} ${item.tags ?? ''} ${section.label} ${section.tags}`.toLowerCase();
+  const hay = `${item.cmd} ${item.desc} ${item.tags ?? ''} ${platformWords(
+    item.platform ?? group?.platform,
+  )} ${group?.title ?? ''} ${section.label} ${section.tags}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

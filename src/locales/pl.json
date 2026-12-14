@@ -716,7 +716,7 @@
   "Bookmark-Batch-Deleted": "Usunięto {{count}} zakładek",
   "Tools": "Miao Tools",
   "commands": "Ściągawka poleceń",
-  "Commands-Desc": "Szybka ściągawka Node / npm / pnpm / npx / Git. Kliknij wiersz, aby skopiować",
+  "Commands-Desc": "Szybka ściągawka Node / npm / pnpm / npx / nvm / nvmd / Git. Kliknij wiersz, aby skopiować",
   "Commands-Search": "Szukaj poleceń…",
   "Commands-All": "Wszystkie",
   "Commands-Copied": "Skopiowano",

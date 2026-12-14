@@ -36,38 +36,56 @@ function GroupCard({
         </h3>
       )}
       <div className='grid items-start gap-2 lg:grid-cols-2'>
-        {groups.map((group) => (
-          <section
-            key={group.title}
-            className='rounded-xl border border-border/50 bg-card/40 p-2 shadow-xs'
-          >
-            <p className='px-1.5 pt-0.5 pb-1.5 text-[11px] font-medium text-muted-foreground'>
-              {group.title}
-            </p>
-            <div className='flex flex-col'>
-              {group.items.map((item) => (
-                <button
-                  key={item.cmd}
-                  type='button'
-                  title={`${item.cmd}\n${item.desc}`}
-                  onClick={() => onCopy(item.cmd)}
-                  className='group flex items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/70'
-                >
-                  <code className='min-w-0 flex-1 truncate font-mono text-[11.5px] leading-5 text-foreground'>
-                    {item.cmd}
-                  </code>
-                  <span className='max-w-[42%] shrink-0 truncate text-right text-[11px] text-muted-foreground'>
-                    {item.desc}
+        {groups.map((group) => {
+          // 组级已标平台就只在组头显示；混排组才逐条标，省得整组重复
+          const inlinePlatform =
+            !group.platform && group.items.some((item) => item.platform);
+          return (
+            <section
+              key={group.title}
+              className='rounded-xl border border-border/50 bg-card/40 p-2 shadow-xs'
+            >
+              <p className='flex items-center gap-1.5 px-1.5 pt-0.5 pb-1.5 text-[11px] font-medium text-muted-foreground'>
+                <span className='truncate'>{group.title}</span>
+                {group.platform && (
+                  <span className='shrink-0 rounded-sm bg-muted px-1 py-px font-mono text-[9px] uppercase'>
+                    {group.platform === 'win' ? 'Windows' : 'macOS'}
                   </span>
-                  <Copy
-                    className='size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'
-                    aria-hidden='true'
-                  />
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
+                )}
+              </p>
+              <div className='flex flex-col'>
+                {group.items.map((item) => (
+                  <button
+                    key={item.cmd}
+                    type='button'
+                    title={`${item.cmd}\n${item.desc}`}
+                    onClick={() => onCopy(item.cmd)}
+                    className='group flex items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/70'
+                  >
+                    {inlinePlatform && (
+                      <span
+                        className='w-5 shrink-0 font-mono text-[9px] uppercase text-muted-foreground/70'
+                        aria-hidden='true'
+                      >
+                        {item.platform === 'win' ? 'win' : 'mac'}
+                      </span>
+                    )}
+                    <code className='min-w-0 flex-1 truncate font-mono text-[11.5px] leading-5 text-foreground'>
+                      {item.cmd}
+                    </code>
+                    <span className='max-w-[42%] shrink-0 truncate text-right text-[11px] text-muted-foreground'>
+                      {item.desc}
+                    </span>
+                    <Copy
+                      className='size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'
+                      aria-hidden='true'
+                    />
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -93,12 +111,16 @@ function CommandsPage() {
         groups: section.groups
           .map((group) => ({
             ...group,
-            items: group.items.filter((item) => matchCommand(item, section, q)),
+            items: group.items.filter((item) =>
+              matchCommand(item, section, q, group),
+            ),
           }))
           .filter((group) => group.items.length > 0),
         count: section.groups.reduce(
           (sum, group) =>
-            sum + group.items.filter((i) => matchCommand(i, section, q)).length,
+            sum +
+            group.items.filter((i) => matchCommand(i, section, q, group))
+              .length,
           0,
         ),
       })),

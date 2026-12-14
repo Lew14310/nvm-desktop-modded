@@ -716,7 +716,7 @@
   "Bookmark-Batch-Deleted": "Deleted {{count}} bookmarks",
   "Tools": "Miao Tools",
   "commands": "Command Reference",
-  "Commands-Desc": "Quick reference for Node / npm / pnpm / npx / Git. Click a row to copy",
+  "Commands-Desc": "Quick reference for Node / npm / pnpm / npx / nvm / nvmd / Git. Click a row to copy",
   "Commands-Search": "Search commands…",
   "Commands-All": "All",
   "Commands-Copied": "Copied",

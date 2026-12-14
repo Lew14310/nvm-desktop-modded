@@ -716,7 +716,7 @@
   "Bookmark-Batch-Deleted": "已删除 {{count}} 个收藏",
   "Tools": "妙妙小工具",
   "commands": "命令大全",
-  "Commands-Desc": "Node / npm / pnpm / npx / Git 常用命令速查，点一行即复制",
+  "Commands-Desc": "Node / npm / pnpm / npx / nvm / nvmd / Git 速查，点一行即复制",
   "Commands-Search": "搜索命令…",
   "Commands-All": "全部",
   "Commands-Copied": "已复制",
