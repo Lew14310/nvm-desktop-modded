@@ -1081,7 +1081,8 @@
   "Netlog-Offline": "not listening",
   "Netlog-Clear": "Clear today (current project)",
   "Netlog-Cleared": "Cleared",
-  "Netlog-Target-Placeholder": "Address to watch, e.g. https://api.example.com",
+  "Netlog-Target-Placeholder": "https://api.example.com",
+  "Netlog-Add-Target": "Add target",
   "Netlog-Add": "Save",
   "Netlog-No-Target": "Save a target address first; only saved ones get recorded",
   "Netlog-Hint": "Point your site's baseURL at this entry; requests are forwarded and logged:",
@@ -1107,7 +1108,6 @@
   "Netlog-Import-All": "All",
   "Netlog-Project-Empty": "No projects yet, hit + to create one",
   "Netlog-Delete-Project": "Delete project",
-  "Netlog-No-Project": "No project",
   "Netlog-No-Project-Hint": "Create a project on the left; addresses live under it",
   "Netlog-Method-All": "All"
 }

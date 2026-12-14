@@ -1081,7 +1081,8 @@
   "Netlog-Offline": "nie nasłuchuje",
   "Netlog-Clear": "Wyczyść dziś (bieżący projekt)",
   "Netlog-Cleared": "Wyczyszczono",
-  "Netlog-Target-Placeholder": "Adres do obserwacji, np. https://api.example.com",
+  "Netlog-Target-Placeholder": "https://api.example.com",
+  "Netlog-Add-Target": "Dodaj adres",
   "Netlog-Add": "Zapisz",
   "Netlog-No-Target": "Najpierw zapisz adres docelowy; zapisywane są tylko zapisane",
   "Netlog-Hint": "Ustaw baseURL strony na to wejście; żądania będą przekazywane i zapisywane:",
@@ -1107,7 +1108,6 @@
   "Netlog-Import-All": "Wszystkie",
   "Netlog-Project-Empty": "Brak projektów, kliknij +, aby dodać",
   "Netlog-Delete-Project": "Usuń projekt",
-  "Netlog-No-Project": "Brak projektu",
   "Netlog-No-Project-Hint": "Najpierw utwórz projekt po lewej; adresy należą do niego",
   "Netlog-Method-All": "Wszystko"
 }

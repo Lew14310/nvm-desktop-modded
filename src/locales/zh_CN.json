@@ -1081,7 +1081,8 @@
   "Netlog-Offline": "监听未启动",
   "Netlog-Clear": "清空当天（当前项目）",
   "Netlog-Cleared": "已清空",
-  "Netlog-Target-Placeholder": "要监听的地址，例如 https://api.example.com",
+  "Netlog-Target-Placeholder": "https://api.example.com",
+  "Netlog-Add-Target": "添加监听地址",
   "Netlog-Add": "保存",
   "Netlog-No-Target": "先保存一个要监听的地址，请求才会被记录",
   "Netlog-Hint": "把站点请求的 baseURL 换成这个入口，请求会被转发并记录下来：",
@@ -1107,7 +1108,6 @@
   "Netlog-Import-All": "全部",
   "Netlog-Project-Empty": "还没有项目，点 + 建一个",
   "Netlog-Delete-Project": "删除项目",
-  "Netlog-No-Project": "未选项目",
   "Netlog-No-Project-Hint": "先在左边建一个项目，地址挂在项目下",
   "Netlog-Method-All": "全部"
 }

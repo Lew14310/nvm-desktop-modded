@@ -1,5 +1,6 @@
 import {
   Braces,
+  Check,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -112,6 +113,11 @@ function compact(input: Record<string, unknown>) {
     if (value !== undefined) out[key] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** 地址栏窄，去掉协议头能多露几个字符 */
+function prettyBase(base: string) {
+  return base.replace(/^https?:\/\//, '');
 }
 
 /** 记录属于哪个项目：新记录带 id，旧记录按地址前缀猜 */
@@ -386,26 +392,23 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
       <button
         type='button'
         onClick={() => setOpen((prev) => !prev)}
-        className='flex w-full items-center gap-2 px-2 py-1 text-left font-mono text-[10.5px] transition-colors hover:bg-muted/40'
+        className='flex w-full items-center gap-2 py-1 pr-2 pl-7 text-left font-mono text-[10.5px] transition-colors hover:bg-muted/40'
       >
         {open ? (
           <ChevronDown
-            className='size-2.5 shrink-0 text-muted-foreground/60'
+            className='size-2.5 shrink-0 text-muted-foreground/50'
             aria-hidden='true'
           />
         ) : (
           <ChevronRight
-            className='size-2.5 shrink-0 text-muted-foreground/60'
+            className='size-2.5 shrink-0 text-muted-foreground/50'
             aria-hidden='true'
           />
         )}
         <span className='shrink-0 text-muted-foreground'>{clock(hit.at)}</span>
-        <span className='w-10 shrink-0 text-[10px] text-muted-foreground/80'>
-          {hit.method}
-        </span>
         <span
           className={cn(
-            'shrink-0',
+            'w-7 shrink-0',
             hit.status >= 200 && hit.status < 400
               ? 'text-muted-foreground'
               : 'text-destructive',
@@ -416,11 +419,13 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
         <span className='min-w-0 flex-1 truncate text-muted-foreground/70'>
           {hit.query ? `?${hit.query}` : (hit.error ?? '')}
         </span>
-        <span className='shrink-0 text-muted-foreground/60'>{hit.ms}ms</span>
+        <span className='w-14 shrink-0 text-right text-muted-foreground/50'>
+          {hit.ms}ms
+        </span>
       </button>
 
       {open && (
-        <div className='space-y-2 border-t border-border/20 bg-muted/10 px-2 py-1.5'>
+        <div className='space-y-2 border-t border-border/20 bg-muted/10 px-2 py-2'>
           {hit.error && (
             <p className='font-mono text-[10.5px] break-all text-destructive'>
               {hit.error}
@@ -491,7 +496,14 @@ const NetlogPage = () => {
   const [creating, setCreating] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  /** 地址输入框平时收着，选中项目后点一下才展开 */
+  const [baseEditing, setBaseEditing] = useState(false);
   const baseRef = useRef<HTMLInputElement>(null);
+
+  // 输入框只在编辑态存在，挂载 / 切项目后补一次焦点
+  useEffect(() => {
+    if (baseEditing) baseRef.current?.focus();
+  }, [baseEditing, activeId]);
 
   /** 项目被删掉时自动落回第一个，不用额外 effect 纠正 */
   const active = useMemo(
@@ -573,7 +585,9 @@ const NetlogPage = () => {
     try {
       setProjects(await netlogAddBase(active.id, base));
       setDraft('');
+      setBaseEditing(false);
     } catch (error) {
+      // 地址不合法时保持编辑态，方便就地改
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
   }, [draft, active, t]);
@@ -600,7 +614,7 @@ const NetlogPage = () => {
       setActiveId(next[next.length - 1]?.id ?? null);
       setProjectDraft('');
       setCreating(false);
-      baseRef.current?.focus();
+      setBaseEditing(true);
     } catch (error) {
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
@@ -648,8 +662,8 @@ const NetlogPage = () => {
         setNodeNames([]);
         const picked = next.find((project) => names.includes(project.name));
         if (picked) setActiveId(picked.id);
-        // 拉过来紧接着就是绑地址，直接把光标送进输入框
-        baseRef.current?.focus();
+        // 拉过来紧接着就是绑地址，直接展开地址输入
+        setBaseEditing(true);
       } catch (error) {
         toast.error(t('Netlog-Failed', { error: String(error) }));
       }
@@ -764,7 +778,7 @@ const NetlogPage = () => {
               )}
               aria-hidden='true'
             />
-            {port ? `127.0.0.1:${port}` : t('Netlog-Offline')}
+            {port ? `127.0.0.1:${port}/g/` : t('Netlog-Offline')}
             <Copy className='size-3 opacity-60' aria-hidden='true' />
           </button>
           <Button
@@ -779,75 +793,11 @@ const NetlogPage = () => {
         </div>
       </div>
 
-      {/* 当前项目的监听地址：只有保存过的地址才会被转发和记录 */}
-      <div className='flex shrink-0 flex-col gap-1.5 rounded-xl border border-border/50 bg-card/50 p-2'>
-        <div className='flex items-center gap-1.5'>
-          <span className='flex h-7 max-w-[9rem] shrink-0 items-center truncate rounded-md bg-secondary/70 px-1.5 text-[11px] font-medium'>
-            {active ? active.name : t('Netlog-No-Project')}
-          </span>
-          <input
-            ref={baseRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void addBase();
-            }}
-            disabled={!active}
-            placeholder={t('Netlog-Target-Placeholder')}
-            spellCheck={false}
-            className='h-7 min-w-0 flex-1 rounded-md border border-border/60 bg-background/70 px-2 font-mono text-[11.5px] outline-none placeholder:font-sans focus-visible:border-ring disabled:opacity-50'
-          />
-          <Button
-            size='xs'
-            className='h-6'
-            disabled={!active}
-            onClick={() => void addBase()}
-          >
-            {t('Netlog-Add')}
-          </Button>
-        </div>
-
-        <div className='flex flex-wrap items-center gap-1'>
-          {!active ? (
-            <span className='text-[11px] text-muted-foreground'>
-              {t('Netlog-No-Project-Hint')}
-            </span>
-          ) : active.bases.length === 0 ? (
-            <span className='text-[11px] text-muted-foreground'>
-              {t('Netlog-No-Target')}
-            </span>
-          ) : (
-            active.bases.map((base) => (
-              <span
-                key={base.id}
-                className='flex h-5 items-center gap-1 rounded-md bg-secondary/70 pr-0.5 pl-1.5 font-mono text-[10.5px]'
-              >
-                <span className='max-w-[22rem] truncate'>{base.base}</span>
-                <button
-                  type='button'
-                  onClick={() => void removeBase(base.id)}
-                  title={t('Clipboard-Delete')}
-                  className='grid size-4 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
-                >
-                  <X className='size-3' aria-hidden='true' />
-                </button>
-              </span>
-            ))
-          )}
-        </div>
-        <p className='flex flex-wrap items-center gap-1 text-[10.5px] text-muted-foreground/80'>
-          <span>{t('Netlog-Hint')}</span>
-          <code className='rounded-sm bg-muted/60 px-1 font-mono text-[10px]'>
-            {port ? `http://127.0.0.1:${port}/g/` : t('Netlog-Offline')}
-          </code>
-        </p>
-      </div>
-
       <div className='flex min-h-0 flex-1 gap-2'>
-        {/* 左栏：项目在上、日期在下 */}
-        <aside className='flex min-h-0 w-40 shrink-0 flex-col gap-1.5'>
-          <div className='flex min-h-0 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
-            <div className='flex items-center justify-between px-1.5 pt-0.5 pb-1'>
+        {/* 左栏：项目（选中时展开地址）在上、日期在下 */}
+        <aside className='flex min-h-0 w-44 shrink-0 flex-col gap-2 lg:w-52'>
+          <div className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
+            <div className='flex h-7 shrink-0 items-center justify-between border-b border-border/40 px-2'>
               <span className='text-[10px] font-medium text-muted-foreground'>
                 {t('Netlog-Projects')}
               </span>
@@ -862,7 +812,7 @@ const NetlogPage = () => {
             </div>
 
             {creating && (
-              <div className='mb-1 space-y-1'>
+              <div className='shrink-0 space-y-1 border-b border-border/40 bg-background/30 p-1.5'>
                 <input
                   // eslint-disable-next-line jsx-a11y/no-autofocus
                   autoFocus
@@ -911,48 +861,132 @@ const NetlogPage = () => {
               </div>
             )}
 
-            <nav className='min-h-0 space-y-0.5 overflow-y-auto'>
+            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1'>
               {projects.length === 0 && !creating ? (
                 <span className='block px-1.5 py-1 text-[10.5px] text-muted-foreground'>
                   {t('Netlog-Project-Empty')}
                 </span>
               ) : (
-                projects.map((project) => (
-                  <div
-                    key={project.id}
-                    className={cn(
-                      'group flex items-center rounded-md transition-colors hover:bg-background/60',
-                      active?.id === project.id &&
-                        'bg-background font-medium shadow-sm',
-                    )}
-                  >
-                    <button
-                      type='button'
-                      onClick={() => setActiveId(project.id)}
-                      title={project.name}
-                      className='min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[11.5px]'
-                    >
-                      {project.name}
-                    </button>
-                    <button
-                      type='button'
-                      onClick={() => void removeProject(project.id)}
-                      title={t('Netlog-Delete-Project')}
-                      className='mr-0.5 grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground'
-                    >
-                      <X className='size-3' aria-hidden='true' />
-                    </button>
-                  </div>
-                ))
+                projects.map((project) => {
+                  const current = active?.id === project.id;
+                  return (
+                    <div key={project.id}>
+                      <div
+                        className={cn(
+                          'group flex items-center rounded-md transition-colors hover:bg-background/60',
+                          current && 'bg-background shadow-sm',
+                        )}
+                      >
+                        <button
+                          type='button'
+                          onClick={() => {
+                            setActiveId(project.id);
+                            setBaseEditing(false);
+                            setDraft('');
+                          }}
+                          title={project.name}
+                          className='min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[11.5px]'
+                        >
+                          {project.name}
+                        </button>
+                        <button
+                          type='button'
+                          onClick={() => void removeProject(project.id)}
+                          title={t('Netlog-Delete-Project')}
+                          className='mr-0.5 grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground'
+                        >
+                          <X className='size-3' aria-hidden='true' />
+                        </button>
+                      </div>
+
+                      {/* 只给当前项目展开地址，别的项目收着不占地方 */}
+                      {current && (
+                        <div className='mt-0.5 mb-1 space-y-1 border-l border-border/50 pr-0.5 pl-2'>
+                          {project.bases.map((base) => (
+                            <div
+                              key={base.id}
+                              className='group/base flex items-center gap-0.5'
+                            >
+                              <span
+                                className='min-w-0 flex-1 truncate font-mono text-[10px] leading-4 text-muted-foreground'
+                                title={base.base}
+                              >
+                                {prettyBase(base.base)}
+                              </span>
+                              <button
+                                type='button'
+                                onClick={() => void removeBase(base.id)}
+                                title={t('Clipboard-Delete')}
+                                className='grid size-3.5 shrink-0 place-items-center rounded-sm text-muted-foreground/60 opacity-0 transition-opacity group-hover/base:opacity-100 hover:bg-muted hover:text-foreground'
+                              >
+                                <X className='size-2.5' aria-hidden='true' />
+                              </button>
+                            </div>
+                          ))}
+
+                          {baseEditing ? (
+                            <div className='flex items-center gap-1'>
+                              <input
+                                ref={baseRef}
+                                value={draft}
+                                onChange={(event) =>
+                                  setDraft(event.target.value)
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') void addBase();
+                                  if (event.key === 'Escape') {
+                                    setDraft('');
+                                    setBaseEditing(false);
+                                  }
+                                }}
+                                placeholder={t('Netlog-Target-Placeholder')}
+                                spellCheck={false}
+                                className='h-6 min-w-0 flex-1 rounded-md border border-border/60 bg-background/70 px-1.5 font-mono text-[10px] outline-none placeholder:font-sans focus-visible:border-ring'
+                              />
+                              <button
+                                type='button'
+                                onClick={() => void addBase()}
+                                title={t('Netlog-Add')}
+                                className='grid size-4 shrink-0 place-items-center rounded-sm text-primary hover:bg-muted'
+                              >
+                                <Check className='size-3' aria-hidden='true' />
+                              </button>
+                              <button
+                                type='button'
+                                onClick={() => {
+                                  setDraft('');
+                                  setBaseEditing(false);
+                                }}
+                                title={t('Cancel')}
+                                className='grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground'
+                              >
+                                <X className='size-3' aria-hidden='true' />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type='button'
+                              onClick={() => setBaseEditing(true)}
+                              className='flex w-full items-center gap-1 rounded-md border border-dashed border-border/60 px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-border hover:bg-background/60 hover:text-foreground'
+                            >
+                              <Plus className='size-2.5' aria-hidden='true' />
+                              {t('Netlog-Add-Target')}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </nav>
           </div>
 
-          <div className='flex min-h-0 flex-1 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
-            <span className='px-1.5 pt-0.5 pb-1 text-[10px] font-medium text-muted-foreground'>
+          <div className='flex max-h-44 min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
+            <span className='flex h-7 shrink-0 items-center border-b border-border/40 px-2 text-[10px] font-medium text-muted-foreground'>
               {t('Netlog-Days')}
             </span>
-            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto'>
+            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1'>
               {days.map((key) => (
                 <button
                   key={key}
@@ -971,36 +1005,31 @@ const NetlogPage = () => {
         </aside>
 
         <section className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
-          {/* 方法 tab 单独占一行：窄窗口下搜索框还有地方待着 */}
-          <div className='flex shrink-0 flex-col border-b border-border/40'>
-            <div className='flex h-8 items-center gap-1.5 px-2'>
-              <div className='flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto'>
-                {METHODS.map((item) => (
-                  <button
-                    key={item}
-                    type='button'
-                    onClick={() => setMethod(item)}
-                    className={cn(
-                      'flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10px] transition-colors',
-                      method === item
-                        ? 'bg-muted font-semibold text-foreground'
-                        : 'text-muted-foreground hover:bg-muted/60',
-                    )}
-                  >
-                    {item === 'ALL' ? t('Netlog-Method-All') : item}
-                    <span className='text-[9px] opacity-60'>
-                      {counts[item] ?? 0}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <span className='shrink-0 text-[10.5px] text-muted-foreground'>
-                {t('Netlog-Count', { n: filtered.length })}
-              </span>
+          {/* 一行装下方法筛选和搜索，窄窗口自动换行，不再各占一行 */}
+          <div className='flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/40 px-2 py-1.5'>
+            <div className='flex min-w-0 items-center gap-0.5 overflow-x-auto'>
+              {METHODS.map((item) => (
+                <button
+                  key={item}
+                  type='button'
+                  onClick={() => setMethod(item)}
+                  className={cn(
+                    'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10px] transition-colors',
+                    method === item
+                      ? 'bg-muted font-semibold text-foreground'
+                      : 'text-muted-foreground hover:bg-muted/60',
+                  )}
+                >
+                  {item === 'ALL' ? t('Netlog-Method-All') : item}
+                  <span className='text-[9px] opacity-60'>
+                    {counts[item] ?? 0}
+                  </span>
+                </button>
+              ))}
             </div>
-            <div className='flex h-8 items-center gap-1.5 border-t border-border/30 px-2'>
+            <div className='flex h-6 min-w-[7rem] flex-1 items-center gap-1 rounded-md bg-muted/40 px-1.5 focus-within:bg-muted/60'>
               <Search
-                className='size-3.5 shrink-0 text-muted-foreground'
+                className='size-3 shrink-0 text-muted-foreground/70'
                 aria-hidden='true'
               />
               <input
@@ -1008,14 +1037,34 @@ const NetlogPage = () => {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t('Netlog-Search')}
                 spellCheck={false}
-                className='h-full min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-muted-foreground/70'
+                className='h-full min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted-foreground/60'
               />
             </div>
           </div>
 
           <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2'>
-            {loading ? null : groups.length === 0 ? (
-              <div className='grid h-full place-items-center text-[11.5px] text-muted-foreground'>
+            {loading ? null : !active ? (
+              <div className='grid h-full place-items-center px-6 text-center text-[11.5px] text-muted-foreground'>
+                {t('Netlog-No-Project-Hint')}
+              </div>
+            ) : active.bases.length === 0 ? (
+              <div className='grid h-full place-items-center px-6'>
+                <div className='max-w-sm space-y-1.5 text-center'>
+                  <p className='text-[11.5px] text-muted-foreground'>
+                    {t('Netlog-No-Target')}
+                  </p>
+                  <p className='text-[10.5px] leading-5 text-muted-foreground/70'>
+                    {t('Netlog-Hint')}
+                    <code className='ml-1 rounded-sm bg-muted/60 px-1 font-mono'>
+                      {port
+                        ? `http://127.0.0.1:${port}/g/`
+                        : t('Netlog-Offline')}
+                    </code>
+                  </p>
+                </div>
+              </div>
+            ) : groups.length === 0 ? (
+              <div className='grid h-full place-items-center px-6 text-center text-[11.5px] text-muted-foreground'>
                 {t('Netlog-Empty')}
               </div>
             ) : (
@@ -1024,7 +1073,7 @@ const NetlogPage = () => {
                 return (
                   <div
                     key={group.key}
-                    className='overflow-hidden rounded-lg border border-border/40 bg-background/40'
+                    className='overflow-hidden rounded-lg border border-border/50 bg-background/50'
                   >
                     <button
                       type='button'
@@ -1033,12 +1082,12 @@ const NetlogPage = () => {
                     >
                       {open ? (
                         <ChevronDown
-                          className='size-3 shrink-0 text-muted-foreground'
+                          className='size-3 shrink-0 text-muted-foreground/70'
                           aria-hidden='true'
                         />
                       ) : (
                         <ChevronRight
-                          className='size-3 shrink-0 text-muted-foreground'
+                          className='size-3 shrink-0 text-muted-foreground/70'
                           aria-hidden='true'
                         />
                       )}
@@ -1046,10 +1095,10 @@ const NetlogPage = () => {
                       <span className='min-w-0 flex-1 truncate font-mono text-[11.5px]'>
                         {group.path}
                       </span>
-                      <span className='shrink-0 text-[10.5px] text-muted-foreground'>
+                      <span className='w-14 shrink-0 text-right text-[10px] whitespace-nowrap text-muted-foreground/70'>
                         {t('Netlog-Count', { n: group.hits.length })}
                       </span>
-                      <span className='shrink-0 font-mono text-[10.5px] text-muted-foreground/70'>
+                      <span className='w-14 shrink-0 text-right font-mono text-[10px] text-muted-foreground/50'>
                         {clock(group.hits[0].at)}
                       </span>
                     </button>
