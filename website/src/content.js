@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.1.0';
+export const VERSION = 'v3.1.1';
 
 export const copy = {
   zh: {
@@ -153,6 +153,37 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.1.1',
+          date: '2026-12-14',
+          summary:
+            '新增命令大全：七个工具、174 条命令，按 Windows / macOS 分开标注。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '命令大全：Node、npm、pnpm、npx / dlx、nvm、nvmd、Git 共 174 条，点整行即复制',
+                '搜索跨工具命中，标签上直接显示命中条数；搜 windows 或 macos 可筛出对应平台',
+                'nvm 拆成 nvm-windows 与 nvm-sh 两套命令，常用差异对着看',
+                'nvmd 补全版本管理、--project 项目级切换与两平台的 PATH 定位',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '页面头统一 30px、头内按钮 24px，切页与切标签不再上下跳',
+                '设置页标签改为横向滚动，不再折行挤掉内容',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '收藏夹搜索框恢复 44px 原始高度',
+                '英文与波兰语的命令大全描述补回工具列表',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.1.0',
           date: '2026-12-11',
@@ -507,6 +538,37 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.1.1',
+          date: '2026-12-14',
+          summary:
+            'A command cheat-sheet: 174 entries across seven tools, split by Windows and macOS.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Command reference: Node, npm, pnpm, npx / dlx, nvm, nvmd and Git, 174 entries in total, click a row to copy',
+                'Search spans every tool and each tab shows its hit count; search windows or macos to filter by platform',
+                'nvm is split into nvm-windows and nvm-sh, so the differing syntax sits side by side',
+                'nvmd gains version management, --project pinning and the per-platform PATH checks',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Page headers are a uniform 30px with 24px actions, so switching pages or tabs no longer jumps',
+                'Settings tabs scroll horizontally instead of wrapping',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'The bookmarks search field is back to its original 44px height',
+                'The English and Polish command-page description lost its tool list',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.1.0',
           date: '2026-12-11',
