@@ -6,6 +6,7 @@ import {
   Copy,
   Plus,
   Radar,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -29,6 +30,7 @@ import {
   netlogProjects,
   netlogRemoveBase,
   netlogRemoveProject,
+  netlogReplay,
   projectList,
 } from '@/services/cmds';
 
@@ -182,7 +184,8 @@ function JsonNode({
   value: unknown;
   depth: number;
 }) {
-  const [open, setOpen] = useState(depth < 3);
+  // headers 一屏都是样板值，默认收着；其余到第三层为止敞开
+  const [open, setOpen] = useState(depth < 3 && name !== 'headers');
 
   const entries: [string, unknown][] | undefined = Array.isArray(value)
     ? value.map((item, index) => [String(index), item])
@@ -191,6 +194,19 @@ function JsonNode({
       : undefined;
 
   if (!entries) {
+    // 多行原文单独成块：塞在 flex 行里会把整行撑歪
+    if (typeof value === 'string' && value.includes('\n')) {
+      return (
+        <div>
+          {name !== undefined && (
+            <span className='text-muted-foreground'>{name}:</span>
+          )}
+          <pre className='max-h-40 overflow-auto break-all whitespace-pre-wrap text-muted-foreground'>
+            {value}
+          </pre>
+        </div>
+      );
+    }
     return (
       <div className='flex gap-1 break-all whitespace-pre-wrap'>
         {name !== undefined && (
@@ -236,7 +252,15 @@ function JsonNode({
           <span className='w-2.5 shrink-0' />
         )}
         {name !== undefined && (
-          <span className='shrink-0 text-muted-foreground'>{name}:</span>
+          <span
+            className={cn(
+              'shrink-0 text-muted-foreground',
+              // query / body / headers 是分区名，比字段名亮一点
+              depth === 1 && 'font-medium text-foreground/80',
+            )}
+          >
+            {name}:
+          </span>
         )}
         <span className='text-muted-foreground/60'>{summary}</span>
       </button>
@@ -251,35 +275,24 @@ function JsonNode({
   );
 }
 
-/** 请求体 / 响应体：JSON 拆成结构，表单拆成键值，其余按原文 */
-function BodyView({
-  text,
-  type,
+/** 请求 / 返回参数：合成一棵 JSON 树，跟「复制成 JSON」出来的结构一致 */
+function ParamsView({
+  value,
   truncated,
   empty,
 }: {
-  text: string | null;
-  type: string | null;
+  value: Record<string, unknown> | undefined;
   truncated: boolean;
   empty: string;
 }) {
   const { t } = useTranslation();
-  if (!text) {
+  if (!value) {
     return <span className='text-muted-foreground/50'>{empty}</span>;
   }
 
-  const value = bodyValue(text, type);
-  const structured = typeof value === 'object' && value !== null;
-
   return (
     <div className='space-y-0.5 font-mono text-[10.5px] leading-4'>
-      {structured ? (
-        <JsonNode value={value} depth={0} />
-      ) : (
-        <pre className='max-h-40 overflow-auto font-mono text-[10.5px] whitespace-pre-wrap text-muted-foreground'>
-          {text}
-        </pre>
-      )}
+      <JsonNode value={value} depth={0} />
       {truncated && (
         <p className='text-[10px] text-muted-foreground/70'>
           {t('Netlog-Truncated')}
@@ -304,7 +317,7 @@ function Section({
 }) {
   const { t } = useTranslation();
   return (
-    <div className='min-w-0'>
+    <div className='flex min-w-0 flex-col'>
       <div className='mb-1 flex items-center gap-1.5'>
         <span className='shrink-0 text-[10px] font-medium text-muted-foreground'>
           {title}
@@ -336,7 +349,7 @@ function Section({
           )}
         </div>
       </div>
-      <div className='max-h-56 overflow-auto rounded-md border border-border/40 bg-background/60 px-1.5 py-1'>
+      <div className='max-h-56 flex-1 overflow-auto rounded-md border border-border/40 bg-background/60 px-1.5 py-1'>
         {children}
       </div>
     </div>
@@ -351,11 +364,10 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
   const query = formParams(hit.query);
   const reqHeaders = pairMap(hit.reqHeaders);
   const resHeaders = pairMap(hit.resHeaders);
-  const reqMeta = [hit.reqType, query ? `query ${hit.query}` : '']
-    .filter(Boolean)
-    .join(' · ');
+  // query 已经在树里了，标题后面只留 content-type，免得同一串出现两遍
+  const reqMeta = hit.reqType ?? '';
 
-  /** 复制成 JSON 的那一份：query / body / headers 合成一个对象 */
+  /** 请求 / 返回各合成一份：树和「复制成 JSON」用的是同一份数据 */
   const reqJson = compact({
     query,
     body: bodyValue(hit.reqBody, hit.reqType),
@@ -365,6 +377,27 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
     body: bodyValue(hit.resBody, hit.resType),
     headers: resHeaders,
   });
+
+  const [replaying, setReplaying] = useState(false);
+
+  /** 按这条记录的原样再发一次，新记录由后端落盘后推回来 */
+  const replay = useCallback(async () => {
+    setReplaying(true);
+    try {
+      const next = await netlogReplay(hit.id);
+      if (next.status === 0) {
+        toast.error(t('Netlog-Replay-Failed', { error: next.error ?? '' }));
+      } else {
+        toast.success(
+          t('Netlog-Replayed', { status: next.status, ms: next.ms }),
+        );
+      }
+    } catch (error) {
+      toast.error(t('Netlog-Failed', { error: String(error) }));
+    } finally {
+      setReplaying(false);
+    }
+  }, [hit.id, t]);
 
   const copy = useCallback(
     async (text: string, asJson = false) => {
@@ -426,11 +459,31 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
 
       {open && (
         <div className='space-y-2 border-t border-border/20 bg-muted/10 px-2 py-2'>
-          {hit.error && (
-            <p className='font-mono text-[10.5px] break-all text-destructive'>
-              {hit.error}
-            </p>
-          )}
+          <div className='flex items-center gap-2'>
+            {hit.error ? (
+              <p
+                title={hit.error}
+                className='min-w-0 flex-1 truncate font-mono text-[10.5px] text-destructive'
+              >
+                {hit.error}
+              </p>
+            ) : (
+              <span className='flex-1' />
+            )}
+            <Button
+              variant='outline'
+              size='xs'
+              className='h-6 shrink-0'
+              disabled={replaying}
+              onClick={() => void replay()}
+            >
+              <RefreshCw
+                className={cn('size-3', replaying && 'animate-spin')}
+                aria-hidden='true'
+              />
+              {t('Netlog-Replay')}
+            </Button>
+          </div>
           <div className='grid gap-2 lg:grid-cols-2'>
             <Section
               title={t('Netlog-Req')}
@@ -438,18 +491,11 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               onCopy={() => void copy(hit.reqBody ?? '')}
               onCopyJson={reqJson ? () => copyJson(reqJson) : undefined}
             >
-              <div className='space-y-0.5'>
-                {query && <JsonNode name='query' value={query} depth={0} />}
-                <BodyView
-                  text={hit.reqBody}
-                  type={hit.reqType}
-                  truncated={hit.reqTruncated}
-                  empty={t('Netlog-No-Body')}
-                />
-                {reqHeaders && (
-                  <JsonNode name='headers' value={reqHeaders} depth={0} />
-                )}
-              </div>
+              <ParamsView
+                value={reqJson}
+                truncated={hit.reqTruncated}
+                empty={t('Netlog-No-Body')}
+              />
             </Section>
             <Section
               title={t('Netlog-Res')}
@@ -457,17 +503,11 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               onCopy={() => void copy(hit.resBody ?? '')}
               onCopyJson={resJson ? () => copyJson(resJson) : undefined}
             >
-              <div className='space-y-0.5'>
-                <BodyView
-                  text={hit.resBody}
-                  type={hit.resType}
-                  truncated={hit.resTruncated}
-                  empty={t('Netlog-No-Body')}
-                />
-                {resHeaders && (
-                  <JsonNode name='headers' value={resHeaders} depth={0} />
-                )}
-              </div>
+              <ParamsView
+                value={resJson}
+                truncated={hit.resTruncated}
+                empty={t('Netlog-No-Body')}
+              />
             </Section>
           </div>
         </div>

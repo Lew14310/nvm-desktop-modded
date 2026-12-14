@@ -911,6 +911,13 @@ export function netlogHits(day: string) {
 }
 
 /**
+ * @description: 按原样再发一次，返回这次的新记录
+ */
+export function netlogReplay(id: string) {
+  return invoke<Nvmd.NetHit>('netlog_replay', { id });
+}
+
+/**
  * @description: 清空一天的记录；不传日期就全清，传项目就只清这个项目的
  */
 export function netlogClear(day?: string, projectId?: string) {

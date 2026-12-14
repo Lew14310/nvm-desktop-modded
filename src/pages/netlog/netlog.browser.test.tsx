@@ -75,6 +75,30 @@ vi.mock('@tauri-apps/api/core', () => ({
             resTruncated: false,
           },
         ];
+      case 'netlog_replay':
+        return {
+          id: 'h2',
+          at: new Date(2026, 11, 14, 10, 1, 0).getTime(),
+          day: '2026-12-14',
+          method: 'POST',
+          url: 'https://his.djsd.kcguoyi.com/businessApi/patient/list?page=1',
+          host: 'his.djsd.kcguoyi.com',
+          path: '/businessApi/patient/list',
+          query: 'page=1',
+          status: 200,
+          ms: 12,
+          size: 128,
+          error: null,
+          projectId: 'p1',
+          reqHeaders: [],
+          resHeaders: [],
+          reqType: 'application/json',
+          reqBody: '{"name":"张三"}',
+          reqTruncated: false,
+          resType: 'application/json',
+          resBody: '{"total":2}',
+          resTruncated: false,
+        };
       case 'netlog_import_projects': {
         const names = (args?.names ?? []) as string[];
         const next = [
@@ -155,5 +179,21 @@ test('请求参数可以复制成 JSON', async () => {
     expect(payload.query).toEqual({ page: '1' });
     expect(payload.body).toEqual({ name: '张三' });
     expect(payload.headers).toEqual({ authorization: 'Bearer t' });
+  });
+});
+
+test('可以按原参数重新发起', async () => {
+  const screen = await render(<NetlogPage />);
+
+  await screen.getByText('?page=1').click();
+  await screen.getByText('Netlog-Replay').click();
+
+  await vi.waitFor(() => {
+    expect(
+      state.calls.some(
+        ([cmd, args]) => cmd === 'netlog_replay' && args?.id === 'h1',
+      ),
+    ).toBe(true);
+    expect(state.toasts).toContain('Netlog-Replayed');
   });
 });

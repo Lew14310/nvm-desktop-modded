@@ -234,6 +234,7 @@ pub fn run() {
             cmd::netlog::netlog_remove_base,
             cmd::netlog::netlog_days,
             cmd::netlog::netlog_hits,
+            cmd::netlog::netlog_replay,
             cmd::netlog::netlog_clear,
         ]);
 

@@ -928,6 +928,151 @@ pub fn netlog_clear(day: Option<String>, project_id: Option<String>) -> CmdResul
     Ok(())
 }
 
+/// 重放时用浏览器 UA：有些站点会按 UA 把脚本请求挡掉
+/// （原 UA 被当作样板头过滤了，这里补一个常见的）
+const REPLAY_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+
+/// 按 id 找一条记录：先看内存，再按日期倒序翻文件（早期的会被挤出缓存）
+fn find_hit(id: &str) -> Option<NetHit> {
+    load_recent_into_memory();
+    if let Ok(cache) = HITS.lock() {
+        if let Some(hit) = cache.iter().find(|hit| hit.id == id) {
+            return Some(hit.clone());
+        }
+    }
+
+    let mut days: Vec<String> = fs::read_dir(netlog_dir().ok()?)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .filter(|name| name.len() == 16 && name.ends_with(".jsonl"))
+        .map(|name| name[..10].to_string())
+        .collect();
+    days.sort_by(|a, b| b.cmp(a));
+
+    for day in days {
+        let Some(path) = day_path(&day).ok() else {
+            continue;
+        };
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for line in raw.lines() {
+            if let Ok(hit) = serde_json::from_str::<NetHit>(line) {
+                if hit.id == id {
+                    return Some(hit);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 重放时能原样带回去的请求体：二进制/压缩那种说明文字不是真实内容
+fn replay_body(hit: &NetHit) -> Option<Vec<u8>> {
+    let body = hit.req_body.as_ref()?;
+    if body.starts_with('<') && body.ends_with('>') && body.contains("bytes>") {
+        return None;
+    }
+    Some(body.as_bytes().to_vec())
+}
+
+/// 按原样再发一次：沿用记录里的方法、地址、请求体与自定义头，
+/// 新结果同样落一条记录，页面会自己刷新出来。
+#[tauri::command]
+pub async fn netlog_replay(id: String) -> CmdResult<NetHit> {
+    let hit = find_hit(&id).ok_or_else(|| "这条记录已经不在了".to_string())?;
+    let method = reqwest::Method::from_bytes(hit.method.as_bytes())
+        .map_err(|_| "请求方法不合法".to_string())?;
+
+    let mut request = client().request(method, &hit.url).header("user-agent", REPLAY_UA);
+    // content-type 采集时被过滤掉了，但重放必须带上，否则服务端不按 JSON 解析
+    if let Some(req_type) = &hit.req_type {
+        request = request.header("content-type", req_type);
+    }
+    for (name, value) in &hit.req_headers {
+        let key = name.to_ascii_lowercase();
+        if HOP_HEADERS.contains(&key.as_str()) || key == "content-type" {
+            continue;
+        }
+        request = request.header(name.as_str(), value.as_str());
+    }
+    if let Some(body) = replay_body(&hit) {
+        request = request.body(body);
+    }
+
+    let started = Instant::now();
+    let at = now_ms();
+    let next_id = new_id();
+
+    let next = match request.send().await {
+        Ok(upstream) => {
+            let status = upstream.status().as_u16();
+            let headers = upstream.headers().clone();
+            let bytes = upstream.bytes().await.unwrap_or_default();
+            let res_type = headers
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let encoding = headers
+                .get("content-encoding")
+                .and_then(|value| value.to_str().ok());
+            let (res_body, res_truncated) = capture_body(&bytes, res_type.as_deref(), encoding);
+
+            NetHit {
+                id: next_id,
+                at,
+                day: day_key(at),
+                method: hit.method.clone(),
+                url: hit.url.clone(),
+                host: hit.host.clone(),
+                path: hit.path.clone(),
+                query: hit.query.clone(),
+                status,
+                ms: started.elapsed().as_millis() as u64,
+                size: bytes.len() as u64,
+                error: None,
+                project_id: hit.project_id.clone(),
+                req_headers: hit.req_headers.clone(),
+                res_headers: custom_headers(&headers, &RES_HEADER_SKIP),
+                req_type: hit.req_type.clone(),
+                req_body: hit.req_body.clone(),
+                req_truncated: hit.req_truncated,
+                res_type,
+                res_body,
+                res_truncated,
+            }
+        }
+        Err(err) => NetHit {
+            id: next_id,
+            at,
+            day: day_key(at),
+            method: hit.method.clone(),
+            url: hit.url.clone(),
+            host: hit.host.clone(),
+            path: hit.path.clone(),
+            query: hit.query.clone(),
+            status: 0,
+            ms: started.elapsed().as_millis() as u64,
+            size: 0,
+            error: Some(err.to_string()),
+            project_id: hit.project_id.clone(),
+            req_headers: hit.req_headers.clone(),
+            res_headers: Vec::new(),
+            req_type: hit.req_type.clone(),
+            req_body: hit.req_body.clone(),
+            req_truncated: hit.req_truncated,
+            res_type: None,
+            res_body: None,
+            res_truncated: false,
+        },
+    };
+
+    record(next.clone());
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
