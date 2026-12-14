@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.1.1';
+export const VERSION = 'v3.2.0';
 
 export const copy = {
   zh: {
@@ -153,6 +153,40 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.2.0',
+          date: '2026-12-14',
+          summary:
+            '新增请求监听：把站点地址指过来，请求照常走，每条参数与返回都记下来拆开看。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '请求监听：本机入口 http://127.0.0.1:4789/g/，请求原样转发，同时记下方法、状态、耗时、query、请求体与响应体',
+                '只转发保存过的地址，其余一律 409 —— 不是开放代理',
+                '按项目分组：一个项目可挂多个地址，最长前缀归属，列表里只显示前缀之后的部分',
+                '接口按「方法 + 路径」归类，GET / POST / PUT / DELETE 四个标签带数量，记录按天归档',
+                '请求参数、请求头、返回参数、响应头各成一块，JSON 与表单体递归展开，可逐层折叠',
+                '参数一键复制成 JSON；头单独复制。重新发起按原方法、地址、请求体与自定义头再发一次',
+                '项目可直接从 Node 项目列表拉过来，拉完接着绑地址',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '监听页地址配置并进左栏，工具栏收成一行，列表不再被顶部配置区挤下去',
+                '请求 / 返回参数合成一棵完整 JSON 树，与复制出去的 JSON 结构一致',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '命令大全页的侧栏高亮错误地落在 NODE 上',
+                '从托盘或二次启动唤起时，头部残留快捷键面板的搜索栏',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.1.1',
           date: '2026-12-14',
@@ -538,6 +572,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.2.0',
+          date: '2026-12-14',
+          summary:
+            'Request inspector: point a site at it, traffic passes through untouched, and every call is recorded and broken down.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Request inspector: a local entry at http://127.0.0.1:4789/g/ forwards requests unchanged while recording method, status, timing, query, request and response bodies',
+                'Only saved addresses are forwarded; everything else gets 409 — it is not an open proxy',
+                'Grouped by project: one project can hold several addresses, matched by longest prefix, and the list hides the shared prefix',
+                'Calls are grouped by method + path, with GET / POST / PUT / DELETE tabs showing counts and records archived per day',
+                'Parameters, request headers, response body and response headers each get their own block; JSON and form bodies expand recursively',
+                'Copy parameters as JSON in one click, copy headers separately, or replay a call with its original method, URL, body and custom headers',
+                'Projects can be imported straight from the Node project list, then bound to an address',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'The inspector layout folds address setup into the sidebar and collapses the toolbar to one row',
+                'Request and response parameters render as a single JSON tree that matches what "copy as JSON" produces',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'The command reference page highlighted NODE in the sidebar',
+                'Opening from the tray or a second launch kept the shortcut launcher search bar visible',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.1.1',
           date: '2026-12-14',
