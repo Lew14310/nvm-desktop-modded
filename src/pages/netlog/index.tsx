@@ -117,6 +117,13 @@ function compact(input: Record<string, unknown>) {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** 只剩 body 一项时直接摊开，省掉一层没有意义的 body 包裹 */
+function bodyOnly(value: Record<string, unknown> | undefined) {
+  if (!value) return undefined;
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === 'body' ? value.body : value;
+}
+
 /** 地址栏窄，去掉协议头能多露几个字符 */
 function prettyBase(base: string) {
   return base.replace(/^https?:\/\//, '');
@@ -185,7 +192,7 @@ function JsonNode({
   depth: number;
 }) {
   // headers 一屏都是样板值，默认收着；其余到第三层为止敞开
-  const [open, setOpen] = useState(depth < 3 && name !== 'headers');
+  const [open, setOpen] = useState(depth < 3);
 
   const entries: [string, unknown][] | undefined = Array.isArray(value)
     ? value.map((item, index) => [String(index), item])
@@ -275,29 +282,77 @@ function JsonNode({
   );
 }
 
-/** 请求 / 返回参数：合成一棵 JSON 树，跟「复制成 JSON」出来的结构一致 */
+/** 参数区：query / body 合成一棵树（跟「复制成 JSON」出来的结构一致） */
 function ParamsView({
   value,
   truncated,
   empty,
 }: {
-  value: Record<string, unknown> | undefined;
+  value: unknown;
   truncated: boolean;
   empty: string;
 }) {
   const { t } = useTranslation();
-  if (!value) {
+  if (value === undefined) {
     return <span className='text-muted-foreground/50'>{empty}</span>;
   }
 
+  // 只有 query 或只有 body 时，省掉那层只有一项的 `{1}`
+  const entries =
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value as Record<string, unknown>)
+      : [];
+  const single = entries.length === 1 ? entries[0] : undefined;
+
   return (
     <div className='space-y-0.5 font-mono text-[10.5px] leading-4'>
-      <JsonNode value={value} depth={0} />
+      {single ? (
+        <JsonNode name={single[0]} value={single[1]} depth={0} />
+      ) : (
+        <JsonNode value={value} depth={0} />
+      )}
       {truncated && (
         <p className='text-[10px] text-muted-foreground/70'>
           {t('Netlog-Truncated')}
         </p>
       )}
+    </div>
+  );
+}
+
+/** 请求头 / 响应头：单独一块，扁平列出来，不再套一层 `{n}` */
+function HeaderBlock({
+  title,
+  value,
+  onCopy,
+}: {
+  title: string;
+  value: Record<string, string | string[]>;
+  onCopy: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='space-y-0.5 font-mono text-[10.5px] leading-4'>
+      <div className='flex items-center gap-1'>
+        <span className='text-[10px] font-medium text-muted-foreground'>
+          {title}
+        </span>
+        <span className='text-[9.5px] text-muted-foreground/60'>
+          {Object.keys(value).length}
+        </span>
+        <button
+          type='button'
+          onClick={onCopy}
+          title={t('Netlog-Copy-Json')}
+          className='ml-auto flex h-4 shrink-0 items-center gap-0.5 rounded-sm px-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground'
+        >
+          <Braces className='size-2.5' aria-hidden='true' />
+          <span className='font-mono text-[9px]'>JSON</span>
+        </button>
+      </div>
+      {Object.entries(value).map(([key, item]) => (
+        <JsonNode key={key} name={key} value={item} depth={1} />
+      ))}
     </div>
   );
 }
@@ -367,16 +422,13 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
   // query 已经在树里了，标题后面只留 content-type，免得同一串出现两遍
   const reqMeta = hit.reqType ?? '';
 
-  /** 请求 / 返回各合成一份：树和「复制成 JSON」用的是同一份数据 */
-  const reqJson = compact({
-    query,
-    body: bodyValue(hit.reqBody, hit.reqType),
-    headers: reqHeaders,
-  });
-  const resJson = compact({
-    body: bodyValue(hit.resBody, hit.resType),
-    headers: resHeaders,
-  });
+  /** 参数（query + body）与头分开：树和「复制成 JSON」各用自己那份 */
+  const reqParams = bodyOnly(
+    compact({ query, body: bodyValue(hit.reqBody, hit.reqType) }),
+  );
+  const resParams = bodyOnly(
+    compact({ body: bodyValue(hit.resBody, hit.resType) }),
+  );
 
   const [replaying, setReplaying] = useState(false);
 
@@ -489,25 +541,47 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               title={t('Netlog-Req')}
               meta={reqMeta}
               onCopy={() => void copy(hit.reqBody ?? '')}
-              onCopyJson={reqJson ? () => copyJson(reqJson) : undefined}
+              onCopyJson={reqParams ? () => copyJson(reqParams) : undefined}
             >
-              <ParamsView
-                value={reqJson}
-                truncated={hit.reqTruncated}
-                empty={t('Netlog-No-Body')}
-              />
+              <div className='space-y-2'>
+                <ParamsView
+                  value={reqParams}
+                  truncated={hit.reqTruncated}
+                  empty={t('Netlog-No-Body')}
+                />
+                {reqHeaders && (
+                  <div className='border-t border-border/60 pt-2'>
+                    <HeaderBlock
+                      title={t('Netlog-Req-Headers')}
+                      value={reqHeaders}
+                      onCopy={() => copyJson(reqHeaders)}
+                    />
+                  </div>
+                )}
+              </div>
             </Section>
             <Section
               title={t('Netlog-Res')}
               meta={hit.resType ?? ''}
               onCopy={() => void copy(hit.resBody ?? '')}
-              onCopyJson={resJson ? () => copyJson(resJson) : undefined}
+              onCopyJson={resParams ? () => copyJson(resParams) : undefined}
             >
-              <ParamsView
-                value={resJson}
-                truncated={hit.resTruncated}
-                empty={t('Netlog-No-Body')}
-              />
+              <div className='space-y-2'>
+                <ParamsView
+                  value={resParams}
+                  truncated={hit.resTruncated}
+                  empty={t('Netlog-No-Body')}
+                />
+                {resHeaders && (
+                  <div className='border-t border-border/60 pt-2'>
+                    <HeaderBlock
+                      title={t('Netlog-Res-Headers')}
+                      value={resHeaders}
+                      onCopy={() => copyJson(resHeaders)}
+                    />
+                  </div>
+                )}
+              </div>
             </Section>
           </div>
         </div>

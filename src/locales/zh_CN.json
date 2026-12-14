@@ -1096,6 +1096,8 @@
   "Netlog-Failed": "操作失败: {{error}}",
   "Netlog-Req": "请求参数",
   "Netlog-Res": "返回参数",
+  "Netlog-Req-Headers": "请求头",
+  "Netlog-Res-Headers": "响应头",
   "Netlog-No-Body": "无",
   "Netlog-Truncated": "内容过长，只保留前 24 KB",
   "Netlog-Copied-Body": "原文已复制",

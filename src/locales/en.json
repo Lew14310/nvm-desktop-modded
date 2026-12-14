@@ -1096,6 +1096,8 @@
   "Netlog-Failed": "Action failed: {{error}}",
   "Netlog-Req": "Request",
   "Netlog-Res": "Response",
+  "Netlog-Req-Headers": "Request headers",
+  "Netlog-Res-Headers": "Response headers",
   "Netlog-No-Body": "none",
   "Netlog-Truncated": "Truncated to the first 24 KB",
   "Netlog-Copied-Body": "Raw payload copied",

@@ -168,17 +168,22 @@ test('请求参数可以复制成 JSON', async () => {
   // 分组默认展开，直接点这条请求把它摊开
   await screen.getByText('?page=1').click();
 
+  // 请求头是单独一块，不跟参数混在一起
+  await expect.element(screen.getByText('Netlog-Req-Headers')).toBeVisible();
+  await expect.element(screen.getByText('authorization:')).toBeVisible();
+
   const buttons = screen.getByTitle('Netlog-Copy-Json').all();
-  expect(buttons.length).toBe(2);
+  // 参数、请求头、返回参数
+  expect(buttons.length).toBe(3);
   await buttons[0].click();
 
-  // 复制出去的是 query + body + headers 合成的 JSON
+  // 复制出去的是 query + body，头不在里面
   await vi.waitFor(() => {
     expect(state.toasts).toContain('Netlog-Copied-Json');
     const payload = JSON.parse(copied[0]) as Record<string, unknown>;
     expect(payload.query).toEqual({ page: '1' });
     expect(payload.body).toEqual({ name: '张三' });
-    expect(payload.headers).toEqual({ authorization: 'Bearer t' });
+    expect(payload.headers).toBeUndefined();
   });
 });
 

@@ -1096,6 +1096,8 @@
   "Netlog-Failed": "Operacja nie powiodła się: {{error}}",
   "Netlog-Req": "Żądanie",
   "Netlog-Res": "Odpowiedź",
+  "Netlog-Req-Headers": "Nagłówki żądania",
+  "Netlog-Res-Headers": "Nagłówki odpowiedzi",
   "Netlog-No-Body": "brak",
   "Netlog-Truncated": "Skrócono do pierwszych 24 KB",
   "Netlog-Copied-Body": "Skopiowano surowe dane",
