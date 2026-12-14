@@ -1,10 +1,11 @@
 //! 请求监听（记录型网关）。
 //!
 //! 本机起一个入口 `http://127.0.0.1:4789/g/<完整目标地址>`：把站点里的 baseURL
-//! 指过来，请求原样转发到目标地址，同时落一条记录（方法、状态码、耗时、
-//! 查询参数，以及限长后的请求体/响应体原文）。
+//! 指过来，请求原样转发到目标地址，同时落一条记录（方法、状态码、耗时、查询参数、
+//! 自定义请求/响应头，以及限长后的请求体、响应体原文）。
 //!
-//! 只对用户保存过的目标地址生效——它不是开放代理，别的地址一律 409 拒绝。
+//! 只对用户保存过的地址生效——它不是开放代理，别的地址一律 409 拒绝。
+//! 地址挂在「项目」下，一个项目可以配多个地址，页面按项目切换着看。
 //! 记录按自然日切文件：`~/.nvmd/netlog/YYYY-MM-DD.jsonl`，内存里只留最近的
 //! `MAX_HITS` 条，页面通过事件刷新。
 
@@ -41,6 +42,8 @@ const MAX_HITS: usize = 600;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 /// 单条记录里存下来的请求/响应体上限（超出截断并打标记）
 const MAX_STORE_BODY: usize = 24 * 1024;
+/// 老用户没有项目文件时，把旧的目标列表并进这个项目
+const DEFAULT_PROJECT_NAME: &str = "默认项目";
 
 /// 需要剔除的逐跳请求头：转发这些会让上游/下游都不认
 const HOP_HEADERS: [&str; 12] = [
@@ -58,12 +61,57 @@ const HOP_HEADERS: [&str; 12] = [
     "expect",
 ];
 
+/// 浏览器自己加的样板请求头，不算「自定义」，记下来只会把展示区塞满
+const REQ_HEADER_SKIP: [&str; 16] = [
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "cache-control",
+    "connection",
+    "content-length",
+    "content-type",
+    "cookie",
+    "dnt",
+    "host",
+    "origin",
+    "pragma",
+    "priority",
+    "referer",
+    "upgrade",
+    "user-agent",
+];
+
+/// 响应侧的样板头同理
+const RES_HEADER_SKIP: [&str; 11] = [
+    "cache-control",
+    "connection",
+    "content-encoding",
+    "content-length",
+    "content-type",
+    "date",
+    "etag",
+    "server",
+    "transfer-encoding",
+    "vary",
+    "keep-alive",
+];
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct NetTarget {
+pub struct NetBase {
     pub id: String,
     /// 归一化后的目标基址，无尾部斜杠，例如 `https://api.example.com`
     pub base: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NetProject {
+    pub id: String,
+    pub name: String,
+    /// 这个项目下的监听地址，可以有多个
+    #[serde(default)]
+    pub bases: Vec<NetBase>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -86,6 +134,13 @@ pub struct NetHit {
     pub ms: u64,
     pub size: u64,
     pub error: Option<String>,
+    /// 命中的项目；旧记录没有这个字段，页面按地址前缀兜底
+    pub project_id: Option<String>,
+    /// 用户自己加的请求头（已滤掉浏览器样板头）
+    #[serde(default)]
+    pub req_headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub res_headers: Vec<(String, String)>,
     /// 请求 content-type，页面据此判断要不要当 JSON 拆
     pub req_type: Option<String>,
     /// 请求体（文本类才存，二进制只留一句说明）
@@ -101,15 +156,23 @@ pub struct NetHit {
 }
 
 #[derive(Serialize, Deserialize, Default)]
-struct TargetStore {
-    targets: Vec<NetTarget>,
+struct ProjectStore {
+    projects: Vec<NetProject>,
 }
 
-static TARGET_LOCK: Mutex<()> = Mutex::new(());
+/// 旧版本只有一份扁平的目标列表，用来做一次性迁移
+#[derive(Deserialize, Default)]
+struct LegacyTargetStore {
+    #[serde(default)]
+    targets: Vec<NetBase>,
+}
+
+static PROJECT_LOCK: Mutex<()> = Mutex::new(());
 static HITS: Mutex<Vec<NetHit>> = Mutex::new(Vec::new());
 static LOADED: Mutex<bool> = Mutex::new(false);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static PORT: AtomicU16 = AtomicU16::new(0);
+static SEQ: AtomicU16 = AtomicU16::new(0);
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 fn netlog_dir() -> CmdResult<PathBuf> {
@@ -120,8 +183,17 @@ fn netlog_dir() -> CmdResult<PathBuf> {
     Ok(dir)
 }
 
-fn targets_path() -> CmdResult<PathBuf> {
-    Ok(nvmd_dirs::nvmd_home_dir().stringify_err()?.join("netlog-targets.json"))
+fn projects_path() -> CmdResult<PathBuf> {
+    Ok(nvmd_dirs::nvmd_home_dir()
+        .stringify_err()?
+        .join("netlog-projects.json"))
+}
+
+/// 旧版目标列表的位置，只在迁移时读一次
+fn legacy_targets_path() -> CmdResult<PathBuf> {
+    Ok(nvmd_dirs::nvmd_home_dir()
+        .stringify_err()?
+        .join("netlog-targets.json"))
 }
 
 fn day_path(day: &str) -> CmdResult<PathBuf> {
@@ -143,6 +215,15 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// 手工操作频率下够用；真撞上了也不影响功能，只是 id 重复
+fn new_id() -> String {
+    format!(
+        "{:x}{:02x}",
+        now_ms(),
+        SEQ.fetch_add(1, Ordering::Relaxed) % 256
+    )
+}
+
 /// 本地自然日（不能用 UTC，否则跨时区与用户看到的日期对不上）
 fn day_key(at_ms: u64) -> String {
     chrono::Local
@@ -152,21 +233,39 @@ fn day_key(at_ms: u64) -> String {
         .unwrap_or_default()
 }
 
-fn read_targets() -> CmdResult<TargetStore> {
-    let path = targets_path()?;
-    if !path.exists() {
-        return Ok(TargetStore::default());
+fn read_projects() -> CmdResult<ProjectStore> {
+    let path = projects_path()?;
+    if path.exists() {
+        let raw = fs::read_to_string(&path).stringify_err()?;
+        return Ok(serde_json::from_str(&raw).unwrap_or_default());
     }
-    let raw = fs::read_to_string(&path).stringify_err()?;
-    Ok(serde_json::from_str(&raw).unwrap_or_default())
+
+    // 首次运行：把旧版的目标列表收进一个默认项目，别让用户白配
+    let legacy: LegacyTargetStore = fs::read_to_string(legacy_targets_path()?)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let store = ProjectStore {
+        projects: vec![NetProject {
+            id: new_id(),
+            name: DEFAULT_PROJECT_NAME.to_string(),
+            bases: legacy.targets,
+        }],
+    };
+    write_projects(&store)?;
+    Ok(store)
 }
 
-fn write_targets(store: &TargetStore) -> CmdResult<()> {
-    let path = targets_path()?;
+fn write_projects(store: &ProjectStore) -> CmdResult<()> {
+    let path = projects_path()?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).stringify_err()?;
     }
-    fs::write(&path, serde_json::to_string_pretty(store).stringify_err()?).stringify_err()
+    let raw = serde_json::to_string_pretty(store).stringify_err()?;
+    // 先写临时文件再换名，写一半断电也不会把配置写成空
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, raw).stringify_err()?;
+    fs::rename(&tmp, &path).stringify_err()
 }
 
 /// `https://api.foo.com/` → `https://api.foo.com`
@@ -185,17 +284,40 @@ fn normalize_base(raw: &str) -> Result<String, String> {
     Ok(base.to_string())
 }
 
-/// 某个地址是否被保存过（前缀匹配，且必须在路径/域名边界上）
-fn match_target(url: &str) -> Option<NetTarget> {
-    let store = read_targets().ok()?;
-    store
-        .targets
-        .into_iter()
-        .find(|t| {
-            url.strip_prefix(&t.base).is_some_and(|rest| {
-                rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')
-            })
-        })
+/// 这个地址属于哪个项目（取最长匹配，避免被外层地址抢走）
+fn match_project(url: &str) -> Option<(NetProject, NetBase)> {
+    let store = read_projects().ok()?;
+    let mut best: Option<(NetProject, NetBase)> = None;
+    for project in store.projects {
+        for base in project.bases.clone() {
+            let Some(rest) = url.strip_prefix(&base.base) else {
+                continue;
+            };
+            // 必须在路径/域名边界上：`/api` 不能吃掉 `/api2`
+            if !(rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')) {
+                continue;
+            }
+            let longer = best
+                .as_ref()
+                .map(|(_, current)| base.base.len() > current.base.len())
+                .unwrap_or(true);
+            if longer {
+                best = Some((project.clone(), base));
+            }
+        }
+    }
+    best
+}
+
+fn belongs(hit: &NetHit, project: &NetProject) -> bool {
+    match &hit.project_id {
+        Some(id) => id == &project.id,
+        // 旧记录没有 projectId，退回按地址前缀判断
+        None => project
+            .bases
+            .iter()
+            .any(|base| hit.url.starts_with(&base.base)),
+    }
 }
 
 fn load_recent_into_memory() {
@@ -253,7 +375,11 @@ fn is_textual(content_type: &str) -> bool {
 }
 
 /// 把 body 裁到可存储的长度；二进制与压缩体只留一行说明
-fn capture_body(bytes: &[u8], content_type: Option<&str>, encoding: Option<&str>) -> (Option<String>, bool) {
+fn capture_body(
+    bytes: &[u8],
+    content_type: Option<&str>,
+    encoding: Option<&str>,
+) -> (Option<String>, bool) {
     if bytes.is_empty() {
         return (None, false);
     }
@@ -271,6 +397,25 @@ fn capture_body(bytes: &[u8], content_type: Option<&str>, encoding: Option<&str>
         // 没声明 content-type 但其实是二进制
         Err(_) => (Some(format!("<二进制 {} bytes>", bytes.len())), false),
     }
+}
+
+/// 只留用户自己加的 header，浏览器补的那一堆会被过滤掉
+fn custom_headers(headers: &warp::http::HeaderMap, skip: &[&str]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (name, value) in headers.iter() {
+        let key = name.as_str();
+        if skip.contains(&key)
+            || key.starts_with("sec-")
+            || key.starts_with("proxy-")
+            || key.starts_with("access-control-")
+        {
+            continue;
+        }
+        if let Ok(text) = value.to_str() {
+            out.push((key.to_string(), text.to_string()));
+        }
+    }
+    out
 }
 
 fn record(hit: NetHit) {
@@ -373,12 +518,12 @@ async fn handle_gateway(
         ));
     }
 
-    if match_target(&url).is_none() {
+    let Some((project, _base)) = match_project(&url) else {
         return Ok(text_response(
             409,
-            "{\"error\":\"这个地址没有保存到监听列表，先在「请求监听」里保存它\"}",
+            "{\"error\":\"这个地址没有保存到任何项目，先在「请求监听」里保存它\"}",
         ));
-    }
+    };
 
     let parsed = reqwest::Url::parse(&url).ok();
     let host = parsed
@@ -404,12 +549,14 @@ async fn handle_gateway(
         }
         request = request.header(name, value);
     }
+
     let req_type = headers
         .get("content-type")
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
-    // 请求体只在转发前采一次，后面 body 会被移走
+    // 只在转发前采一次：body 稍后会被移交给 reqwest
     let (req_body, req_truncated) = capture_body(&body, req_type.as_deref(), None);
+    let req_headers = custom_headers(&headers, &REQ_HEADER_SKIP);
 
     if body.len() > MAX_BODY {
         return Ok(text_response(413, "{\"error\":\"请求体太大\"}"));
@@ -420,7 +567,7 @@ async fn handle_gateway(
 
     let started = Instant::now();
     let at = now_ms();
-    let hit_id = format!("{at:x}");
+    let hit_id = new_id();
 
     match request.send().await {
         Ok(upstream) => {
@@ -449,6 +596,7 @@ async fn handle_gateway(
                 .get("content-encoding")
                 .and_then(|value| value.to_str().ok());
             let (res_body, res_truncated) = capture_body(&bytes, res_type.as_deref(), encoding);
+            let res_headers = custom_headers(&response_headers, &RES_HEADER_SKIP);
 
             record(NetHit {
                 id: hit_id,
@@ -463,6 +611,9 @@ async fn handle_gateway(
                 ms: elapsed,
                 size: bytes.len() as u64,
                 error: None,
+                project_id: Some(project.id),
+                req_headers,
+                res_headers,
                 req_type,
                 req_body,
                 req_truncated,
@@ -488,6 +639,9 @@ async fn handle_gateway(
                 ms: elapsed,
                 size: 0,
                 error: Some(err.to_string()),
+                project_id: Some(project.id),
+                req_headers,
+                res_headers: Vec::new(),
                 req_type,
                 req_body,
                 req_truncated,
@@ -524,10 +678,12 @@ fn gateway_routes() -> impl Filter<Extract = (GateResponse,), Error = warp::Reje
 
     let root = warp::path::end().map(|| {
         let port = PORT.load(Ordering::Relaxed);
-        let count = read_targets().map(|s| s.targets.len()).unwrap_or(0);
+        let projects = read_projects().map(|s| s.projects.len()).unwrap_or(0);
         text_response(
             200,
-            &format!("{{\"app\":\"nvm-desktop netlog\",\"port\":{port},\"targets\":{count}}}"),
+            &format!(
+                "{{\"app\":\"nvm-desktop netlog\",\"port\":{port},\"projects\":{projects}}}"
+            ),
         )
     });
 
@@ -560,33 +716,78 @@ pub fn netlog_port() -> u16 {
 }
 
 #[tauri::command]
-pub fn netlog_targets() -> CmdResult<Vec<NetTarget>> {
-    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
-    Ok(read_targets()?.targets)
+pub fn netlog_projects() -> CmdResult<Vec<NetProject>> {
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    Ok(read_projects()?.projects)
 }
 
 #[tauri::command]
-pub fn netlog_add_target(base: String) -> CmdResult<Vec<NetTarget>> {
+pub fn netlog_add_project(name: String) -> CmdResult<Vec<NetProject>> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("项目名不能为空".into());
+    }
+    if name.chars().count() > 40 {
+        return Err("项目名太长".into());
+    }
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_projects()?;
+    if !store.projects.iter().any(|p| p.name == name) {
+        store.projects.push(NetProject {
+            id: new_id(),
+            name: name.to_string(),
+            bases: Vec::new(),
+        });
+        write_projects(&store)?;
+    }
+    Ok(store.projects)
+}
+
+#[tauri::command]
+pub fn netlog_remove_project(id: String) -> CmdResult<Vec<NetProject>> {
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_projects()?;
+    store.projects.retain(|project| project.id != id);
+    write_projects(&store)?;
+    Ok(store.projects)
+}
+
+#[tauri::command]
+pub fn netlog_add_base(project_id: String, base: String) -> CmdResult<Vec<NetProject>> {
     let base = normalize_base(&base)?;
-    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
-    let mut store = read_targets()?;
-    if !store.targets.iter().any(|t| t.base == base) {
-        store.targets.push(NetTarget {
-            id: format!("{:x}", now_ms()),
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_projects()?;
+    let Some(project) = store
+        .projects
+        .iter_mut()
+        .find(|project| project.id == project_id)
+    else {
+        return Err("项目不存在".into());
+    };
+    if !project.bases.iter().any(|item| item.base == base) {
+        project.bases.push(NetBase {
+            id: new_id(),
             base,
         });
-        write_targets(&store)?;
+        write_projects(&store)?;
     }
-    Ok(store.targets)
+    Ok(store.projects)
 }
 
 #[tauri::command]
-pub fn netlog_remove_target(id: String) -> CmdResult<Vec<NetTarget>> {
-    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
-    let mut store = read_targets()?;
-    store.targets.retain(|t| t.id != id);
-    write_targets(&store)?;
-    Ok(store.targets)
+pub fn netlog_remove_base(project_id: String, base_id: String) -> CmdResult<Vec<NetProject>> {
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_projects()?;
+    let Some(project) = store
+        .projects
+        .iter_mut()
+        .find(|project| project.id == project_id)
+    else {
+        return Err("项目不存在".into());
+    };
+    project.bases.retain(|item| item.id != base_id);
+    write_projects(&store)?;
+    Ok(store.projects)
 }
 
 #[tauri::command]
@@ -613,7 +814,11 @@ pub fn netlog_hits(day: String) -> CmdResult<Vec<NetHit>> {
 
     let (mut cached, saturated): (Vec<NetHit>, bool) = {
         let guard = HITS.lock().map_err(|e| e.to_string())?;
-        let hits = guard.iter().filter(|hit| hit.day == day).cloned().collect();
+        let hits = guard
+            .iter()
+            .filter(|hit| hit.day == day)
+            .cloned()
+            .collect();
         // 内存满了说明早期记录已经被挤掉，这时候不能只信缓存
         (hits, guard.len() >= MAX_HITS)
     };
@@ -636,33 +841,60 @@ pub fn netlog_hits(day: String) -> CmdResult<Vec<NetHit>> {
     Ok(hits)
 }
 
+/// 清空某天（可只清某个项目）；projectId 为空表示整天清掉
 #[tauri::command]
-pub fn netlog_clear(day: Option<String>) -> CmdResult<()> {
-    match day {
-        Some(day) => {
-            let path = day_path(&day)?;
-            if path.exists() {
-                fs::remove_file(path).stringify_err()?;
-            }
-            if let Ok(mut cache) = HITS.lock() {
-                cache.retain(|hit| hit.day != day);
-            }
+pub fn netlog_clear(day: Option<String>, project_id: Option<String>) -> CmdResult<()> {
+    let project = project_id.and_then(|id| {
+        read_projects()
+            .ok()?
+            .projects
+            .into_iter()
+            .find(|project| project.id == id)
+    });
+
+    let days = match day {
+        Some(day) => vec![day],
+        None => netlog_days()?,
+    };
+
+    for day in days {
+        let path = day_path(&day)?;
+        if !path.exists() {
+            continue;
         }
-        None => {
-            let dir = netlog_dir()?;
-            if let Ok(entries) = fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().is_some_and(|ext| ext == "jsonl") {
-                        let _ = fs::remove_file(path);
-                    }
-                }
+        match &project {
+            None => {
+                let _ = fs::remove_file(&path);
             }
-            if let Ok(mut cache) = HITS.lock() {
-                cache.clear();
+            Some(project) => {
+                let raw = fs::read_to_string(&path).stringify_err()?;
+                let kept: Vec<&str> = raw
+                    .lines()
+                    .filter(|line| match serde_json::from_str::<NetHit>(line) {
+                        Ok(hit) => !belongs(&hit, project),
+                        // 解析不了的旧行原样留着，别顺手删数据
+                        Err(_) => true,
+                    })
+                    .collect();
+                if kept.is_empty() {
+                    let _ = fs::remove_file(&path);
+                } else {
+                    let mut text = kept.join("\n");
+                    text.push('\n');
+                    fs::write(&path, text).stringify_err()?;
+                }
             }
         }
     }
+
+    // 直接从文件重建缓存，比手工剔除更不容易漏
+    if let Ok(mut cache) = HITS.lock() {
+        cache.clear();
+    }
+    if let Ok(mut loaded) = LOADED.lock() {
+        *loaded = false;
+    }
+
     if let Some(app) = APP.get() {
         let _ = app.emit(NETLOG_CHANGED_EVENT, ());
     }
@@ -675,9 +907,11 @@ mod tests {
 
     /// 假上游：把收到的 path 原样吐回去，好断言转发有没有走对
     async fn spawn_echo() -> u16 {
-        let route = warp::path::tail()
-            .map(|tail: warp::path::Tail| format!("tail={}", tail.as_str()));
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let route =
+            warp::path::tail().map(|tail: warp::path::Tail| format!("tail={}", tail.as_str()));
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(warp::serve(route).incoming(listener).run());
         port
@@ -691,18 +925,25 @@ mod tests {
         unsafe { std::env::set_var("NVMD_HOME", &home) };
 
         let upstream = spawn_echo().await;
-        let targets = netlog_add_target(format!("http://127.0.0.1:{upstream}")).unwrap();
-        assert_eq!(targets.len(), 1);
+        let projects = netlog_add_project("测试项目".into()).unwrap();
+        let project_id = projects.last().unwrap().id.clone();
+        netlog_add_base(project_id.clone(), format!("http://127.0.0.1:{upstream}")).unwrap();
 
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let gateway = listener.local_addr().unwrap().port();
         tokio::spawn(warp::serve(gateway_routes()).incoming(listener).run());
         tokio::time::sleep(Duration::from_millis(150)).await;
 
-        let url = format!(
-            "http://127.0.0.1:{gateway}/g/http://127.0.0.1:{upstream}/api/users?x=1"
-        );
-        let resp = client().get(&url).send().await.unwrap();
+        let url =
+            format!("http://127.0.0.1:{gateway}/g/http://127.0.0.1:{upstream}/api/users?x=1");
+        let resp = client()
+            .get(&url)
+            .header("x-tenant", "42")
+            .send()
+            .await
+            .unwrap();
         assert_eq!(resp.status(), 200);
         let body = resp.text().await.unwrap();
         assert!(body.contains("api/users"), "上游收到的 path 不对: {body}");
@@ -713,6 +954,15 @@ mod tests {
         assert_eq!(hits[0].path, "/api/users");
         assert_eq!(hits[0].query, "x=1");
         assert_eq!(hits[0].status, 200);
+        assert_eq!(hits[0].project_id.as_deref(), Some(project_id.as_str()));
+        assert!(
+            hits[0]
+                .req_headers
+                .iter()
+                .any(|(name, value)| name == "x-tenant" && value == "42"),
+            "自定义请求头没记下来: {:?}",
+            hits[0].req_headers
+        );
         // 响应体要留下来，页面才有「返回参数」可拆
         let res_body = hits[0].res_body.as_deref().unwrap_or_default();
         assert!(res_body.contains("api/users"), "响应体没记下来: {res_body}");
@@ -734,7 +984,9 @@ mod tests {
 
         // 没保存过的地址必须是 409，不能变成开放代理
         let denied = client()
-            .get(format!("http://127.0.0.1:{gateway}/g/http://127.0.0.1:1/nope"))
+            .get(format!(
+                "http://127.0.0.1:{gateway}/g/http://127.0.0.1:1/nope"
+            ))
             .send()
             .await
             .unwrap();

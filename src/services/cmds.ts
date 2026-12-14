@@ -852,24 +852,41 @@ export function netlogPort() {
 }
 
 /**
- * @description: 已保存的监听目标
+ * @description: 全部监听项目（含各自的地址）
  */
-export function netlogTargets() {
-  return invoke<Nvmd.NetTarget[]>('netlog_targets');
+export function netlogProjects() {
+  return invoke<Nvmd.NetProject[]>('netlog_projects');
 }
 
 /**
- * @description: 保存一个监听目标（基址，如 https://api.example.com），返回全量
+ * @description: 新建项目，返回全量
  */
-export function netlogAddTarget(base: string) {
-  return invoke<Nvmd.NetTarget[]>('netlog_add_target', { base });
+export function netlogAddProject(name: string) {
+  return invoke<Nvmd.NetProject[]>('netlog_add_project', { name });
 }
 
 /**
- * @description: 删除监听目标，返回全量
+ * @description: 删除项目（连同它的地址），返回全量
  */
-export function netlogRemoveTarget(id: string) {
-  return invoke<Nvmd.NetTarget[]>('netlog_remove_target', { id });
+export function netlogRemoveProject(id: string) {
+  return invoke<Nvmd.NetProject[]>('netlog_remove_project', { id });
+}
+
+/**
+ * @description: 给项目加一个监听地址，返回全量
+ */
+export function netlogAddBase(projectId: string, base: string) {
+  return invoke<Nvmd.NetProject[]>('netlog_add_base', { projectId, base });
+}
+
+/**
+ * @description: 从项目里删掉一个地址，返回全量
+ */
+export function netlogRemoveBase(projectId: string, baseId: string) {
+  return invoke<Nvmd.NetProject[]>('netlog_remove_base', {
+    projectId,
+    baseId,
+  });
 }
 
 /**
@@ -887,8 +904,11 @@ export function netlogHits(day: string) {
 }
 
 /**
- * @description: 清空一天的记录；不传日期就全清
+ * @description: 清空一天的记录；不传日期就全清，传项目就只清这个项目的
  */
-export function netlogClear(day?: string) {
-  return invoke<void>('netlog_clear', { day: day ?? null });
+export function netlogClear(day?: string, projectId?: string) {
+  return invoke<void>('netlog_clear', {
+    day: day ?? null,
+    projectId: projectId ?? null,
+  });
 }

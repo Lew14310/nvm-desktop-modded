@@ -1076,10 +1076,10 @@
   "Post-Err-JsonObject": "Oczekiwany płaski obiekt JSON, np. {\"a\": \"1\"}",
   "Qr-Decode-Replace": "Kliknij, aby wybrać inny obraz",
   "netlog": "Monitor żądań",
-  "Netlog-Desc": "Kieruj ruch strony przez lokalne wejście, grupowany po adresie",
+  "Netlog-Desc": "Grupuj ruch strony według projektów; otwórz żądanie, by zobaczyć parametry i odpowiedź",
   "Netlog-Copy-Entry": "Kopiuj lokalne wejście",
   "Netlog-Offline": "nie nasłuchuje",
-  "Netlog-Clear": "Wyczyść dziś",
+  "Netlog-Clear": "Wyczyść dziś (bieżący projekt)",
   "Netlog-Cleared": "Wyczyszczono",
   "Netlog-Target-Placeholder": "Adres do obserwacji, np. https://api.example.com",
   "Netlog-Add": "Zapisz",
@@ -1097,5 +1097,12 @@
   "Netlog-Res": "Odpowiedź",
   "Netlog-No-Body": "brak",
   "Netlog-Truncated": "Skrócono do pierwszych 24 KB",
-  "Netlog-Copied-Body": "Skopiowano surowe dane"
+  "Netlog-Copied-Body": "Skopiowano surowe dane",
+  "Netlog-Projects": "Projekty",
+  "Netlog-New-Project": "Nowy projekt",
+  "Netlog-Project-Empty": "Brak projektów, kliknij +, aby dodać",
+  "Netlog-Delete-Project": "Usuń projekt",
+  "Netlog-No-Project": "Brak projektu",
+  "Netlog-No-Project-Hint": "Najpierw utwórz projekt po lewej; adresy należą do niego",
+  "Netlog-Method-All": "Wszystko"
 }

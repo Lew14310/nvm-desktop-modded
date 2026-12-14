@@ -1076,10 +1076,10 @@
   "Post-Err-JsonObject": "Expects a flat JSON object such as {\"a\": \"1\"}",
   "Qr-Decode-Replace": "Click to pick another image",
   "netlog": "Request Monitor",
-  "Netlog-Desc": "Route site traffic through a local entry, grouped by address",
+  "Netlog-Desc": "Group site traffic by project; open a request to see its params and response",
   "Netlog-Copy-Entry": "Copy local entry",
   "Netlog-Offline": "not listening",
-  "Netlog-Clear": "Clear today",
+  "Netlog-Clear": "Clear today (current project)",
   "Netlog-Cleared": "Cleared",
   "Netlog-Target-Placeholder": "Address to watch, e.g. https://api.example.com",
   "Netlog-Add": "Save",
@@ -1097,5 +1097,12 @@
   "Netlog-Res": "Response",
   "Netlog-No-Body": "none",
   "Netlog-Truncated": "Truncated to the first 24 KB",
-  "Netlog-Copied-Body": "Raw payload copied"
+  "Netlog-Copied-Body": "Raw payload copied",
+  "Netlog-Projects": "Projects",
+  "Netlog-New-Project": "New project",
+  "Netlog-Project-Empty": "No projects yet, hit + to create one",
+  "Netlog-Delete-Project": "Delete project",
+  "Netlog-No-Project": "No project",
+  "Netlog-No-Project-Hint": "Create a project on the left; addresses live under it",
+  "Netlog-Method-All": "All"
 }

@@ -315,10 +315,17 @@ declare global {
     }
 
     /** 请求监听里保存的一个目标地址 */
-    interface NetTarget {
+    interface NetBase {
       id: string;
       /** 归一化后的基址，无尾部斜杠，例如 https://api.example.com */
       base: string;
+    }
+
+    /** 一个监听项目：页面按它切换，地址挂在项目下 */
+    interface NetProject {
+      id: string;
+      name: string;
+      bases: NetBase[];
     }
 
     /** 一条被网关转发并记录的请求 */
@@ -340,6 +347,12 @@ declare global {
       ms: number;
       size: number;
       error: string | null;
+      /** 命中的项目；旧记录为空，页面按地址前缀兜底 */
+      projectId: string | null;
+      /** 用户自定义的请求头（已滤掉浏览器样板头） */
+      reqHeaders: [string, string][];
+      /** 响应侧的自定义头 */
+      resHeaders: [string, string][];
       /** 请求 content-type */
       reqType: string | null;
       /** 请求体原文（二进制/压缩体只留一行说明） */

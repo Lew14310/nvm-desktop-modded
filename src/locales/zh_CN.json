@@ -1076,10 +1076,10 @@
   "Post-Err-JsonObject": "这里要的是一层 JSON 对象，比如 {\"a\": \"1\"}",
   "Qr-Decode-Replace": "点击换一张图片",
   "netlog": "请求监听",
-  "Netlog-Desc": "把站点请求导到本机入口，按地址归档",
+  "Netlog-Desc": "按项目归档站点请求，点开看请求参数与返回参数",
   "Netlog-Copy-Entry": "复制本机入口",
   "Netlog-Offline": "监听未启动",
-  "Netlog-Clear": "清空当天",
+  "Netlog-Clear": "清空当天（当前项目）",
   "Netlog-Cleared": "已清空",
   "Netlog-Target-Placeholder": "要监听的地址，例如 https://api.example.com",
   "Netlog-Add": "保存",
@@ -1097,5 +1097,12 @@
   "Netlog-Res": "返回参数",
   "Netlog-No-Body": "无",
   "Netlog-Truncated": "内容过长，只保留前 24 KB",
-  "Netlog-Copied-Body": "原文已复制"
+  "Netlog-Copied-Body": "原文已复制",
+  "Netlog-Projects": "项目",
+  "Netlog-New-Project": "新项目",
+  "Netlog-Project-Empty": "还没有项目，点 + 建一个",
+  "Netlog-Delete-Project": "删除项目",
+  "Netlog-No-Project": "未选项目",
+  "Netlog-No-Project-Hint": "先在左边建一个项目，地址挂在项目下",
+  "Netlog-Method-All": "全部"
 }

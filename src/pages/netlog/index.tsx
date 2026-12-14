@@ -2,7 +2,8 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  Radio,
+  Plus,
+  Radar,
   Search,
   Trash2,
   X,
@@ -16,17 +17,23 @@ import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
-  netlogAddTarget,
+  netlogAddBase,
+  netlogAddProject,
   netlogClear,
   netlogDays,
   netlogHits,
   netlogPort,
-  netlogRemoveTarget,
-  netlogTargets,
+  netlogProjects,
+  netlogRemoveBase,
+  netlogRemoveProject,
 } from '@/services/cmds';
 
 /** 后端每记一条都会发这个事件 */
 const CHANGED_EVENT = 'nvmd-netlog-changed';
+
+/** 固定的四种方法：不管当天有没有请求都摆在这儿 */
+const METHODS = ['ALL', 'GET', 'POST', 'PUT', 'DELETE'] as const;
+type MethodKey = (typeof METHODS)[number];
 
 /** 四种方法各给一个固定色相；底色用 color-mix 兑出来，浅色深色主题都压得住 */
 const METHOD_HUE: Record<string, string> = {
@@ -51,17 +58,22 @@ function clock(ms: number) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-/** `a=1&b=2` → `{ a: '1', b: '2' }`，同名参数收成数组 */
-function formParams(raw: string) {
-  if (!raw) return undefined;
+/** 同名键收成数组，header 与 query 都可能有重复键 */
+function pairMap(pairs: [string, string][]) {
   const result: Record<string, string | string[]> = {};
-  for (const [key, value] of new URLSearchParams(raw)) {
+  for (const [key, value] of pairs) {
     const prev = result[key];
     if (prev === undefined) result[key] = value;
     else if (Array.isArray(prev)) prev.push(value);
     else result[key] = [prev, value];
   }
   return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** `a=1&b=2` → `{ a: '1', b: '2' }` */
+function formParams(raw: string) {
+  if (!raw) return undefined;
+  return pairMap([...new URLSearchParams(raw)]);
 }
 
 /** 只有确实是 JSON 才拆，免得把一段普通文本也当结构渲染 */
@@ -78,10 +90,32 @@ function parseJson(text: string | null, isJsonType: boolean) {
   }
 }
 
+/** 记录属于哪个项目：新记录带 id，旧记录按地址前缀猜 */
+function belongsTo(hit: Nvmd.NetHit, project: Nvmd.NetProject) {
+  if (hit.projectId) return hit.projectId === project.id;
+  return project.bases.some((base) => hit.url.startsWith(base.base));
+}
+
+/** 命中的地址前缀，用来把 https://host/businessApi 这段藏掉 */
+function baseOf(hit: Nvmd.NetHit, project: Nvmd.NetProject | null) {
+  return project?.bases.find((base) => {
+    if (!hit.url.startsWith(base.base)) return false;
+    const rest = hit.url.slice(base.base.length);
+    return rest === '' || rest.startsWith('/') || rest.startsWith('?');
+  })?.base;
+}
+
+/** 接口路径：去掉项目地址前缀，只留 /patient/list 这段 */
+function relPath(hit: Nvmd.NetHit, project: Nvmd.NetProject | null) {
+  const base = baseOf(hit, project);
+  const rest = base ? hit.url.slice(base.length) : `${hit.host}${hit.path}`;
+  const pathOnly = rest.split('?')[0];
+  return pathOnly || '/';
+}
+
 type Group = {
   key: string;
   method: string;
-  host: string;
   path: string;
   hits: Nvmd.NetHit[];
 };
@@ -128,7 +162,7 @@ function JsonNode({
 
   if (!entries) {
     return (
-      <div className='flex gap-1 whitespace-pre-wrap break-all'>
+      <div className='flex gap-1 break-all whitespace-pre-wrap'>
         {name !== undefined && (
           <span className='shrink-0 text-muted-foreground'>{name}:</span>
         )}
@@ -216,7 +250,7 @@ function BodyView({
       {parsed !== undefined ? (
         <JsonNode value={parsed} depth={0} />
       ) : (
-        <pre className='max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-[10.5px] text-muted-foreground'>
+        <pre className='max-h-40 overflow-auto font-mono text-[10.5px] whitespace-pre-wrap text-muted-foreground'>
           {text}
         </pre>
       )}
@@ -266,12 +300,14 @@ function Section({
   );
 }
 
-/** 一条请求：点开看它的请求参数与返回参数 */
+/** 一条请求：点开看它的请求参数、自定义头与返回参数 */
 function HitRow({ hit }: { hit: Nvmd.NetHit }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
   const query = formParams(hit.query);
+  const reqHeaders = pairMap(hit.reqHeaders);
+  const resHeaders = pairMap(hit.resHeaders);
   const reqMeta = [hit.reqType, query ? `query ${hit.query}` : '']
     .filter(Boolean)
     .join(' · ');
@@ -342,13 +378,14 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
             >
               <div className='space-y-0.5'>
                 {query && <JsonNode name='query' value={query} depth={0} />}
-                {(hit.reqBody || !query) && (
-                  <BodyView
-                    text={hit.reqBody}
-                    type={hit.reqType}
-                    truncated={hit.reqTruncated}
-                    empty={t('Netlog-No-Body')}
-                  />
+                <BodyView
+                  text={hit.reqBody}
+                  type={hit.reqType}
+                  truncated={hit.reqTruncated}
+                  empty={t('Netlog-No-Body')}
+                />
+                {reqHeaders && (
+                  <JsonNode name='headers' value={reqHeaders} depth={0} />
                 )}
               </div>
             </Section>
@@ -357,12 +394,17 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               meta={hit.resType ?? ''}
               onCopy={() => void copy(hit.resBody ?? '')}
             >
-              <BodyView
-                text={hit.resBody}
-                type={hit.resType}
-                truncated={hit.resTruncated}
-                empty={t('Netlog-No-Body')}
-              />
+              <div className='space-y-0.5'>
+                <BodyView
+                  text={hit.resBody}
+                  type={hit.resType}
+                  truncated={hit.resTruncated}
+                  empty={t('Netlog-No-Body')}
+                />
+                {resHeaders && (
+                  <JsonNode name='headers' value={resHeaders} depth={0} />
+                )}
+              </div>
             </Section>
           </div>
         </div>
@@ -375,27 +417,40 @@ const NetlogPage = () => {
   const { t } = useTranslation();
 
   const [port, setPort] = useState(0);
-  const [targets, setTargets] = useState<Nvmd.NetTarget[]>([]);
+  const [projects, setProjects] = useState<Nvmd.NetProject[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [days, setDays] = useState<string[]>([]);
   /** 渲染里不调 Date.now()：挂载时取一次，跨天由事件刷新兜住 */
   const [today] = useState(() => dayKey(Date.now()));
   const [day, setDay] = useState(today);
   const [hits, setHits] = useState<Nvmd.NetHit[]>([]);
   const [query, setQuery] = useState('');
+  const [method, setMethod] = useState<MethodKey>('ALL');
   const [draft, setDraft] = useState('');
+  const [projectDraft, setProjectDraft] = useState('');
+  const [creating, setCreating] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
-  /** 端口、目标、有记录的日期：事件回调里也会调，跨天时补上新的一天 */
+  /** 项目被删掉时自动落回第一个，不用额外 effect 纠正 */
+  const active = useMemo(
+    () =>
+      projects.find((project) => project.id === activeId) ??
+      projects[0] ??
+      null,
+    [projects, activeId],
+  );
+
+  /** 端口、项目、有记录的日期：事件回调里也会调，跨天时补上新的一天 */
   const refreshMeta = useCallback(async () => {
     try {
-      const [nextPort, nextTargets, nextDays] = await Promise.all([
+      const [nextPort, nextProjects, nextDays] = await Promise.all([
         netlogPort(),
-        netlogTargets(),
+        netlogProjects(),
         netlogDays(),
       ]);
       setPort(nextPort);
-      setTargets(nextTargets);
+      setProjects(nextProjects);
       // 今天永远可选，哪怕还没有记录
       const merged = [...new Set([today, ...nextDays])];
       merged.sort((a, b) => (a < b ? 1 : -1));
@@ -407,11 +462,11 @@ const NetlogPage = () => {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([netlogPort(), netlogTargets(), netlogDays()])
-      .then(([nextPort, nextTargets, nextDays]) => {
+    Promise.all([netlogPort(), netlogProjects(), netlogDays()])
+      .then(([nextPort, nextProjects, nextDays]) => {
         if (!alive) return;
         setPort(nextPort);
-        setTargets(nextTargets);
+        setProjects(nextProjects);
         const merged = [...new Set([today, ...nextDays])];
         merged.sort((a, b) => (a < b ? 1 : -1));
         setDays(merged);
@@ -451,21 +506,48 @@ const NetlogPage = () => {
     };
   }, [day, refreshMeta, t]);
 
-  const add = useCallback(async () => {
+  const addBase = useCallback(async () => {
     const base = draft.trim();
-    if (!base) return;
+    if (!base || !active) return;
     try {
-      setTargets(await netlogAddTarget(base));
+      setProjects(await netlogAddBase(active.id, base));
       setDraft('');
     } catch (error) {
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
-  }, [draft, t]);
+  }, [draft, active, t]);
 
-  const remove = useCallback(
+  const removeBase = useCallback(
+    async (baseId: string) => {
+      if (!active) return;
+      try {
+        setProjects(await netlogRemoveBase(active.id, baseId));
+      } catch (error) {
+        toast.error(t('Netlog-Failed', { error: String(error) }));
+      }
+    },
+    [active, t],
+  );
+
+  const createProject = useCallback(async () => {
+    const name = projectDraft.trim();
+    if (!name) return;
+    try {
+      const next = await netlogAddProject(name);
+      setProjects(next);
+      // 后端是 push 到末尾，新建的就在最后
+      setActiveId(next[next.length - 1]?.id ?? null);
+      setProjectDraft('');
+      setCreating(false);
+    } catch (error) {
+      toast.error(t('Netlog-Failed', { error: String(error) }));
+    }
+  }, [projectDraft, t]);
+
+  const removeProject = useCallback(
     async (id: string) => {
       try {
-        setTargets(await netlogRemoveTarget(id));
+        setProjects(await netlogRemoveProject(id));
       } catch (error) {
         toast.error(t('Netlog-Failed', { error: String(error) }));
       }
@@ -475,7 +557,7 @@ const NetlogPage = () => {
 
   const copyEntry = useCallback(async () => {
     if (!port) return;
-    const base = targets[0]?.base ?? '';
+    const base = active?.bases[0]?.base ?? '';
     const entry = `http://127.0.0.1:${port}/g/${base}`;
     try {
       await navigator.clipboard.writeText(entry);
@@ -483,47 +565,60 @@ const NetlogPage = () => {
     } catch (error) {
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
-  }, [port, targets, t]);
+  }, [port, active, t]);
 
   const clearDay = useCallback(async () => {
     try {
-      await netlogClear(day);
+      await netlogClear(day, active?.id);
       setHits([]);
       toast.success(t('Netlog-Cleared'));
     } catch (error) {
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
-  }, [day, t]);
+  }, [day, active, t]);
 
-  const filtered = useMemo(() => {
+  // 先按项目、再按搜索词筛；方法 tab 的计数基于这两层，切 tab 时数字不跳
+  const searched = useMemo(() => {
+    if (!active) return [];
     const q = query.trim().toLowerCase();
-    if (!q) return hits;
-    return hits.filter((hit) =>
-      `${hit.method} ${hit.host}${hit.path}?${hit.query} ${hit.status} ${hit.reqBody ?? ''} ${hit.resBody ?? ''}`
+    return hits.filter((hit) => {
+      if (!belongsTo(hit, active)) return false;
+      if (!q) return true;
+      return `${hit.method} ${hit.url} ${hit.status} ${hit.reqBody ?? ''} ${hit.resBody ?? ''}`
         .toLowerCase()
-        .includes(q),
-    );
-  }, [hits, query]);
+        .includes(q);
+    });
+  }, [hits, active, query]);
 
-  // 按「方法 + 地址」拆接口：GET /users 和 POST /users 是两个接口
+  const counts = useMemo(() => {
+    const map: Record<string, number> = { ALL: searched.length };
+    for (const item of searched) {
+      map[item.method] = (map[item.method] ?? 0) + 1;
+    }
+    return map;
+  }, [searched]);
+
+  const filtered = useMemo(
+    () =>
+      method === 'ALL'
+        ? searched
+        : searched.filter((hit) => hit.method === method),
+    [searched, method],
+  );
+
+  // 按「方法 + 接口路径」拆：GET /users 和 POST /users 是两个接口
   const groups = useMemo(() => {
     const map = new Map<string, Group>();
     for (const hit of filtered) {
-      const key = `${hit.method} ${hit.host}${hit.path}`;
+      const path = relPath(hit, active);
+      const key = `${hit.method} ${path}`;
       const group = map.get(key);
       if (group) group.hits.push(hit);
-      else
-        map.set(key, {
-          key,
-          method: hit.method,
-          host: hit.host,
-          path: hit.path,
-          hits: [hit],
-        });
+      else map.set(key, { key, method: hit.method, path, hits: [hit] });
     }
     // hits 已经是新 → 旧，取每组第一条的时间排序
     return [...map.values()].sort((a, b) => b.hits[0].at - a.hits[0].at);
-  }, [filtered]);
+  }, [filtered, active]);
 
   const toggle = useCallback((key: string) => {
     setCollapsed((prev) => {
@@ -560,7 +655,7 @@ const NetlogPage = () => {
             title={t('Netlog-Copy-Entry')}
             className='flex h-6 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 font-mono text-[10.5px] text-muted-foreground transition-colors hover:bg-muted/70'
           >
-            <Radio
+            <Radar
               className={cn(
                 'size-3',
                 port ? 'text-primary' : 'text-muted-foreground/50',
@@ -582,39 +677,52 @@ const NetlogPage = () => {
         </div>
       </div>
 
-      {/* 要监听的地址：只有保存过的目标才会被转发和记录 */}
+      {/* 当前项目的监听地址：只有保存过的地址才会被转发和记录 */}
       <div className='flex shrink-0 flex-col gap-1.5 rounded-xl border border-border/50 bg-card/50 p-2'>
         <div className='flex items-center gap-1.5'>
+          <span className='flex h-7 max-w-[9rem] shrink-0 items-center truncate rounded-md bg-secondary/70 px-1.5 text-[11px] font-medium'>
+            {active ? active.name : t('Netlog-No-Project')}
+          </span>
           <input
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') void add();
+              if (event.key === 'Enter') void addBase();
             }}
+            disabled={!active}
             placeholder={t('Netlog-Target-Placeholder')}
             spellCheck={false}
-            className='h-7 min-w-0 flex-1 rounded-md border border-border/60 bg-background/70 px-2 font-mono text-[11.5px] outline-none placeholder:font-sans focus-visible:border-ring'
+            className='h-7 min-w-0 flex-1 rounded-md border border-border/60 bg-background/70 px-2 font-mono text-[11.5px] outline-none placeholder:font-sans focus-visible:border-ring disabled:opacity-50'
           />
-          <Button size='xs' className='h-6' onClick={() => void add()}>
+          <Button
+            size='xs'
+            className='h-6'
+            disabled={!active}
+            onClick={() => void addBase()}
+          >
             {t('Netlog-Add')}
           </Button>
         </div>
 
         <div className='flex flex-wrap items-center gap-1'>
-          {targets.length === 0 ? (
+          {!active ? (
+            <span className='text-[11px] text-muted-foreground'>
+              {t('Netlog-No-Project-Hint')}
+            </span>
+          ) : active.bases.length === 0 ? (
             <span className='text-[11px] text-muted-foreground'>
               {t('Netlog-No-Target')}
             </span>
           ) : (
-            targets.map((target) => (
+            active.bases.map((base) => (
               <span
-                key={target.id}
+                key={base.id}
                 className='flex h-5 items-center gap-1 rounded-md bg-secondary/70 pr-0.5 pl-1.5 font-mono text-[10.5px]'
               >
-                <span className='max-w-[22rem] truncate'>{target.base}</span>
+                <span className='max-w-[22rem] truncate'>{base.base}</span>
                 <button
                   type='button'
-                  onClick={() => void remove(target.id)}
+                  onClick={() => void removeBase(base.id)}
                   title={t('Clipboard-Delete')}
                   className='grid size-4 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
                 >
@@ -633,44 +741,140 @@ const NetlogPage = () => {
       </div>
 
       <div className='flex min-h-0 flex-1 gap-2'>
-        {/* 日期：只列有记录的日子，今天永远在 */}
-        <aside className='flex min-h-0 w-32 shrink-0 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
-          <span className='px-1.5 pt-0.5 pb-1 text-[10px] font-medium text-muted-foreground'>
-            {t('Netlog-Days')}
-          </span>
-          <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto'>
-            {days.map((key) => (
+        {/* 左栏：项目在上、日期在下 */}
+        <aside className='flex min-h-0 w-36 shrink-0 flex-col gap-1.5'>
+          <div className='flex min-h-0 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
+            <div className='flex items-center justify-between px-1.5 pt-0.5 pb-1'>
+              <span className='text-[10px] font-medium text-muted-foreground'>
+                {t('Netlog-Projects')}
+              </span>
               <button
-                key={key}
                 type='button'
-                onClick={() => setDay(key)}
-                className={cn(
-                  'flex w-full items-center rounded-md px-1.5 py-1 text-left text-[11.5px] transition-colors hover:bg-background/60',
-                  day === key && 'bg-background font-medium shadow-sm',
-                )}
+                onClick={() => setCreating((prev) => !prev)}
+                title={t('Netlog-New-Project')}
+                className='grid size-4 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
               >
-                <span className='truncate'>{dayLabel(key)}</span>
+                <Plus className='size-3' aria-hidden='true' />
               </button>
-            ))}
-          </nav>
+            </div>
+
+            {creating && (
+              <input
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
+                value={projectDraft}
+                onChange={(event) => setProjectDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void createProject();
+                  if (event.key === 'Escape') setCreating(false);
+                }}
+                onBlur={() => {
+                  if (!projectDraft.trim()) setCreating(false);
+                }}
+                placeholder={t('Netlog-New-Project')}
+                className='mb-1 h-6 w-full rounded-md border border-border/60 bg-background/70 px-1.5 text-[11px] outline-none focus-visible:border-ring'
+              />
+            )}
+
+            <nav className='min-h-0 space-y-0.5 overflow-y-auto'>
+              {projects.length === 0 && !creating ? (
+                <span className='block px-1.5 py-1 text-[10.5px] text-muted-foreground'>
+                  {t('Netlog-Project-Empty')}
+                </span>
+              ) : (
+                projects.map((project) => (
+                  <div
+                    key={project.id}
+                    className={cn(
+                      'group flex items-center rounded-md transition-colors hover:bg-background/60',
+                      active?.id === project.id &&
+                        'bg-background font-medium shadow-sm',
+                    )}
+                  >
+                    <button
+                      type='button'
+                      onClick={() => setActiveId(project.id)}
+                      className='min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[11.5px]'
+                    >
+                      {project.name}
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => void removeProject(project.id)}
+                      title={t('Netlog-Delete-Project')}
+                      className='mr-0.5 grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground'
+                    >
+                      <X className='size-3' aria-hidden='true' />
+                    </button>
+                  </div>
+                ))
+              )}
+            </nav>
+          </div>
+
+          <div className='flex min-h-0 flex-1 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
+            <span className='px-1.5 pt-0.5 pb-1 text-[10px] font-medium text-muted-foreground'>
+              {t('Netlog-Days')}
+            </span>
+            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto'>
+              {days.map((key) => (
+                <button
+                  key={key}
+                  type='button'
+                  onClick={() => setDay(key)}
+                  className={cn(
+                    'flex w-full items-center rounded-md px-1.5 py-1 text-left text-[11.5px] transition-colors hover:bg-background/60',
+                    day === key && 'bg-background font-medium shadow-sm',
+                  )}
+                >
+                  <span className='truncate'>{dayLabel(key)}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
         </aside>
 
         <section className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
-          <div className='flex h-9 shrink-0 items-center gap-1.5 border-b border-border/40 px-2'>
-            <Search
-              className='size-3.5 shrink-0 text-muted-foreground'
-              aria-hidden='true'
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Netlog-Search')}
-              spellCheck={false}
-              className='h-full min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-muted-foreground/70'
-            />
-            <span className='shrink-0 text-[10.5px] text-muted-foreground'>
-              {t('Netlog-Count', { n: filtered.length })}
-            </span>
+          {/* 方法 tab 单独占一行：窄窗口下搜索框还有地方待着 */}
+          <div className='flex shrink-0 flex-col border-b border-border/40'>
+            <div className='flex h-8 items-center gap-1.5 px-2'>
+              <div className='flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto'>
+                {METHODS.map((item) => (
+                  <button
+                    key={item}
+                    type='button'
+                    onClick={() => setMethod(item)}
+                    className={cn(
+                      'flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10px] transition-colors',
+                      method === item
+                        ? 'bg-muted font-semibold text-foreground'
+                        : 'text-muted-foreground hover:bg-muted/60',
+                    )}
+                  >
+                    {item === 'ALL' ? t('Netlog-Method-All') : item}
+                    <span className='text-[9px] opacity-60'>
+                      {counts[item] ?? 0}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <span className='shrink-0 text-[10.5px] text-muted-foreground'>
+                {t('Netlog-Count', { n: filtered.length })}
+              </span>
+            </div>
+            <div className='flex h-8 items-center gap-1.5 border-t border-border/30 px-2'>
+              <Search
+                className='size-3.5 shrink-0 text-muted-foreground'
+                aria-hidden='true'
+              />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('Netlog-Search')}
+                spellCheck={false}
+                className='h-full min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-muted-foreground/70'
+              />
+            </div>
           </div>
 
           <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2'>
@@ -704,9 +908,6 @@ const NetlogPage = () => {
                       )}
                       <MethodBadge method={group.method} />
                       <span className='min-w-0 flex-1 truncate font-mono text-[11.5px]'>
-                        <span className='text-muted-foreground'>
-                          {group.host}
-                        </span>
                         {group.path}
                       </span>
                       <span className='shrink-0 text-[10.5px] text-muted-foreground'>
