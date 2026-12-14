@@ -866,6 +866,13 @@ export function netlogAddProject(name: string) {
 }
 
 /**
+ * @description: 按名字批量导入（同名跳过），返回全量
+ */
+export function netlogImportProjects(names: string[]) {
+  return invoke<Nvmd.NetProject[]>('netlog_import_projects', { names });
+}
+
+/**
  * @description: 删除项目（连同它的地址），返回全量
  */
 export function netlogRemoveProject(id: string) {

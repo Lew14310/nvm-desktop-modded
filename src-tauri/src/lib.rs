@@ -228,6 +228,7 @@ pub fn run() {
             cmd::netlog::netlog_port,
             cmd::netlog::netlog_projects,
             cmd::netlog::netlog_add_project,
+            cmd::netlog::netlog_import_projects,
             cmd::netlog::netlog_remove_project,
             cmd::netlog::netlog_add_base,
             cmd::netlog::netlog_remove_base,

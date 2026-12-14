@@ -1,4 +1,5 @@
 import {
+  Braces,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -8,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
@@ -22,10 +23,12 @@ import {
   netlogClear,
   netlogDays,
   netlogHits,
+  netlogImportProjects,
   netlogPort,
   netlogProjects,
   netlogRemoveBase,
   netlogRemoveProject,
+  projectList,
 } from '@/services/cmds';
 
 /** 后端每记一条都会发这个事件 */
@@ -88,6 +91,27 @@ function parseJson(text: string | null, isJsonType: boolean) {
   } catch {
     return undefined;
   }
+}
+
+/** 请求体/响应体：JSON 拆成结构、表单拆成键值，其余原样返回（复制 JSON 时也用它） */
+function bodyValue(text: string | null, type: string | null) {
+  if (!text) return undefined;
+  const contentType = (type ?? '').toLowerCase();
+  const parsed =
+    parseJson(text, contentType.includes('json')) ??
+    (contentType.includes('x-www-form-urlencoded')
+      ? formParams(text)
+      : undefined);
+  return parsed ?? text;
+}
+
+/** 去掉空项，复制出去的 JSON 才干净 */
+function compact(input: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** 记录属于哪个项目：新记录带 id，旧记录按地址前缀猜 */
@@ -238,17 +262,13 @@ function BodyView({
     return <span className='text-muted-foreground/50'>{empty}</span>;
   }
 
-  const contentType = (type ?? '').toLowerCase();
-  const parsed =
-    parseJson(text, contentType.includes('json')) ??
-    (contentType.includes('x-www-form-urlencoded')
-      ? formParams(text)
-      : undefined);
+  const value = bodyValue(text, type);
+  const structured = typeof value === 'object' && value !== null;
 
   return (
     <div className='space-y-0.5 font-mono text-[10.5px] leading-4'>
-      {parsed !== undefined ? (
-        <JsonNode value={parsed} depth={0} />
+      {structured ? (
+        <JsonNode value={value} depth={0} />
       ) : (
         <pre className='max-h-40 overflow-auto font-mono text-[10.5px] whitespace-pre-wrap text-muted-foreground'>
           {text}
@@ -267,13 +287,16 @@ function Section({
   title,
   meta,
   onCopy,
+  onCopyJson,
   children,
 }: {
   title: string;
   meta: string;
   onCopy: () => void;
+  onCopyJson?: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div className='min-w-0'>
       <div className='mb-1 flex items-center gap-1.5'>
@@ -285,13 +308,27 @@ function Section({
             {meta}
           </span>
         )}
-        <button
-          type='button'
-          onClick={onCopy}
-          className='ml-auto grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground'
-        >
-          <Copy className='size-2.5' aria-hidden='true' />
-        </button>
+        <div className='ml-auto flex shrink-0 items-center gap-0.5'>
+          <button
+            type='button'
+            onClick={onCopy}
+            title={t('Netlog-Copy-Raw')}
+            className='grid size-4 place-items-center rounded-sm text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground'
+          >
+            <Copy className='size-2.5' aria-hidden='true' />
+          </button>
+          {onCopyJson && (
+            <button
+              type='button'
+              onClick={onCopyJson}
+              title={t('Netlog-Copy-Json')}
+              className='flex h-4 items-center gap-0.5 rounded-sm px-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground'
+            >
+              <Braces className='size-2.5' aria-hidden='true' />
+              <span className='font-mono text-[9px]'>JSON</span>
+            </button>
+          )}
+        </div>
       </div>
       <div className='max-h-56 overflow-auto rounded-md border border-border/40 bg-background/60 px-1.5 py-1'>
         {children}
@@ -312,17 +349,36 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
     .filter(Boolean)
     .join(' · ');
 
+  /** 复制成 JSON 的那一份：query / body / headers 合成一个对象 */
+  const reqJson = compact({
+    query,
+    body: bodyValue(hit.reqBody, hit.reqType),
+    headers: reqHeaders,
+  });
+  const resJson = compact({
+    body: bodyValue(hit.resBody, hit.resType),
+    headers: resHeaders,
+  });
+
   const copy = useCallback(
-    async (text: string) => {
+    async (text: string, asJson = false) => {
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
-        toast.success(t('Netlog-Copied-Body'));
+        toast.success(t(asJson ? 'Netlog-Copied-Json' : 'Netlog-Copied-Body'));
       } catch (error) {
         toast.error(t('Netlog-Failed', { error: String(error) }));
       }
     },
     [t],
+  );
+
+  const copyJson = useCallback(
+    (value: unknown) => {
+      if (value === undefined) return;
+      void copy(JSON.stringify(value, null, 2), true);
+    },
+    [copy],
   );
 
   return (
@@ -375,6 +431,7 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               title={t('Netlog-Req')}
               meta={reqMeta}
               onCopy={() => void copy(hit.reqBody ?? '')}
+              onCopyJson={reqJson ? () => copyJson(reqJson) : undefined}
             >
               <div className='space-y-0.5'>
                 {query && <JsonNode name='query' value={query} depth={0} />}
@@ -393,6 +450,7 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
               title={t('Netlog-Res')}
               meta={hit.resType ?? ''}
               onCopy={() => void copy(hit.resBody ?? '')}
+              onCopyJson={resJson ? () => copyJson(resJson) : undefined}
             >
               <div className='space-y-0.5'>
                 <BodyView
@@ -428,9 +486,12 @@ const NetlogPage = () => {
   const [method, setMethod] = useState<MethodKey>('ALL');
   const [draft, setDraft] = useState('');
   const [projectDraft, setProjectDraft] = useState('');
+  /** 新建面板里列出的 Node 项目名，点一下就拉过来 */
+  const [nodeNames, setNodeNames] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const baseRef = useRef<HTMLInputElement>(null);
 
   /** 项目被删掉时自动落回第一个，不用额外 effect 纠正 */
   const active = useMemo(
@@ -539,6 +600,7 @@ const NetlogPage = () => {
       setActiveId(next[next.length - 1]?.id ?? null);
       setProjectDraft('');
       setCreating(false);
+      baseRef.current?.focus();
     } catch (error) {
       toast.error(t('Netlog-Failed', { error: String(error) }));
     }
@@ -548,6 +610,46 @@ const NetlogPage = () => {
     async (id: string) => {
       try {
         setProjects(await netlogRemoveProject(id));
+      } catch (error) {
+        toast.error(t('Netlog-Failed', { error: String(error) }));
+      }
+    },
+    [t],
+  );
+
+  /** Node 里还没拉过来的项目名，去重后摆进新建面板 */
+  const importable = useMemo(() => {
+    const have = new Set(projects.map((project) => project.name));
+    return [...new Set(nodeNames)].filter((name) => name && !have.has(name));
+  }, [nodeNames, projects]);
+
+  /** 打开新建面板时顺手读一遍 Node 项目名；读不到就只留手工输入 */
+  const toggleCreate = useCallback(async () => {
+    if (creating) {
+      setCreating(false);
+      return;
+    }
+    setCreating(true);
+    try {
+      const list = await projectList();
+      setNodeNames(list.map((item) => (item.alias ?? '').trim() || item.name));
+    } catch {
+      // 项目列表读不到不影响手工建
+    }
+  }, [creating]);
+
+  const pullProjects = useCallback(
+    async (names: string[]) => {
+      if (names.length === 0) return;
+      try {
+        const next = await netlogImportProjects(names);
+        setProjects(next);
+        setCreating(false);
+        setNodeNames([]);
+        const picked = next.find((project) => names.includes(project.name));
+        if (picked) setActiveId(picked.id);
+        // 拉过来紧接着就是绑地址，直接把光标送进输入框
+        baseRef.current?.focus();
       } catch (error) {
         toast.error(t('Netlog-Failed', { error: String(error) }));
       }
@@ -684,6 +786,7 @@ const NetlogPage = () => {
             {active ? active.name : t('Netlog-No-Project')}
           </span>
           <input
+            ref={baseRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -742,7 +845,7 @@ const NetlogPage = () => {
 
       <div className='flex min-h-0 flex-1 gap-2'>
         {/* 左栏：项目在上、日期在下 */}
-        <aside className='flex min-h-0 w-36 shrink-0 flex-col gap-1.5'>
+        <aside className='flex min-h-0 w-40 shrink-0 flex-col gap-1.5'>
           <div className='flex min-h-0 flex-col rounded-xl border border-border/50 bg-card/50 p-1.5'>
             <div className='flex items-center justify-between px-1.5 pt-0.5 pb-1'>
               <span className='text-[10px] font-medium text-muted-foreground'>
@@ -750,7 +853,7 @@ const NetlogPage = () => {
               </span>
               <button
                 type='button'
-                onClick={() => setCreating((prev) => !prev)}
+                onClick={() => void toggleCreate()}
                 title={t('Netlog-New-Project')}
                 className='grid size-4 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
               >
@@ -759,21 +862,53 @@ const NetlogPage = () => {
             </div>
 
             {creating && (
-              <input
-                // eslint-disable-next-line jsx-a11y/no-autofocus
-                autoFocus
-                value={projectDraft}
-                onChange={(event) => setProjectDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void createProject();
-                  if (event.key === 'Escape') setCreating(false);
-                }}
-                onBlur={() => {
-                  if (!projectDraft.trim()) setCreating(false);
-                }}
-                placeholder={t('Netlog-New-Project')}
-                className='mb-1 h-6 w-full rounded-md border border-border/60 bg-background/70 px-1.5 text-[11px] outline-none focus-visible:border-ring'
-              />
+              <div className='mb-1 space-y-1'>
+                <input
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
+                  autoFocus
+                  value={projectDraft}
+                  onChange={(event) => setProjectDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void createProject();
+                    if (event.key === 'Escape') setCreating(false);
+                  }}
+                  placeholder={t('Netlog-New-Project')}
+                  className='h-6 w-full rounded-md border border-border/60 bg-background/70 px-1.5 text-[11px] outline-none focus-visible:border-ring'
+                />
+
+                {importable.length > 0 && (
+                  <div className='rounded-md border border-border/50 bg-background/40 p-1'>
+                    <div className='flex items-center gap-1 px-0.5 pb-1'>
+                      <span className='min-w-0 flex-1 truncate text-[9.5px] text-muted-foreground'>
+                        {t('Netlog-From-Node')}
+                      </span>
+                      <button
+                        type='button'
+                        onClick={() => void pullProjects(importable)}
+                        className='shrink-0 text-[9.5px] text-primary hover:underline'
+                      >
+                        {t('Netlog-Import-All')}
+                      </button>
+                    </div>
+                    <div className='max-h-24 space-y-px overflow-y-auto'>
+                      {importable.map((name) => (
+                        <button
+                          key={name}
+                          type='button'
+                          onClick={() => void pullProjects([name])}
+                          title={name}
+                          className='flex w-full items-center gap-1 rounded-sm px-1 py-0.5 text-left transition-colors hover:bg-muted'
+                        >
+                          <span className='size-1 shrink-0 rounded-full bg-muted-foreground/40' />
+                          <span className='min-w-0 flex-1 truncate text-[11px]'>
+                            {name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             <nav className='min-h-0 space-y-0.5 overflow-y-auto'>
@@ -794,6 +929,7 @@ const NetlogPage = () => {
                     <button
                       type='button'
                       onClick={() => setActiveId(project.id)}
+                      title={project.name}
                       className='min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[11.5px]'
                     >
                       {project.name}

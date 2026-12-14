@@ -743,6 +743,33 @@ pub fn netlog_add_project(name: String) -> CmdResult<Vec<NetProject>> {
     Ok(store.projects)
 }
 
+/// 把 Node 项目名一次拉过来：同名的跳过，只写一次盘
+#[tauri::command]
+pub fn netlog_import_projects(names: Vec<String>) -> CmdResult<Vec<NetProject>> {
+    let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_projects()?;
+    let mut changed = false;
+    for raw in names {
+        let name = raw.trim();
+        if name.is_empty() || name.chars().count() > 40 {
+            continue;
+        }
+        if store.projects.iter().any(|project| project.name == name) {
+            continue;
+        }
+        store.projects.push(NetProject {
+            id: new_id(),
+            name: name.to_string(),
+            bases: Vec::new(),
+        });
+        changed = true;
+    }
+    if changed {
+        write_projects(&store)?;
+    }
+    Ok(store.projects)
+}
+
 #[tauri::command]
 pub fn netlog_remove_project(id: String) -> CmdResult<Vec<NetProject>> {
     let _guard = PROJECT_LOCK.lock().map_err(|e| e.to_string())?;
