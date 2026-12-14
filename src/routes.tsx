@@ -68,6 +68,11 @@ const routes: RouteObject[] = [
         errorElement: <ErrorBoundary />,
       },
       {
+        path: 'commands',
+        lazy: () => import('./pages/commands'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
         path: 'game',
         lazy: () => import('./pages/game'),
         errorElement: <ErrorBoundary />,

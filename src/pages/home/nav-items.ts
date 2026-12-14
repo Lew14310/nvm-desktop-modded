@@ -1,4 +1,5 @@
 import {
+  BookMarked,
   BookOpen,
   Coffee,
   FolderGit2,
@@ -26,6 +27,7 @@ export type NavKey =
   | 'memo'
   | 'clipboard'
   | 'tools'
+  | 'commands'
   | 'novel'
   | 'game'
   | 'setting'
@@ -65,6 +67,12 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/clipboard',
   },
   { key: 'tools', label: 'Tools', icon: Wrench, path: '/tools' },
+  {
+    key: 'commands',
+    label: 'commands',
+    icon: BookMarked,
+    path: '/commands',
+  },
   { key: 'novel', label: 'novel', icon: BookOpen, path: '/novels' },
   { key: 'game', label: 'game', icon: Gamepad2, path: '/game' },
   // 设置底下是二级菜单（设置 / 主题 / 提示 / 配置），见 setting-tabs.tsx。
