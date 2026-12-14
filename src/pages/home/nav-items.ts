@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Gamepad2,
   NotebookPen,
+  Radar,
   Settings,
   Star,
   Terminal,
@@ -28,6 +29,7 @@ export type NavKey =
   | 'clipboard'
   | 'tools'
   | 'commands'
+  | 'netlog'
   | 'novel'
   | 'game'
   | 'setting'
@@ -73,6 +75,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: BookMarked,
     path: '/commands',
   },
+  { key: 'netlog', label: 'netlog', icon: Radar, path: '/netlog' },
   { key: 'novel', label: 'novel', icon: BookOpen, path: '/novels' },
   { key: 'game', label: 'game', icon: Gamepad2, path: '/game' },
   // 设置底下是二级菜单（设置 / 主题 / 提示 / 配置），见 setting-tabs.tsx。

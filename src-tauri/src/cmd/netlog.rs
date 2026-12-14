@@ -1,0 +1,745 @@
+//! 请求监听（记录型网关）。
+//!
+//! 本机起一个入口 `http://127.0.0.1:4789/g/<完整目标地址>`：把站点里的 baseURL
+//! 指过来，请求原样转发到目标地址，同时落一条记录（方法、状态码、耗时、
+//! 查询参数，以及限长后的请求体/响应体原文）。
+//!
+//! 只对用户保存过的目标地址生效——它不是开放代理，别的地址一律 409 拒绝。
+//! 记录按自然日切文件：`~/.nvmd/netlog/YYYY-MM-DD.jsonl`，内存里只留最近的
+//! `MAX_HITS` 条，页面通过事件刷新。
+
+use std::{
+    collections::HashSet,
+    convert::Infallible,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU16, Ordering},
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use chrono::TimeZone;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+use warp::{Filter, http::HeaderValue};
+
+use super::{CmdResult, StringifyErr};
+use crate::process::AsyncHandler;
+use crate::utils::dirs as nvmd_dirs;
+
+/// 前端监听这个事件刷新列表
+pub const NETLOG_CHANGED_EVENT: &str = "nvmd-netlog-changed";
+/// 默认端口；被占用时往后找 10 个
+const DEFAULT_PORT: u16 = 4789;
+/// 内存里保留的最近条数（更早的按天从文件读）。
+/// 现在每条还带请求/响应体，调小一点，别让内存跟着流量一起涨。
+const MAX_HITS: usize = 600;
+/// 单个请求体上限，超过的不转发，防止把内存吃穿
+const MAX_BODY: usize = 8 * 1024 * 1024;
+/// 单条记录里存下来的请求/响应体上限（超出截断并打标记）
+const MAX_STORE_BODY: usize = 24 * 1024;
+
+/// 需要剔除的逐跳请求头：转发这些会让上游/下游都不认
+const HOP_HEADERS: [&str; 12] = [
+    "host",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "upgrade",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "accept-encoding",
+    "expect",
+];
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NetTarget {
+    pub id: String,
+    /// 归一化后的目标基址，无尾部斜杠，例如 `https://api.example.com`
+    pub base: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NetHit {
+    pub id: String,
+    /// 毫秒时间戳
+    pub at: u64,
+    /// 本地自然日，页面按它分组
+    pub day: String,
+    pub method: String,
+    /// 真实目标地址（含 query）
+    pub url: String,
+    pub host: String,
+    /// 不含 query，用来做分类
+    pub path: String,
+    pub query: String,
+    /// 0 表示没拿到响应（连接失败）
+    pub status: u16,
+    pub ms: u64,
+    pub size: u64,
+    pub error: Option<String>,
+    /// 请求 content-type，页面据此判断要不要当 JSON 拆
+    pub req_type: Option<String>,
+    /// 请求体（文本类才存，二进制只留一句说明）
+    pub req_body: Option<String>,
+    /// 请求体超长被截断了
+    #[serde(default)]
+    pub req_truncated: bool,
+    pub res_type: Option<String>,
+    /// 响应体（同上）
+    pub res_body: Option<String>,
+    #[serde(default)]
+    pub res_truncated: bool,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct TargetStore {
+    targets: Vec<NetTarget>,
+}
+
+static TARGET_LOCK: Mutex<()> = Mutex::new(());
+static HITS: Mutex<Vec<NetHit>> = Mutex::new(Vec::new());
+static LOADED: Mutex<bool> = Mutex::new(false);
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static PORT: AtomicU16 = AtomicU16::new(0);
+static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+fn netlog_dir() -> CmdResult<PathBuf> {
+    let dir = nvmd_dirs::nvmd_home_dir()
+        .stringify_err()?
+        .join("netlog");
+    fs::create_dir_all(&dir).stringify_err()?;
+    Ok(dir)
+}
+
+fn targets_path() -> CmdResult<PathBuf> {
+    Ok(nvmd_dirs::nvmd_home_dir().stringify_err()?.join("netlog-targets.json"))
+}
+
+fn day_path(day: &str) -> CmdResult<PathBuf> {
+    // day 只接受 YYYY-MM-DD，别让它变成路径穿越
+    if day.len() != 10
+        || !day
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '-')
+    {
+        return Err("日期格式不合法".into());
+    }
+    Ok(netlog_dir()?.join(format!("{day}.jsonl")))
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 本地自然日（不能用 UTC，否则跨时区与用户看到的日期对不上）
+fn day_key(at_ms: u64) -> String {
+    chrono::Local
+        .timestamp_opt((at_ms / 1000) as i64, 0)
+        .single()
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
+fn read_targets() -> CmdResult<TargetStore> {
+    let path = targets_path()?;
+    if !path.exists() {
+        return Ok(TargetStore::default());
+    }
+    let raw = fs::read_to_string(&path).stringify_err()?;
+    Ok(serde_json::from_str(&raw).unwrap_or_default())
+}
+
+fn write_targets(store: &TargetStore) -> CmdResult<()> {
+    let path = targets_path()?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).stringify_err()?;
+    }
+    fs::write(&path, serde_json::to_string_pretty(store).stringify_err()?).stringify_err()
+}
+
+/// `https://api.foo.com/` → `https://api.foo.com`
+fn normalize_base(raw: &str) -> Result<String, String> {
+    let base = raw.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("地址不能为空".into());
+    }
+    let parsed = reqwest::Url::parse(base).map_err(|_| "地址格式不合法".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("只支持 http / https 地址".into());
+    }
+    if parsed.host_str().unwrap_or_default().is_empty() {
+        return Err("地址缺少域名".into());
+    }
+    Ok(base.to_string())
+}
+
+/// 某个地址是否被保存过（前缀匹配，且必须在路径/域名边界上）
+fn match_target(url: &str) -> Option<NetTarget> {
+    let store = read_targets().ok()?;
+    store
+        .targets
+        .into_iter()
+        .find(|t| {
+            url.strip_prefix(&t.base).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')
+            })
+        })
+}
+
+fn load_recent_into_memory() {
+    let Ok(mut loaded) = LOADED.lock() else {
+        return;
+    };
+    if *loaded {
+        return;
+    }
+    *loaded = true;
+
+    let Ok(dir) = netlog_dir() else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "jsonl"))
+        .collect();
+    files.sort();
+    // 只回填最近两天，更早的按需读文件
+    let take = files.len().saturating_sub(2);
+    let mut hits = Vec::new();
+    for path in &files[take..] {
+        let Ok(raw) = fs::read_to_string(path) else {
+            continue;
+        };
+        for line in raw.lines() {
+            if let Ok(hit) = serde_json::from_str::<NetHit>(line) {
+                hits.push(hit);
+            }
+        }
+    }
+    hits.sort_by_key(|hit| hit.at);
+    if hits.len() > MAX_HITS {
+        hits.drain(..hits.len() - MAX_HITS);
+    }
+    if let Ok(mut cache) = HITS.lock() {
+        *cache = hits;
+    }
+}
+
+/// 文本类响应才值得存：图片/字体/压缩包存下来也看不懂
+fn is_textual(content_type: &str) -> bool {
+    let ct = content_type.to_ascii_lowercase();
+    ct.starts_with("text/")
+        || ct.contains("json")
+        || ct.contains("xml")
+        || ct.contains("javascript")
+        || ct.contains("x-www-form-urlencoded")
+        || ct.contains("graphql")
+}
+
+/// 把 body 裁到可存储的长度；二进制与压缩体只留一行说明
+fn capture_body(bytes: &[u8], content_type: Option<&str>, encoding: Option<&str>) -> (Option<String>, bool) {
+    if bytes.is_empty() {
+        return (None, false);
+    }
+    let ct = content_type.unwrap_or_default();
+    if let Some(enc) = encoding.filter(|e| !e.is_empty() && !e.eq_ignore_ascii_case("identity")) {
+        return (Some(format!("<压缩响应 {enc} · {} bytes>", bytes.len())), false);
+    }
+    if !ct.is_empty() && !is_textual(ct) {
+        return (Some(format!("<二进制 {} bytes · {ct}>", bytes.len())), false);
+    }
+    let truncated = bytes.len() > MAX_STORE_BODY;
+    let slice = &bytes[..bytes.len().min(MAX_STORE_BODY)];
+    match std::str::from_utf8(slice) {
+        Ok(text) => (Some(text.to_string()), truncated),
+        // 没声明 content-type 但其实是二进制
+        Err(_) => (Some(format!("<二进制 {} bytes>", bytes.len())), false),
+    }
+}
+
+fn record(hit: NetHit) {
+    let day = hit.day.clone();
+    if let Ok(path) = day_path(&day) {
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+            if let Ok(line) = serde_json::to_string(&hit) {
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    }
+
+    load_recent_into_memory();
+    if let Ok(mut cache) = HITS.lock() {
+        cache.push(hit);
+        cache.sort_by_key(|h| h.at);
+        if cache.len() > MAX_HITS {
+            let drop = cache.len() - MAX_HITS;
+            cache.drain(..drop);
+        }
+    }
+    if let Some(app) = APP.get() {
+        let _ = app.emit(NETLOG_CHANGED_EVENT, ());
+    }
+}
+
+fn client() -> &'static reqwest::Client {
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("nvm-desktop-modded/netlog")
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+type GateResponse = warp::http::Response<warp::hyper::body::Bytes>;
+
+fn with_cors(mut resp: GateResponse) -> GateResponse {
+    let headers = resp.headers_mut();
+    headers.insert(
+        "access-control-allow-origin",
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        "access-control-allow-headers",
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        "access-control-allow-methods",
+        HeaderValue::from_static("GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD"),
+    );
+    headers.insert(
+        "access-control-expose-headers",
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        "access-control-max-age",
+        HeaderValue::from_static("86400"),
+    );
+    resp
+}
+
+fn text_response(status: u16, message: &str) -> GateResponse {
+    let mut resp = GateResponse::new(warp::hyper::body::Bytes::from(message.to_string()));
+    *resp.status_mut() = warp::http::StatusCode::from_u16(status)
+        .unwrap_or(warp::http::StatusCode::INTERNAL_SERVER_ERROR);
+    resp.headers_mut().insert(
+        "content-type",
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    with_cors(resp)
+}
+
+async fn handle_gateway(
+    tail: warp::path::Tail,
+    method: warp::http::Method,
+    headers: warp::http::HeaderMap,
+    query: String,
+    body: warp::hyper::body::Bytes,
+) -> Result<GateResponse, Infallible> {
+    let mut url = tail.as_str().to_string();
+    if !query.is_empty() {
+        url.push('?');
+        url.push_str(&query);
+    }
+
+    // 跨域预检不该被记成业务请求，直接放行
+    if method == warp::http::Method::OPTIONS {
+        let mut resp = GateResponse::new(warp::hyper::body::Bytes::new());
+        *resp.status_mut() = warp::http::StatusCode::NO_CONTENT;
+        return Ok(with_cors(resp));
+    }
+
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Ok(text_response(
+            400,
+            "{\"error\":\"需要 http(s) 目标地址，形如 /g/https://api.example.com/users\"}",
+        ));
+    }
+
+    if match_target(&url).is_none() {
+        return Ok(text_response(
+            409,
+            "{\"error\":\"这个地址没有保存到监听列表，先在「请求监听」里保存它\"}",
+        ));
+    }
+
+    let parsed = reqwest::Url::parse(&url).ok();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str())
+        .unwrap_or_default()
+        .to_string();
+    let path = parsed
+        .as_ref()
+        .map(|u| u.path().to_string())
+        .unwrap_or_default();
+    let query_string = parsed
+        .as_ref()
+        .map(|u| u.query().unwrap_or_default().to_string())
+        .unwrap_or_default();
+
+    let mut request = client().request(method.clone(), &url);
+    let mut sent: HashSet<&str> = HashSet::new();
+    for (name, value) in headers.iter() {
+        let key = name.as_str();
+        if HOP_HEADERS.contains(&key) || key.starts_with("sec-") || !sent.insert(key) {
+            continue;
+        }
+        request = request.header(name, value);
+    }
+    let req_type = headers
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    // 请求体只在转发前采一次，后面 body 会被移走
+    let (req_body, req_truncated) = capture_body(&body, req_type.as_deref(), None);
+
+    if body.len() > MAX_BODY {
+        return Ok(text_response(413, "{\"error\":\"请求体太大\"}"));
+    }
+    if !body.is_empty() {
+        request = request.body(body.to_vec());
+    }
+
+    let started = Instant::now();
+    let at = now_ms();
+    let hit_id = format!("{at:x}");
+
+    match request.send().await {
+        Ok(upstream) => {
+            let status = upstream.status().as_u16();
+            let response_headers = upstream.headers().clone();
+            let bytes = upstream.bytes().await.unwrap_or_default();
+            let elapsed = started.elapsed().as_millis() as u64;
+
+            let mut resp = GateResponse::new(bytes.clone());
+            *resp.status_mut() = warp::http::StatusCode::from_u16(status)
+                .unwrap_or(warp::http::StatusCode::BAD_GATEWAY);
+            for (name, value) in response_headers.iter() {
+                let key = name.as_str();
+                // 不解压响应体（没开 gzip 特性），所以 content-encoding 必须原样带回去
+                if HOP_HEADERS.contains(&key) {
+                    continue;
+                }
+                resp.headers_mut().append(name, value.clone());
+            }
+
+            let res_type = response_headers
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string);
+            let encoding = response_headers
+                .get("content-encoding")
+                .and_then(|value| value.to_str().ok());
+            let (res_body, res_truncated) = capture_body(&bytes, res_type.as_deref(), encoding);
+
+            record(NetHit {
+                id: hit_id,
+                at,
+                day: day_key(at),
+                method: method.as_str().to_string(),
+                url,
+                host,
+                path,
+                query: query_string,
+                status,
+                ms: elapsed,
+                size: bytes.len() as u64,
+                error: None,
+                req_type,
+                req_body,
+                req_truncated,
+                res_type,
+                res_body,
+                res_truncated,
+            });
+
+            Ok(with_cors(resp))
+        }
+        Err(err) => {
+            let elapsed = started.elapsed().as_millis() as u64;
+            record(NetHit {
+                id: hit_id,
+                at,
+                day: day_key(at),
+                method: method.as_str().to_string(),
+                url,
+                host,
+                path,
+                query: query_string,
+                status: 0,
+                ms: elapsed,
+                size: 0,
+                error: Some(err.to_string()),
+                req_type,
+                req_body,
+                req_truncated,
+                res_type: None,
+                res_body: None,
+                res_truncated: false,
+            });
+            Ok(text_response(
+                502,
+                "{\"error\":\"转发失败，目标地址没有响应\"}",
+            ))
+        }
+    }
+}
+
+/// 网关路由：`/g/<完整目标地址>` 转发并记录，`/` 给一句健康检查
+fn gateway_routes() -> impl Filter<Extract = (GateResponse,), Error = warp::Rejection>
++ Clone
++ Send
++ Sync
++ 'static {
+    let gateway = warp::path("g")
+        .and(warp::path::tail())
+        .and(warp::method())
+        .and(warp::header::headers_cloned())
+        .and(
+            warp::query::raw()
+                .or(warp::any().map(String::new))
+                .unify(),
+        )
+        // 不用 content_length_limit：GET 没有 content-length 会被它拒成 411
+        .and(warp::body::bytes())
+        .and_then(handle_gateway);
+
+    let root = warp::path::end().map(|| {
+        let port = PORT.load(Ordering::Relaxed);
+        let count = read_targets().map(|s| s.targets.len()).unwrap_or(0);
+        text_response(
+            200,
+            &format!("{{\"app\":\"nvm-desktop netlog\",\"port\":{port},\"targets\":{count}}}"),
+        )
+    });
+
+    gateway.or(root).unify()
+}
+
+/// 后台起监听。端口被占用时往后顺延，实际端口通过 `netlog_port` 读。
+pub fn start_listener(app: AppHandle) {
+    let _ = APP.set(app);
+    AsyncHandler::spawn(|| async move {
+        // 自己绑端口：warp 的 bind 失败会 panic，换个端口重试更稳
+        let mut bound = None;
+        for offset in 0..10u16 {
+            let port = DEFAULT_PORT + offset;
+            if let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+                PORT.store(port, Ordering::Relaxed);
+                bound = Some(listener);
+                break;
+            }
+        }
+        if let Some(listener) = bound {
+            warp::serve(gateway_routes()).incoming(listener).run().await;
+        }
+    });
+}
+
+#[tauri::command]
+pub fn netlog_port() -> u16 {
+    PORT.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn netlog_targets() -> CmdResult<Vec<NetTarget>> {
+    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
+    Ok(read_targets()?.targets)
+}
+
+#[tauri::command]
+pub fn netlog_add_target(base: String) -> CmdResult<Vec<NetTarget>> {
+    let base = normalize_base(&base)?;
+    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_targets()?;
+    if !store.targets.iter().any(|t| t.base == base) {
+        store.targets.push(NetTarget {
+            id: format!("{:x}", now_ms()),
+            base,
+        });
+        write_targets(&store)?;
+    }
+    Ok(store.targets)
+}
+
+#[tauri::command]
+pub fn netlog_remove_target(id: String) -> CmdResult<Vec<NetTarget>> {
+    let _guard = TARGET_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut store = read_targets()?;
+    store.targets.retain(|t| t.id != id);
+    write_targets(&store)?;
+    Ok(store.targets)
+}
+
+#[tauri::command]
+pub fn netlog_days() -> CmdResult<Vec<String>> {
+    let dir = netlog_dir()?;
+    let mut days: Vec<String> = fs::read_dir(dir)
+        .stringify_err()?
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            (path.extension().is_some_and(|ext| ext == "jsonl"))
+                .then(|| path.file_stem()?.to_str().map(str::to_string))
+                .flatten()
+        })
+        .collect();
+    days.sort();
+    days.reverse();
+    Ok(days)
+}
+
+#[tauri::command]
+pub fn netlog_hits(day: String) -> CmdResult<Vec<NetHit>> {
+    load_recent_into_memory();
+
+    let (mut cached, saturated): (Vec<NetHit>, bool) = {
+        let guard = HITS.lock().map_err(|e| e.to_string())?;
+        let hits = guard.iter().filter(|hit| hit.day == day).cloned().collect();
+        // 内存满了说明早期记录已经被挤掉，这时候不能只信缓存
+        (hits, guard.len() >= MAX_HITS)
+    };
+    cached.sort_by_key(|hit| std::cmp::Reverse(hit.at));
+
+    // 内存里只有最近两天；更早的日期、或者缓存已被挤满时，读当天文件为准
+    if !cached.is_empty() && !saturated {
+        return Ok(cached);
+    }
+
+    let path = day_path(&day)?;
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Ok(cached);
+    };
+    let mut hits: Vec<NetHit> = raw
+        .lines()
+        .filter_map(|line| serde_json::from_str::<NetHit>(line).ok())
+        .collect();
+    hits.sort_by_key(|hit| std::cmp::Reverse(hit.at));
+    Ok(hits)
+}
+
+#[tauri::command]
+pub fn netlog_clear(day: Option<String>) -> CmdResult<()> {
+    match day {
+        Some(day) => {
+            let path = day_path(&day)?;
+            if path.exists() {
+                fs::remove_file(path).stringify_err()?;
+            }
+            if let Ok(mut cache) = HITS.lock() {
+                cache.retain(|hit| hit.day != day);
+            }
+        }
+        None => {
+            let dir = netlog_dir()?;
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().is_some_and(|ext| ext == "jsonl") {
+                        let _ = fs::remove_file(path);
+                    }
+                }
+            }
+            if let Ok(mut cache) = HITS.lock() {
+                cache.clear();
+            }
+        }
+    }
+    if let Some(app) = APP.get() {
+        let _ = app.emit(NETLOG_CHANGED_EVENT, ());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 假上游：把收到的 path 原样吐回去，好断言转发有没有走对
+    async fn spawn_echo() -> u16 {
+        let route = warp::path::tail()
+            .map(|tail: warp::path::Tail| format!("tail={}", tail.as_str()));
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(warp::serve(route).incoming(listener).run());
+        port
+    }
+
+    #[tokio::test]
+    async fn forwards_and_records() {
+        let home = std::env::temp_dir().join(format!("nvmd-netlog-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        unsafe { std::env::set_var("NVMD_HOME", &home) };
+
+        let upstream = spawn_echo().await;
+        let targets = netlog_add_target(format!("http://127.0.0.1:{upstream}")).unwrap();
+        assert_eq!(targets.len(), 1);
+
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let gateway = listener.local_addr().unwrap().port();
+        tokio::spawn(warp::serve(gateway_routes()).incoming(listener).run());
+        tokio::time::sleep(Duration::from_millis(150)).await;
+
+        let url = format!(
+            "http://127.0.0.1:{gateway}/g/http://127.0.0.1:{upstream}/api/users?x=1"
+        );
+        let resp = client().get(&url).send().await.unwrap();
+        assert_eq!(resp.status(), 200);
+        let body = resp.text().await.unwrap();
+        assert!(body.contains("api/users"), "上游收到的 path 不对: {body}");
+
+        let hits = netlog_hits(day_key(now_ms())).unwrap();
+        assert_eq!(hits.len(), 1, "应该记下一条: {hits:?}");
+        assert_eq!(hits[0].method, "GET");
+        assert_eq!(hits[0].path, "/api/users");
+        assert_eq!(hits[0].query, "x=1");
+        assert_eq!(hits[0].status, 200);
+        // 响应体要留下来，页面才有「返回参数」可拆
+        let res_body = hits[0].res_body.as_deref().unwrap_or_default();
+        assert!(res_body.contains("api/users"), "响应体没记下来: {res_body}");
+
+        // POST 的 JSON 请求体也要能拆
+        let posted = client()
+            .post(&url)
+            .header("content-type", "application/json")
+            .body(r#"{"name":"a","n":1}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(posted.status(), 200);
+
+        let hits = netlog_hits(day_key(now_ms())).unwrap();
+        assert_eq!(hits[0].method, "POST");
+        assert_eq!(hits[0].req_type.as_deref(), Some("application/json"));
+        assert_eq!(hits[0].req_body.as_deref(), Some(r#"{"name":"a","n":1}"#));
+
+        // 没保存过的地址必须是 409，不能变成开放代理
+        let denied = client()
+            .get(format!("http://127.0.0.1:{gateway}/g/http://127.0.0.1:1/nope"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), 409);
+
+        let _ = fs::remove_dir_all(&home);
+    }
+}

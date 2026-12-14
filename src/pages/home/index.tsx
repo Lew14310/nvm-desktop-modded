@@ -615,6 +615,7 @@ function activeNavKey(pathname: string): NavKey {
   if (pathname.startsWith('/bookmarks')) return 'bookmark';
   if (pathname.startsWith('/tools')) return 'tools';
   if (pathname.startsWith('/commands')) return 'commands';
+  if (pathname.startsWith('/netlog')) return 'netlog';
   if (pathname.startsWith('/novels')) return 'novel';
   if (pathname.startsWith('/game')) return 'game';
   if (pathname.startsWith('/memos')) return 'memo';

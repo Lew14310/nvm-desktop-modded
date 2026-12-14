@@ -843,3 +843,52 @@ export function clipboardClearDay(day: string) {
 export function clipboardCopy(id: string) {
   return invoke<void>('clipboard_copy', { id });
 }
+
+/**
+ * @description: 本机网关实际监听的端口，0 表示没起来
+ */
+export function netlogPort() {
+  return invoke<number>('netlog_port');
+}
+
+/**
+ * @description: 已保存的监听目标
+ */
+export function netlogTargets() {
+  return invoke<Nvmd.NetTarget[]>('netlog_targets');
+}
+
+/**
+ * @description: 保存一个监听目标（基址，如 https://api.example.com），返回全量
+ */
+export function netlogAddTarget(base: string) {
+  return invoke<Nvmd.NetTarget[]>('netlog_add_target', { base });
+}
+
+/**
+ * @description: 删除监听目标，返回全量
+ */
+export function netlogRemoveTarget(id: string) {
+  return invoke<Nvmd.NetTarget[]>('netlog_remove_target', { id });
+}
+
+/**
+ * @description: 有记录的日期，新 → 旧
+ */
+export function netlogDays() {
+  return invoke<string[]>('netlog_days');
+}
+
+/**
+ * @description: 某一天的全部请求记录，新 → 旧
+ */
+export function netlogHits(day: string) {
+  return invoke<Nvmd.NetHit[]>('netlog_hits', { day });
+}
+
+/**
+ * @description: 清空一天的记录；不传日期就全清
+ */
+export function netlogClear(day?: string) {
+  return invoke<void>('netlog_clear', { day: day ?? null });
+}

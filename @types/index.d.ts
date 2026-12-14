@@ -314,6 +314,42 @@ declare global {
       starred: boolean;
     }
 
+    /** 请求监听里保存的一个目标地址 */
+    interface NetTarget {
+      id: string;
+      /** 归一化后的基址，无尾部斜杠，例如 https://api.example.com */
+      base: string;
+    }
+
+    /** 一条被网关转发并记录的请求 */
+    interface NetHit {
+      id: string;
+      /** 毫秒时间戳 */
+      at: number;
+      /** 本地自然日 YYYY-MM-DD */
+      day: string;
+      method: string;
+      /** 真实目标地址（含 query） */
+      url: string;
+      host: string;
+      /** 不含 query，按它分类 */
+      path: string;
+      query: string;
+      /** 0 表示没拿到响应（连接失败） */
+      status: number;
+      ms: number;
+      size: number;
+      error: string | null;
+      /** 请求 content-type */
+      reqType: string | null;
+      /** 请求体原文（二进制/压缩体只留一行说明） */
+      reqBody: string | null;
+      reqTruncated: boolean;
+      resType: string | null;
+      resBody: string | null;
+      resTruncated: boolean;
+    }
+
     interface Bookmark {
       id: string;
       title: string;

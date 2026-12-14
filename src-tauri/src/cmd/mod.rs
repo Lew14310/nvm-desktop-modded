@@ -13,6 +13,7 @@ pub mod jdk;
 pub mod launcher;
 pub mod launcher_icon;
 pub mod memo;
+pub mod netlog;
 pub mod node;
 pub mod novel;
 pub mod pnpm;

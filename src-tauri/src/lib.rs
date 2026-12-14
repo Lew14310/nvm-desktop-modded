@@ -104,6 +104,8 @@ pub fn run() {
             resolve::resolve_setup_async();
             // 剪贴板历史：后台轮询，页面通过事件刷新
             cmd::clipboard::start_monitor(app.handle().clone());
+            // 请求监听：本机网关，记录走过它的请求
+            cmd::netlog::start_listener(app.handle().clone());
 
             logging!(info, Type::Setup, "Initialization has started");
             Ok(())
@@ -222,6 +224,14 @@ pub fn run() {
             cmd::clipboard::clipboard_delete,
             cmd::clipboard::clipboard_clear_day,
             cmd::clipboard::clipboard_copy,
+            // netlog
+            cmd::netlog::netlog_port,
+            cmd::netlog::netlog_targets,
+            cmd::netlog::netlog_add_target,
+            cmd::netlog::netlog_remove_target,
+            cmd::netlog::netlog_days,
+            cmd::netlog::netlog_hits,
+            cmd::netlog::netlog_clear,
         ]);
 
     #[cfg(feature = "e2e")]
