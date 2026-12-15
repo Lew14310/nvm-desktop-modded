@@ -955,6 +955,30 @@ button {
   height: 15px;
 }
 
+.platform-extension {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.platform-extension .platform-icon {
+  flex: none;
+  margin-bottom: 0;
+}
+
+.platform-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.platform-extension .platform-go {
+  flex: none;
+  margin-top: 0;
+}
+
 .tips {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));

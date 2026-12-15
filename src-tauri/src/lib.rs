@@ -105,6 +105,8 @@ pub fn run() {
             cmd::clipboard::start_monitor(app.handle().clone());
             // 请求监听：本机网关，记录走过它的请求
             cmd::netlog::start_listener(app.handle().clone());
+            // 浏览器首页：打包版把前端资源与桥接服务挂在 localhost 上
+            cmd::browser_home::start_listener();
 
             logging!(info, Type::Setup, "Initialization has started");
             Ok(())
@@ -209,6 +211,8 @@ pub fn run() {
             cmd::launcher::launcher_set_hotkeys,
             cmd::launcher::launcher_set_global_hotkeys,
             // app
+            cmd::browser_home::browser_home_url,
+            cmd::browser_home::browser_home_save_extension,
             cmd::app::open_dir,
             cmd::app::restart,
             cmd::app::exit_app,

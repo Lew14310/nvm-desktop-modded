@@ -52,6 +52,8 @@ import { SettingTabs } from './setting-tabs';
 import { compareObject, getSystem } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import {
+  browserHomeSaveExtension,
+  browserHomeUrl,
   getDataDirInfo,
   openEnvVariables,
   relaunch,
@@ -130,6 +132,11 @@ function getPreviewUrl() {
   if (protocol !== 'http:' && protocol !== 'https:') return '';
   if (hostname === 'tauri.localhost') return '';
   return `${origin}/`;
+}
+
+/** 页面跑在浏览器（dev 预览或打包版内置首页服务）里；桌面端窗口返回 false */
+function isBrowserPage() {
+  return document.documentElement.dataset.nvmdPreview === 'true';
 }
 const DefMirrors = [
   'https://nodejs.org/dist',
@@ -296,7 +303,51 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
   const { t } = useTranslation();
 
   const platform = getSystem();
-  const previewUrl = getPreviewUrl();
+  const browserPage = isBrowserPage();
+  const [previewUrl, setPreviewUrl] = useState(getPreviewUrl);
+  const [savingExtension, setSavingExtension] = useState(false);
+
+  const downloadExtension = async () => {
+    if (savingExtension) return;
+    setSavingExtension(true);
+    try {
+      const path = await browserHomeSaveExtension();
+      toast.success(t('Settings-Browser-Downloaded', { path }));
+    } catch (error) {
+      toast.error(typeof error === 'string' ? error : String(error));
+    } finally {
+      setSavingExtension(false);
+    }
+  };
+
+  // 打包版窗口跑在 tauri.localhost，没有浏览器可访问的地址：向后端要内置首页服务的地址
+  // 服务在后台异步绑定端口，一次没拿到就稍等重试几次
+  useEffect(() => {
+    if (previewUrl) return;
+    let alive = true;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      void browserHomeUrl()
+        .then((url) => {
+          if (!alive) return;
+          if (url) {
+            setPreviewUrl(url);
+            return;
+          }
+          if (attempt < 20) {
+            attempt += 1;
+            timer = setTimeout(ask, 250);
+          }
+        })
+        .catch(() => {});
+    };
+    ask();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [previewUrl]);
 
   // 抽屉打开 / 页面进入时刷新一遍外部状态：目录信息、工作区根、快捷键占用情况。
   // 表单本身不用重置——Body 每次挂载都是新实例，useForm 的 defaultValues 已是新值。
@@ -701,20 +752,32 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                     {t('Settings-Browser-Package')}
                   </FieldLabel>
                   <div>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      render={
-                        <a
-                          href={BROWSER_HOME_EXTENSION_ZIP}
-                          download='new-tab-redirect.zip'
-                        />
-                      }
-                    >
-                      <Download className='size-3.5' />
-                      {t('Settings-Browser-Download')}
-                    </Button>
+                    {browserPage ? (
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        render={
+                          <a
+                            href={BROWSER_HOME_EXTENSION_ZIP}
+                            download='new-tab-redirect.zip'
+                          />
+                        }
+                      >
+                        <Download className='size-3.5' />
+                        {t('Settings-Browser-Download')}
+                      </Button>
+                    ) : (
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='sm'
+                        disabled={savingExtension}
+                        onClick={() => void downloadExtension()}
+                      >
+                        <Download className='size-3.5' />
+                        {t('Settings-Browser-Download')}
+                      </Button>
+                    )}
                   </div>
                   <FieldDescription className='text-xs'>
                     {t('Settings-Browser-Package-Tip')}

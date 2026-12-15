@@ -1,5 +1,6 @@
-// DEV only：运行在 Tauri 桌面端窗口里，给浏览器预览页面当"执行器"。
-// 浏览器页面没有 Tauri 运行时，它的 invoke 经 dev 中间件（scripts/nvmd-preview-plugin.mjs）
+// 运行在 Tauri 桌面端窗口里，给浏览器预览页面当"执行器"。
+// 浏览器页面没有 Tauri 运行时，它的 invoke 经中转层（dev 是 Vite 中间件
+// scripts/nvmd-preview-plugin.mjs，打包版是 Rust 内置的 browser_home 服务）
 // 转到这个长轮询循环，由桌面端窗口用真实 invoke 调 Rust 后端执行，再把结果/事件回传。
 // 这样浏览器里和桌面端共用同一套 Rust 命令，行为完全一致，不重复实现业务逻辑。
 import { invoke } from '@tauri-apps/api/core';
@@ -12,8 +13,29 @@ import {
   type AppearanceValues,
 } from './appearance-prefs';
 
-const BASE = '/__nvmd__/bridge';
-const PREFS_BASE = '/__nvmd__/prefs';
+/** 打包版页面跑在 tauri.localhost 上，桥接服务在 localhost:1420，需按前缀跨域访问 */
+let base = '/__nvmd__/bridge';
+let prefsBase = '/__nvmd__/prefs';
+
+/** dev 下页面本身就是 Vite dev server，相对路径直接走中间件；打包版问后端要首页地址 */
+async function resolveBridgeOrigin() {
+  if (import.meta.env.DEV) return;
+  // 服务与窗口同时启动，端口可能晚几十毫秒才绑好，稍等重试
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      const url = await invoke<string>('browser_home_url');
+      if (url) {
+        const origin = url.replace(/\/+$/, '');
+        base = `${origin}/__nvmd__/bridge`;
+        prefsBase = `${origin}/__nvmd__/prefs`;
+        return;
+      }
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
 
 /** 后端会 emit 的事件名；逐个监听后经 dev 中间件转给浏览器预览页面 */
 const RELAY_EVENTS = [
@@ -40,7 +62,7 @@ type BridgeTask = {
 };
 
 async function post(path: string, body: unknown) {
-  return fetch(`${BASE}/${path}`, {
+  return fetch(`${base}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -50,7 +72,7 @@ async function post(path: string, body: unknown) {
 /** 把桌面端当前的主题/背景/飘雪配置整份交给中间件，供浏览器预览使用 */
 async function seedAppearance() {
   try {
-    await fetch(`${PREFS_BASE}/seed`, {
+    await fetch(`${prefsBase}/seed`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ values: readAppearance() }),
@@ -63,7 +85,7 @@ async function seedAppearance() {
 /** 浏览器预览改了外观配置：经 SSE 推回来，桌面端也立即生效 */
 function listenAppearance() {
   try {
-    const source = new EventSource(`${BASE}/events`);
+    const source = new EventSource(`${base}/events`);
     source.onmessage = (message) => {
       try {
         const data = JSON.parse(message.data) as {
@@ -99,7 +121,7 @@ async function runTask(task: BridgeTask) {
 }
 
 async function pollOnce() {
-  const response = await fetch(`${BASE}/next?wait=20000`, {
+  const response = await fetch(`${base}/next?wait=20000`, {
     cache: 'no-store',
   });
   if (response.status === 204) return;
@@ -136,18 +158,21 @@ function relayEvents() {
 }
 
 export function startPreviewBridge() {
-  installAppearanceSync({
-    send: (values) => {
-      void fetch(`${PREFS_BASE}/set`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values }),
-      }).catch(() => {});
-    },
-    canSend: () => true,
-  });
-  void seedAppearance();
-  listenAppearance();
-  relayEvents();
-  void pollLoop();
+  void (async () => {
+    await resolveBridgeOrigin();
+    installAppearanceSync({
+      send: (values) => {
+        void fetch(`${prefsBase}/set`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ values }),
+        }).catch(() => {});
+      },
+      canSend: () => true,
+    });
+    void seedAppearance();
+    listenAppearance();
+    relayEvents();
+    void pollLoop();
+  })();
 }

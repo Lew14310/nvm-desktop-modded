@@ -931,3 +931,17 @@ export function netlogClear(day?: string, projectId?: string) {
     projectId: projectId ?? null,
   });
 }
+
+/**
+ * @description: 打包版内置浏览器首页的地址（如 http://localhost:1420/）；未启动时为空串
+ */
+export function browserHomeUrl() {
+  return invoke<string>('browser_home_url');
+}
+
+/**
+ * @description: 把扩展压缩包保存到系统下载目录，返回保存路径
+ */
+export function browserHomeSaveExtension() {
+  return invoke<string>('browser_home_save_extension');
+}

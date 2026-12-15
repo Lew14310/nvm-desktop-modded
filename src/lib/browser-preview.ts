@@ -288,7 +288,7 @@ export async function installBrowserPreview() {
         }
         return readOnly[command]();
       }
-      throw `浏览器预览需要桌面端在运行：请先启动 pnpm dev 并保持应用（窗口或托盘）运行，再刷新重试（${command}）`;
+      throw `浏览器预览需要桌面应用在运行：请先打开 NVM Desktop 并保持运行，再刷新重试（${command}）`;
     },
     { shouldMockEvents: true },
   );

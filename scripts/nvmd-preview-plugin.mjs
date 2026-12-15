@@ -556,7 +556,28 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function sendFile(res, file) {
+/** 解析单段 `Range: bytes=...`，返回闭区间；不合法返回 null */
+function parseRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === '' && rawEnd === '') return null;
+  let start;
+  let end;
+  if (rawStart === '') {
+    const suffix = Number(rawEnd);
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    start = Math.max(size - suffix, 0);
+    end = size - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd === '' ? size - 1 : Math.min(Number(rawEnd), size - 1);
+  }
+  if (start < 0 || start > end || start >= size) return null;
+  return { start, end };
+}
+
+function sendFile(req, res, file) {
   const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
   const type = MEDIA_TYPES[ext];
   if (!type) {
@@ -572,10 +593,27 @@ function sendFile(res, file) {
     res.end('not found');
     return;
   }
-  res.statusCode = 200;
   res.setHeader('Content-Type', type);
+  // 浏览器 <video> 靠 Range 读取头尾元数据；不少 mp4 的 moov 在文件末尾，
+  // 不支持 Range 时 Chrome 只能整包下载完再开播，看起来就像"加载很慢"
+  res.setHeader('Accept-Ranges', 'bytes');
+  const rangeHeader = req.headers.range;
+  if (rangeHeader) {
+    const range = parseRange(rangeHeader, size);
+    if (!range) {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${size}`);
+      res.end();
+      return;
+    }
+    res.statusCode = 206;
+    res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+    res.setHeader('Content-Length', range.end - range.start + 1);
+    createReadStream(file, { start: range.start, end: range.end }).pipe(res);
+    return;
+  }
+  res.statusCode = 200;
   res.setHeader('Content-Length', size);
-  res.setHeader('Accept-Ranges', 'none');
   createReadStream(file).pipe(res);
 }
 
@@ -637,7 +675,7 @@ export default function nvmdPreviewPlugin() {
             res.end('bad path');
             return;
           }
-          sendFile(res, file);
+          sendFile(req, res, file);
           return;
         }
 
@@ -648,7 +686,7 @@ export default function nvmdPreviewPlugin() {
             res.end('bad cover id');
             return;
           }
-          sendFile(res, join(HOME, 'backgrounds', 'covers', file));
+          sendFile(req, res, join(HOME, 'backgrounds', 'covers', file));
           return;
         }
 

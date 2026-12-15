@@ -27,9 +27,9 @@ import { SystemTheme, Themes } from './types';
  * The delay is always within `15ms` (in development).
  */
 (async () => {
-  // 纯浏览器打开 dev server 时没有 Tauri 运行时，先装一层 mock 界面才能渲染；
-  // dev 下的桌面端窗口则兼做浏览器预览的执行器，浏览器里的操作经它调真实后端
-  if (import.meta.env.DEV) {
+  // 浏览器访问（dev 页面或打包版内置的本地首页服务）时没有 Tauri 运行时，先装一层 mock 界面才能渲染；
+  // 桌面端窗口（dev 与打包版）则兼做浏览器预览的执行器，浏览器里的操作经它调真实后端
+  if (import.meta.env.MODE !== 'e2e') {
     if (!('__TAURI_INTERNALS__' in window)) {
       const { installBrowserPreview } = await import('@/lib/browser-preview');
       // 先取桌面端的外观配置再渲染，主题页与背景不闪默认值

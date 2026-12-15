@@ -9,10 +9,16 @@
 2. Chrome 地址栏打开 `chrome://extensions/`，打开右上角「开发者模式」。
 3. 点击「加载已解压的扩展程序」，选择解压出的 `new-tab-redirect` 文件夹。
 4. 点该扩展的「详情」→「扩展程序选项」。
-5. 把 NVM Desktop 设置页「浏览器首页」里复制的当前启动地址（如
+5. 把 NVM Desktop 设置页「浏览器首页」里复制的当前浏览器首页地址（如
    `http://localhost:1420/`）粘贴到 `Redirect URL`，点击 `Save`，看到
    `Settings saved successfully!` 即保存成功。
-6. 新建标签页会自动跳转到该地址（需保持 `pnpm dev` 运行）。
+6. 新建标签页会自动跳转到该地址（需保持 NVM Desktop 运行；开发时是 `pnpm dev`）。
+
+## 从哪里下载
+
+- 应用内：设置 →「浏览器首页」→「下载扩展压缩包」（打包版直接保存到系统下载目录）。
+- 官网：下载区「浏览器首页扩展」直接下载。
+- 仓库：`public/extensions/new-tab-redirect.zip`（随前端资源一起打包进安装包）。
 
 ## 说明
 

@@ -401,6 +401,30 @@ export default function App() {
             })}
           </div>
 
+          <a
+            className='platform platform-extension'
+            href='./extensions/new-tab-redirect.zip'
+            download='new-tab-redirect.zip'
+            data-reveal
+          >
+            <span className='platform-icon'>
+              <IconDownload />
+            </span>
+            <span className='platform-copy'>
+              <span className='platform-name'>
+                {t.download.extension.title}
+              </span>
+              <span className='platform-detail'>
+                {t.download.extension.body}
+              </span>
+              <span className='platform-file'>{t.download.extension.file}</span>
+            </span>
+            <span className='platform-go'>
+              {t.download.extension.cta}
+              <IconArrow />
+            </span>
+          </a>
+
           <ul className='tips' data-reveal>
             {t.download.tips.map(([title, body]) => (
               <li key={title}>

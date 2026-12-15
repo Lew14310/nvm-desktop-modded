@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.4.1';
+export const VERSION = 'v3.5.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,29 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.5.0',
+          date: '2026-12-15',
+          summary:
+            '打包版也有能用的浏览器首页：应用自带本地首页服务，设置页直接复制地址、下载扩展；背景视频起播慢也修好了。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '打包版内置浏览器首页服务：启动应用后用浏览器打开 http://localhost:1420/ 即可使用同一套页面，数据与写操作经桌面端窗口执行（端口被占用自动顺延）',
+                '设置页「浏览器首页」在打包版完整可用：显示真实启动地址并支持一键复制，下载扩展压缩包直接保存到系统下载目录',
+                '扩展压缩包随项目与安装包一起分发：官网下载区新增「浏览器首页扩展」直接下载，仓库 public/extensions/ 与安装包内置同一份 new-tab-redirect.zip',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '浏览器预览背景视频起播慢：本地视频接口支持 HTTP Range（206 分片）并改为流式发送，moov 在文件尾部的 MP4 不再需要整包下载后才能开播',
+                '浏览器预览的本地视频与封面不再整文件读入内存，大视频缓冲、循环与拖动更顺畅',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.4.1',
           date: '2026-12-15',
@@ -440,6 +463,12 @@ export const copy = {
         ['安装到本机', '版本文件下载到本地目录，换台机器照样能用。'],
         ['自动更新', '启动时检查新版本，签名校验通过后才会替换。'],
       ],
+      extension: {
+        title: '浏览器首页扩展',
+        body: '把 NVM Desktop 设为 Chrome 新标签页：解压后在 chrome://extensions 打开开发者模式，加载已解压的扩展程序即可。',
+        file: 'new-tab-redirect.zip · 随安装包内置',
+        cta: '直接下载',
+      },
     },
     footer: {
       tagline: '一个窗口，管好 Node 与日常开发里那些零碎事。',
@@ -593,6 +622,29 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.5.0',
+          date: '2026-12-15',
+          summary:
+            'The packaged app now ships a working browser homepage: a built-in local page server, a copyable address and direct extension download — plus faster background video startup.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Built-in browser homepage server in packaged builds: open http://localhost:1420/ in a browser to use the same pages, with data and writes relayed through the desktop window (ports fall back automatically)',
+                'The "Browser homepage" settings section now works in packaged builds: shows the real address with one-click copy, and saves the extension zip straight to the system Downloads folder',
+                'The extension zip ships with the project and the installer: a direct download card in the website download section, with the same new-tab-redirect.zip in public/extensions/ and inside the app bundle',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Slow background video startup in browser preview: local media endpoints now support HTTP Range (206 partial responses) and stream from disk, so MP4s with the moov atom at the end start playing without downloading the whole file first',
+                'Local videos and covers are no longer read fully into memory, keeping large clips smooth to buffer, loop and seek',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.4.1',
           date: '2026-12-15',
@@ -913,6 +965,12 @@ export const copy = {
           'Checks on launch and only replaces the app after a signature check.',
         ],
       ],
+      extension: {
+        title: 'Browser homepage extension',
+        body: 'Make NVM Desktop your Chrome new tab: unzip it, then enable developer mode at chrome://extensions and load it as an unpacked extension.',
+        file: 'new-tab-redirect.zip · bundled with the app',
+        cta: 'Download zip',
+      },
     },
     footer: {
       tagline: 'One window for Node and all the small things around it.',
