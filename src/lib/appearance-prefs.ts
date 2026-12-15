@@ -1,0 +1,130 @@
+/**
+ * 外观偏好（主题配色 / 动态背景 / 飘雪）同步，只在 dev 浏览器预览里启用。
+ *
+ * 这些配置平时存在 webview 的 localStorage 里，外部浏览器拥有自己独立的一份；
+ * 浏览器预览打开主题页时就会看到默认值，和桌面端正在用的主题、背景对不上。
+ * 这里把两边 localStorage 里同一批外观键经 dev 中间件双向同步：
+ * 浏览器加载前先取桌面端的快照，之后任一边改动都会实时推给对方。
+ */
+export const APPEARANCE_EVENT = '__nvmd_prefs__';
+
+const APPEARANCE_KEYS = [
+  'nvmd-ui-theme',
+  'nvmd.ui.updatedAt',
+  'nvmd.background.remote',
+  'nvmd.background.local',
+  'nvmd.background.custom',
+  'nvmd.background.cache',
+  'nvmd.background.enabled',
+  'nvmd.background.panelAlpha',
+  'nvmd.background.cardAlpha',
+  'nvmd.background.blur',
+  'nvmd.background.defaultsVersion',
+  'nvmd.snow.enabled',
+  'nvmd.snow.density',
+  'nvmd.snow.shape',
+  'nvmd.snow.text',
+  'nvmd.snow.tone',
+  'nvmd.snow.drift',
+] as const;
+
+const KEY_SET = new Set<string>(APPEARANCE_KEYS);
+
+export type AppearanceValues = Record<string, string | null>;
+
+const storageSet = Storage.prototype.setItem;
+const storageRemove = Storage.prototype.removeItem;
+const storageGet = Storage.prototype.getItem;
+
+/** 读桌面端 / 浏览器当前的外观配置；不存在的键用 null 占位，方便对方删除 */
+export function readAppearance(): AppearanceValues {
+  const values: AppearanceValues = {};
+  for (const key of APPEARANCE_KEYS) {
+    values[key] = storageGet.call(localStorage, key);
+  }
+  return values;
+}
+
+let applyingRemote = false;
+
+/** 应用另一端推来的配置，并按改动范围通知界面刷新 */
+export function applyAppearance(values: AppearanceValues) {
+  const changed: string[] = [];
+  applyingRemote = true;
+  try {
+    for (const key of APPEARANCE_KEYS) {
+      if (!(key in values)) continue;
+      const next = values[key];
+      const prev = storageGet.call(localStorage, key);
+      if (next === null) {
+        if (prev !== null) {
+          storageRemove.call(localStorage, key);
+          changed.push(key);
+        }
+      } else if (prev !== next) {
+        storageSet.call(localStorage, key, next);
+        changed.push(key);
+      }
+    }
+  } finally {
+    applyingRemote = false;
+  }
+  if (!changed.length) return;
+  if (changed.includes('nvmd-ui-theme')) {
+    window.dispatchEvent(new Event('nvmd-color-change'));
+  }
+  if (changed.some((key) => key.startsWith('nvmd.background.'))) {
+    window.dispatchEvent(new Event('nvmd-background-change'));
+  }
+  if (changed.some((key) => key.startsWith('nvmd.snow.'))) {
+    window.dispatchEvent(new Event('nvmd-snow-change'));
+  }
+}
+
+type SyncOptions = {
+  /** 把一批本地改动推给另一端 */
+  send: (values: AppearanceValues) => void;
+  /** 对端还没就绪时不推，避免把本页的默认值盖过去 */
+  canSend: () => boolean;
+};
+
+let patched = false;
+let sendValues: SyncOptions['send'] = () => {};
+let canSendNow: SyncOptions['canSend'] = () => false;
+const pending: AppearanceValues = {};
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+const queueChange = (key: string, value: string | null) => {
+  if (applyingRemote || !KEY_SET.has(key) || !canSendNow()) return;
+  pending[key] = value;
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = undefined;
+    const batch: AppearanceValues = {};
+    for (const [name, val] of Object.entries(pending)) {
+      batch[name] = val;
+      delete pending[name];
+    }
+    if (Object.keys(batch).length) sendValues(batch);
+  }, 30);
+};
+
+/** 监听本地 localStorage 的外观写入并推给另一端 */
+export function installAppearanceSync(options: SyncOptions) {
+  sendValues = options.send;
+  canSendNow = options.canSend;
+  if (patched) return;
+  patched = true;
+  Storage.prototype.setItem = function (
+    this: Storage,
+    key: string,
+    value: string,
+  ) {
+    storageSet.call(this, key, value);
+    if (this === localStorage) queueChange(key, String(value));
+  };
+  Storage.prototype.removeItem = function (this: Storage, key: string) {
+    storageRemove.call(this, key);
+    if (this === localStorage) queueChange(key, null);
+  };
+}

@@ -13,6 +13,12 @@ import {
 } from '@tauri-apps/api/mocks';
 
 import { Closer, NavPosition, SystemTheme, Themes } from '@/types';
+import {
+  APPEARANCE_EVENT,
+  applyAppearance,
+  installAppearanceSync,
+  type AppearanceValues,
+} from './appearance-prefs';
 
 const settings: Nvmd.Setting = {
   closer: Closer.Minimize,
@@ -165,9 +171,39 @@ async function fetchLive(
   return response.json() as Promise<unknown>;
 }
 
-export function installBrowserPreview() {
+export async function installBrowserPreview() {
   // 外部浏览器预览标记：面板进出场动画只属于桌面端托盘/快捷键唤起，这里跳过
   document.documentElement.dataset.nvmdPreview = 'true';
+
+  // 主题/背景/飘雪等外观配置存在 webview 的 localStorage 里，浏览器这边独立一份；
+  // 渲染前先取桌面端快照落盘，主题页选中的配置才和软件里一致
+  let prefsReady = false;
+  try {
+    const response = await fetch('/__nvmd__/prefs', { cache: 'no-store' });
+    if (response.ok) {
+      const body = (await response.json()) as {
+        ready?: boolean;
+        values?: AppearanceValues;
+      };
+      if (body.ready && body.values) {
+        applyAppearance(body.values);
+        prefsReady = true;
+      }
+    }
+  } catch {
+    // 静态预览没有 dev 中间件，保持本地默认值
+  }
+  installAppearanceSync({
+    send: (values) => {
+      void fetch('/__nvmd__/prefs/set', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values }),
+      }).catch(() => {});
+    },
+    canSend: () => prefsReady,
+  });
+
   mockWindows('main');
   mockConvertFileSrc(
     navigator.userAgent.includes('Windows') ? 'windows' : 'linux',
@@ -198,6 +234,16 @@ export function installBrowserPreview() {
           payload?: unknown;
         };
         if (typeof data.event === 'string') {
+          if (data.event === APPEARANCE_EVENT) {
+            const values = (
+              data.payload as { values?: AppearanceValues } | null
+            )?.values;
+            if (values) {
+              prefsReady = true;
+              applyAppearance(values);
+            }
+            return;
+          }
           void emit(data.event, data.payload).catch(() => {});
         }
       } catch {

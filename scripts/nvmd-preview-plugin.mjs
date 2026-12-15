@@ -17,6 +17,29 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 const PREFIX = '/__nvmd__/';
+/** 与 src/lib/appearance-prefs.ts 的 APPEARANCE_EVENT 一致 */
+const APPEARANCE_EVENT = '__nvmd_prefs__';
+
+const isAppearanceKey = (key) =>
+  key === 'nvmd-ui-theme' ||
+  key === 'nvmd.ui.updatedAt' ||
+  key.startsWith('nvmd.background.') ||
+  key.startsWith('nvmd.snow.');
+
+/** 只允许外观相关的键，值一律字符串或 null（null 表示删掉这个键） */
+const sanitizeAppearance = (input) => {
+  if (!input || typeof input !== 'object') return {};
+  const values = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!isAppearanceKey(key)) continue;
+    if (value === null) {
+      values[key] = null;
+    } else if (typeof value === 'string' && value.length <= 8192) {
+      values[key] = value;
+    }
+  }
+  return values;
+};
 
 /** 与 Rust 端 dirs::nvmd_home_dir 同规则：NVMD_HOME → ~/.nvmd-dir 指针 → ~/.nvmd */
 function resolveHome() {
@@ -576,6 +599,8 @@ export default function nvmdPreviewPlugin() {
         lastSeen: 0,
         nextId: 1,
       };
+      /** 桌面端窗口推来的外观配置快照，浏览器预览加载时取它对齐主题设置 */
+      const prefs = { ready: false, values: {} };
       const workerOnline = () => Date.now() - bridge.lastSeen < WORKER_TTL;
 
       /** 把任务交给最早在等长轮询的 worker；没人在等就排队 */
@@ -624,6 +649,50 @@ export default function nvmdPreviewPlugin() {
             return;
           }
           sendFile(res, join(HOME, 'backgrounds', 'covers', file));
+          return;
+        }
+
+        // ---- 浏览器预览 ↔ 桌面端外观配置同步（主题配色 / 动态背景 / 飘雪） ----
+        if (rest === 'prefs' || rest.startsWith('prefs/')) {
+          if (rest !== 'prefs' && !allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            if (rest === 'prefs' && req.method === 'GET') {
+              sendJson(res, 200, {
+                ready: prefs.ready && workerOnline(),
+                values: prefs.values,
+              });
+              return;
+            }
+            if (rest === 'prefs/seed' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              prefs.values = sanitizeAppearance(body.values);
+              prefs.ready = true;
+              broadcast({
+                event: APPEARANCE_EVENT,
+                payload: { values: prefs.values },
+              });
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+            if (rest === 'prefs/set' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const values = sanitizeAppearance(body.values);
+              if (!Object.keys(values).length) {
+                sendJson(res, 200, { ok: true });
+                return;
+              }
+              prefs.values = { ...prefs.values, ...values };
+              broadcast({ event: APPEARANCE_EVENT, payload: { values } });
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+            sendJson(res, 404, { error: `unknown prefs route: ${rest}` });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error) });
+          }
           return;
         }
 

@@ -32,7 +32,8 @@ import { SystemTheme, Themes } from './types';
   if (import.meta.env.DEV) {
     if (!('__TAURI_INTERNALS__' in window)) {
       const { installBrowserPreview } = await import('@/lib/browser-preview');
-      installBrowserPreview();
+      // 先取桌面端的外观配置再渲染，主题页与背景不闪默认值
+      await installBrowserPreview();
     } else {
       const { startPreviewBridge } = await import('@/lib/preview-bridge');
       startPreviewBridge();
