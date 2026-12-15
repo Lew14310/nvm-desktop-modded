@@ -414,7 +414,8 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-header input {
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-dock {
   width: 100%;
   max-width: 1040px;
-  margin: 0 auto;
+  /* 与上方收藏卡片留出间隙，两张卡片不能贴在一起 */
+  margin: 16px auto 0;
   padding: 12px 14px;
   border-radius: 18px;
   border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
