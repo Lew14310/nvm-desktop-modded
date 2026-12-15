@@ -288,6 +288,22 @@ html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
 html[data-nvmd-preview='true'] .nvmd-home main > div {
   max-width: 1040px;
 }
+/* 其它页面（主题配置 / 设置 / Node 管理等）：内容收进与弹窗一致的实底卡片，
+   不再直接压在视频壁纸上变成半透明控件，和弹窗里打开同一份配置长相保持一致 */
+html[data-nvmd-preview='true']
+  .nvmd-home
+  main
+  > div:not(:has(.nvmd-bookmarks-panel)) {
+  padding: 22px 24px;
+  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border-radius: 22px;
+  background: color-mix(in oklab, var(--popover) 94%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  backdrop-filter: blur(28px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.1),
+    0 28px 64px -34px rgb(0 0 0 / 0.55);
+}
 /* 侧边图标轨：收成一张垂直居中的玻璃胶囊，展开仍是一张完整浮层卡片 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav {
   border-radius: 1.25rem;
