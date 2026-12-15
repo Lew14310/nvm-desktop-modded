@@ -47,8 +47,22 @@ let booted = false;
  *
  * 即使信号全丢也不会坏：没有 class 时面板就是正常显示的样子。
  */
+/**
+ * 面板进场只属于桌面端：它对应托盘/快捷键唤起窗口。
+ * 外部浏览器里没有这种「唤起」，打开页面、切回标签页都会触发焦点/可见性信号，
+ * 整页弹一下很吵，所以除桌面端 Tauri 运行时外一律不播。
+ * （浏览器预览的 mockIPC 也会写入 `__TAURI_INTERNALS__`，靠 dataset 标记区分。）
+ */
+function isDesktopRuntime() {
+  return (
+    '__TAURI_INTERNALS__' in window &&
+    document.documentElement.dataset.nvmdPreview !== 'true'
+  );
+}
+
 export function usePanelMotion() {
   useEffect(() => {
+    if (!isDesktopRuntime()) return;
     let timer = 0;
     let disposed = false;
     const unlistens: Array<() => void> = [];

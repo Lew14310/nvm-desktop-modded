@@ -166,6 +166,8 @@ async function fetchLive(
 }
 
 export function installBrowserPreview() {
+  // 外部浏览器预览标记：面板进出场动画只属于桌面端托盘/快捷键唤起，这里跳过
+  document.documentElement.dataset.nvmdPreview = 'true';
   mockWindows('main');
   mockConvertFileSrc(
     navigator.userAgent.includes('Windows') ? 'windows' : 'linux',
