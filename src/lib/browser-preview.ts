@@ -1,7 +1,11 @@
 // 纯浏览器打开 Vite dev server 时没有 Tauri 运行时：装一层最小 mock 让界面能渲染。
 // 只在 DEV 且页面里不存在 `__TAURI_INTERNALS__` 时由 main.tsx 动态引入，不进生产包。
-// 只读命令优先从 dev server 的 /__nvmd__ 中间件拉真实数据（scripts/nvmd-preview-plugin.mjs），
-// 中间件不可用时退回下面的空数据，页面仍能正常渲染。
+//
+// 所有命令优先经 dev server 中间件转给运行中的桌面端窗口（src/lib/preview-bridge.ts），
+// 由真实 Tauri 后端执行，下载 node、改配置、启动 vscode/webstorm 等操作与桌面端完全一致；
+// 后端事件经 SSE 转发后回放到本页内存事件总线，listen() 照常收到。
+// 桌面端没跑时：只读命令退回中间件直接读 ~/.nvmd 文件（或下面的空数据），写命令给出明确提示。
+import { emit } from '@tauri-apps/api/event';
 import {
   mockConvertFileSrc,
   mockIPC,
@@ -37,13 +41,13 @@ const systemTheme = () =>
     ? SystemTheme.Dark
     : SystemTheme.Light;
 
-/** 只读命令：预览模式给空数据，各页能正常渲染、不弹错误 */
+/** 只读命令：桌面端没跑时的兜底（dev 中间件直读文件，再不行给空数据） */
 const readOnly: Record<string, () => unknown> = {
   read_settings: () => settings,
   get_system_theme: systemTheme,
   'plugin:window|theme': systemTheme,
-  // 浏览器里没有原生窗口主题可设，吞掉即可
   'plugin:window|set_theme': () => null,
+  'plugin:updater|check': () => null,
   launcher_overview: () => overview,
   panel_mode: () => false,
   launcher_search: () => [],
@@ -84,14 +88,56 @@ const readOnly: Record<string, () => unknown> = {
   background_cover_fill: () => [],
 };
 
-/** 这些只在浏览器本地算，不用去问 dev server */
+/** 浏览器窗口自己的界面状态，不去问后端（问桌面端会返回它自己的窗口形态） */
 const LOCAL_ONLY = new Set([
   'get_system_theme',
   'plugin:window|theme',
   'plugin:window|set_theme',
-  'launcher_search',
+  'plugin:updater|check',
   'panel_mode',
 ]);
+
+/** 桌面窗口/进程相关命令：浏览器里没有对应对象，吞掉而不是去动真实的桌面窗口 */
+const SILENT = new Set([
+  'hide_panel',
+  'set_window_size',
+  'exit_app',
+  'restart',
+]);
+
+type BridgeResult =
+  | { online: false }
+  | { online: true; ok: true; data: unknown }
+  | { online: true; ok: false; error: string };
+
+/** 把命令交给桌面端窗口执行；桌面端没跑（503/断连）返回 online:false */
+async function bridgeInvoke(
+  command: string,
+  payload: unknown,
+): Promise<BridgeResult> {
+  try {
+    const response = await fetch('/__nvmd__/invoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command, payload: payload ?? null }),
+    });
+    if (!response.ok) return { online: false };
+    const body = (await response.json()) as {
+      ok?: boolean;
+      data?: unknown;
+      error?: unknown;
+    };
+    if (body.ok) return { online: true, ok: true, data: body.data };
+    const error = body.error ?? '命令执行失败';
+    return {
+      online: true,
+      ok: false,
+      error: typeof error === 'string' ? error : JSON.stringify(error),
+    };
+  } catch {
+    return { online: false };
+  }
+}
 
 /** 去 dev server 中间件读真实数据；404 / 断连返回 undefined，调用方回退空数据 */
 async function fetchLive(
@@ -140,10 +186,49 @@ export function installBrowserPreview() {
         : `/__nvmd__/file?path=${encodeURIComponent(filePath)}`;
   }
 
+  // 桌面端后端 emit 的事件由中间件 SSE 推过来，回放成本页内存事件，listen() 回调照常触发
+  try {
+    const source = new EventSource('/__nvmd__/bridge/events');
+    source.onmessage = (message) => {
+      try {
+        const data = JSON.parse(message.data) as {
+          event?: unknown;
+          payload?: unknown;
+        };
+        if (typeof data.event === 'string') {
+          void emit(data.event, data.payload).catch(() => {});
+        }
+      } catch {
+        // 非 JSON 的心跳/脏帧忽略
+      }
+    };
+  } catch {
+    // 静态预览没有 dev 中间件，事件不推也无妨
+  }
+
   // shouldMockEvents 让 listen()/emit() 走内存实现，页面里绑定的事件不会报错
   mockIPC(
     async (command, payload) => {
-      if (command in readOnly && !LOCAL_ONLY.has(command)) {
+      // 窗口/全局窗口的 API 在浏览器里没有对应物：读界面状态用本地值，其余吞掉
+      if (
+        LOCAL_ONLY.has(command) ||
+        command.startsWith('plugin:window|') ||
+        command.startsWith('plugin:webview|')
+      ) {
+        const handler = readOnly[command];
+        return handler ? handler() : null;
+      }
+      if (SILENT.has(command)) return null;
+
+      const result = await bridgeInvoke(command, payload);
+      if (result.online) {
+        if (result.ok) return result.data;
+        // 跟 Tauri invoke 一样以字符串 reject，页面 toast 原样显示后端报错
+        throw result.error;
+      }
+
+      // 桌面端没跑：只读命令还能直接读 dev 中间件里 ~/.nvmd 的真实文件
+      if (command in readOnly) {
         try {
           const live = await fetchLive(
             command,
@@ -151,13 +236,11 @@ export function installBrowserPreview() {
           );
           if (live !== undefined) return live;
         } catch {
-          // dev 中间件不在（例如静态预览）就用空数据兜底
+          // 落到本地默认值
         }
+        return readOnly[command]();
       }
-      const handler = readOnly[command];
-      if (handler) return handler();
-      // 写入类命令没有预览语义，抛错让页面 toast 说明，而不是假装成功
-      throw new Error(`浏览器预览模式不支持该操作：${command}`);
+      throw `浏览器预览需要桌面端在运行：请先启动 pnpm dev 并保持应用（窗口或托盘）运行，再刷新重试（${command}）`;
     },
     { shouldMockEvents: true },
   );

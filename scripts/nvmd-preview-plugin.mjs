@@ -1,6 +1,10 @@
-// Vite dev 中间件：把 ~/.nvmd 下真实的数据文件暴露成只读 JSON，
-// 供纯浏览器打开 dev server 时（browser-preview 模式）拉真实数据。
-// 只在 dev server 生效，不进生产包；写入类命令不在这里做，仍由预览层抛错提示。
+// Vite dev 中间件：
+// 1. 把 ~/.nvmd 下真实的数据文件暴露成只读 JSON（桌面端没跑时的只读兜底）
+// 2. 浏览器预览与桌面端 Tauri 窗口之间的中转：桌面端窗口里的 preview-bridge
+//    长轮询领取 invoke 请求，用真实 Tauri 后端执行后回传结果；后端事件经 SSE
+//    推给浏览器预览页面。这样浏览器里能干和桌面端完全一样的事（下载 node、改配置、
+//    启动 vscode 等），两边共用同一套 Rust 命令，不重复实现。
+// 只在 dev server 生效，不进生产包。
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -476,6 +480,52 @@ const MEDIA_TYPES = {
   '.mov': 'video/quicktime',
 };
 
+/** 本机 dev server 才接受桥调用，挡住外站页面顺手打 localhost */
+function allowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const { hostname } = new URL(origin);
+    return (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '[::1]'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 16 * 1024 * 1024) {
+        req.destroy();
+        reject(new Error('payload too large'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
 function sendJson(res, status, body) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -514,7 +564,41 @@ export default function nvmdPreviewPlugin() {
     name: 'nvmd-preview-data',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      /** 桌面端窗口里的 preview-bridge 每 20s 轮询一次，超过这个时长算掉线 */
+      const WORKER_TTL = 45_000;
+      /** 单条命令（如 下载 node）最多等这么久 */
+      const CALL_TIMEOUT = 10 * 60_000;
+      const bridge = {
+        queue: [],
+        waiters: [],
+        pending: new Map(),
+        sse: new Set(),
+        lastSeen: 0,
+        nextId: 1,
+      };
+      const workerOnline = () => Date.now() - bridge.lastSeen < WORKER_TTL;
+
+      /** 把任务交给最早在等长轮询的 worker；没人在等就排队 */
+      const dispatch = (task) => {
+        while (bridge.waiters.length) {
+          const waiter = bridge.waiters.shift();
+          if (waiter(task)) return;
+        }
+        bridge.queue.push(task);
+      };
+
+      const broadcast = (event) => {
+        const frame = `data: ${JSON.stringify(event)}\n\n`;
+        for (const client of bridge.sse) {
+          try {
+            client.write(frame);
+          } catch {
+            bridge.sse.delete(client);
+          }
+        }
+      };
+
+      server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? '';
         if (!url.startsWith(PREFIX)) return next();
 
@@ -540,6 +624,145 @@ export default function nvmdPreviewPlugin() {
             return;
           }
           sendFile(res, join(HOME, 'backgrounds', 'covers', file));
+          return;
+        }
+
+        // ---- 浏览器预览 ↔ 桌面端窗口桥 ----
+        if (rest === 'invoke' || rest.startsWith('bridge/')) {
+          if (!allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            if (rest === 'bridge/status') {
+              sendJson(res, 200, { online: workerOnline() });
+              return;
+            }
+
+            if (rest === 'bridge/next' && req.method === 'GET') {
+              bridge.lastSeen = Date.now();
+              const wait = Math.min(
+                Math.max(Number(parsed.searchParams.get('wait')) || 20_000, 0),
+                60_000,
+              );
+              if (bridge.queue.length) {
+                sendJson(res, 200, bridge.queue.shift());
+                return;
+              }
+              let done = false;
+              const timer = setTimeout(() => {
+                if (done) return;
+                done = true;
+                const index = bridge.waiters.indexOf(take);
+                if (index >= 0) bridge.waiters.splice(index, 1);
+                res.statusCode = 204;
+                res.end();
+              }, wait);
+              const take = (task) => {
+                if (done) return false;
+                done = true;
+                clearTimeout(timer);
+                bridge.lastSeen = Date.now();
+                sendJson(res, 200, task);
+                return true;
+              };
+              bridge.waiters.push(take);
+              // 用 res 的 close：req 的 close 在请求体收完就触发，会立刻取消长轮询
+              res.on('close', () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                const index = bridge.waiters.indexOf(take);
+                if (index >= 0) bridge.waiters.splice(index, 1);
+              });
+              return;
+            }
+
+            if (rest === 'bridge/result' && req.method === 'POST') {
+              bridge.lastSeen = Date.now();
+              const body = await readJsonBody(req);
+              const pending = bridge.pending.get(body.id);
+              if (pending) {
+                bridge.pending.delete(body.id);
+                pending.resolve(
+                  body.ok
+                    ? { ok: true, data: body.data ?? null }
+                    : { ok: false, error: body.error ?? '命令执行失败' },
+                );
+              }
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
+            if (rest === 'bridge/event' && req.method === 'POST') {
+              bridge.lastSeen = Date.now();
+              const body = await readJsonBody(req);
+              if (typeof body.event === 'string') {
+                broadcast({ event: body.event, payload: body.payload ?? null });
+              }
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
+            if (rest === 'bridge/events' && req.method === 'GET') {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.setHeader('Connection', 'keep-alive');
+              res.setHeader('X-Accel-Buffering', 'no');
+              res.flushHeaders?.();
+              res.write('retry: 1500\n\n');
+              bridge.sse.add(res);
+              const ping = setInterval(() => {
+                try {
+                  res.write(': ping\n\n');
+                } catch {
+                  // 连接已走，close 回调里清理
+                }
+              }, 15_000);
+              res.on('close', () => {
+                clearInterval(ping);
+                bridge.sse.delete(res);
+              });
+              return;
+            }
+
+            if (rest === 'invoke' && req.method === 'POST') {
+              if (!workerOnline()) {
+                sendJson(res, 503, { error: 'bridge-offline' });
+                return;
+              }
+              const body = await readJsonBody(req);
+              if (typeof body.command !== 'string' || !body.command) {
+                sendJson(res, 400, { error: 'missing command' });
+                return;
+              }
+              const id = bridge.nextId++;
+              const result = await new Promise((resolve) => {
+                const timer = setTimeout(() => {
+                  bridge.pending.delete(id);
+                  resolve({ ok: false, error: '命令执行超时（10 分钟）' });
+                }, CALL_TIMEOUT);
+                bridge.pending.set(id, {
+                  resolve: (value) => {
+                    clearTimeout(timer);
+                    resolve(value);
+                  },
+                });
+                dispatch({
+                  id,
+                  command: body.command,
+                  payload: body.payload ?? null,
+                });
+              });
+              sendJson(res, 200, result);
+              return;
+            }
+
+            sendJson(res, 404, { error: `unknown bridge route: ${rest}` });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error) });
+          }
           return;
         }
 
