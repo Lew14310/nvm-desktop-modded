@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.2.0';
+export const VERSION = 'v3.4.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,49 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.4.0',
+          date: '2026-12-15',
+          summary:
+            '浏览器预览成了真正能用的工作台：数据接真、写操作落到本机，首页换成导航页，主题与透明度跟桌面端同步。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '浏览器预览接入真实数据：开发模式下打开 http://localhost:1420/ 就能看到 ~/.nvmd 里的版本、项目、收藏、备忘录与剪贴板',
+                '写操作与桌面端一致：安装 / 切换版本、启动项目、保存设置等命令经由桌面端窗口执行，结果与软件里相同',
+                '外观配置双向同步：主题、透明度、壁纸、雪花等设置在浏览器与桌面端之间即时互相同步，刷新不再闪回默认主题',
+                '浏览器首页设置指引：设置页可一键复制当前启动地址，New Tab Redirect 扩展打包成 zip 可直接下载加载',
+                '首页与托盘常驻「系统软件」搜索与「常用记录」条',
+                '请求监听页新增日历日期选择器：点选日期切换，有记录的日期带圆点，与剪贴板页同一套交互',
+                '全新默认 logo，替换沿用自 Vite 的图标',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '浏览器预览首页改为导航页布局：搜索栏居中，卡片与视频壁纸通透，桌面端与浏览器共用同一套透明度变量',
+                '左侧导航按内容高度垂直居中，预览下固定在左侧，窄窗口不遮挡内容；悬停展开时仍保持居中',
+                '常用条、系统软件搜索与书签搜索统一 720px 宽度并居中对齐，搜索结果下拉同宽跟随',
+                '收藏卡片与底部固定导航留出间距；主题配置等页面收进与弹窗一致的实底卡片，不再透出壁纸',
+                '壁纸压暗与卡片可读性做了折中，保留视频背景通透感的同时文字依然清晰',
+                '外部浏览器打开时跳过面板进场动画，直接进入首页；仅桌面端保留动画',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '版本列表过滤后端无法安装的预发布 Node 版本，安装时不再报 Invalid version or architecture',
+                '浏览器预览各页只读命令补齐，不再报 git_status 等错误',
+                '搜索结果下拉与居中的搜索框同宽，不再错位',
+              ],
+            },
+            {
+              tag: '移除',
+              items: ['移除内置挂机游戏《孤刃·裂隙行者》的代码、资源与入口'],
+            },
+          ],
+        },
         {
           version: 'v3.2.0',
           date: '2026-12-14',
@@ -536,6 +579,51 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.4.0',
+          date: '2026-12-15',
+          summary:
+            'Browser preview becomes a real workbench: live data, writes that hit the machine, a navigation-style home, and theme and opacity synced with the desktop app.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Browser preview reads real data: with the dev server on, http://localhost:1420/ shows the versions, projects, bookmarks, notes and clipboard from ~/.nvmd',
+                'Writes match the desktop app: installing or switching versions, launching projects and saving settings run through the desktop window and produce the same result',
+                'Appearance settings sync both ways: theme, opacity, wallpaper and snow settings update live between browser and desktop, with no flash back to the default theme on refresh',
+                'Browser homepage setup guide in Settings: copy the current start URL in one click, and download the New Tab Redirect extension as a zip ready to load',
+                'System app search and Recent items stay pinned to the home page and the tray panel',
+                'Calendar date picker in the request inspector: pick a day, dots mark days with records, same interaction as the clipboard page',
+                'New default logo replacing the stock Vite icon',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Browser preview home is now a navigation page: centered search bar, translucent cards over the video wallpaper, sharing the desktop opacity variables',
+                'The side navigation centers vertically by content height and stays pinned left in preview without covering content; expanding on hover keeps it centered',
+                'Recent bar, system app search and bookmark search all share a centered 720px width, and the search dropdown follows it',
+                'Spacing between bookmark cards and the fixed bottom bar; theme and appearance pages use solid cards matching their dialogs instead of showing the wallpaper through',
+                'A middle ground between dimming the wallpaper and keeping cards readable: the video still shows through while text stays crisp',
+                'External browser opens skip the panel entrance animation straight to home; desktop keeps the animation',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Prerelease Node versions that cannot be installed are filtered out, so installing no longer fails with Invalid version or architecture',
+                'Read-only commands in browser preview are filled in, no more git_status and similar errors',
+                'The search dropdown matches the centered search box width instead of drifting',
+              ],
+            },
+            {
+              tag: 'Removed',
+              items: [
+                'Removed the built-in idle game "孤刃·裂隙行者" along with its code, assets and entry points',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.2.0',
           date: '2026-12-14',
