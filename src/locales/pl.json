@@ -133,7 +133,6 @@
   "Settings-Browser-Home": "Strona główna przeglądarki",
   "Settings-Browser-Url": "Bieżący adres",
   "Settings-Browser-Url-Tip": "Otwórz ten adres w przeglądarce, aby korzystać z aplikacji (wymaga uruchomionego pnpm dev).",
-  "Settings-Browser-Url-Unavailable": "Ten adres jest niedostępny w przeglądarce w wersji desktopowej; otwórz tę stronę w przeglądarce podczas pnpm dev, aby go skopiować.",
   "Settings-Browser-Package": "Pakiet rozszerzenia",
   "Settings-Browser-Download": "Pobierz archiwum rozszerzenia",
   "Settings-Browser-Package-Tip": "Rozpakuj i wczytaj w Chrome przez „Załaduj rozpakowane”; patrz kroki poniżej.",

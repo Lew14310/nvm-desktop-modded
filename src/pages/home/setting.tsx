@@ -673,17 +673,17 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                 />
               </FieldGroup>
             </section>
-            <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <Home className='size-3.5 text-muted-foreground' />
-                {t('Settings-Browser-Home')}
-              </h3>
-              <Field>
-                <FieldLabel className='text-xs font-medium'>
-                  {t('Settings-Browser-Url')}
-                </FieldLabel>
-                <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
-                  {previewUrl ? (
+            {previewUrl && (
+              <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+                <h3 className='flex items-center gap-2 text-xs font-semibold'>
+                  <Home className='size-3.5 text-muted-foreground' />
+                  {t('Settings-Browser-Home')}
+                </h3>
+                <Field>
+                  <FieldLabel className='text-xs font-medium'>
+                    {t('Settings-Browser-Url')}
+                  </FieldLabel>
+                  <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
                     <LabelCopyable
                       rootClassName='min-w-0 flex-1'
                       className='min-w-0 flex-1 break-all font-mono text-xs leading-5'
@@ -691,72 +691,66 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                     >
                       {previewUrl}
                     </LabelCopyable>
-                  ) : (
-                    <span className='min-w-0 flex-1 text-xs text-muted-foreground'>
-                      {t('Settings-Browser-Url-Unavailable')}
-                    </span>
-                  )}
-                </div>
-                {previewUrl && (
+                  </div>
                   <FieldDescription className='text-xs'>
                     {t('Settings-Browser-Url-Tip')}
                   </FieldDescription>
-                )}
-              </Field>
-              <Field>
-                <FieldLabel className='text-xs font-medium'>
-                  {t('Settings-Browser-Package')}
-                </FieldLabel>
-                <div>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    render={
-                      <a
-                        href={BROWSER_HOME_EXTENSION_ZIP}
-                        download='new-tab-redirect.zip'
-                      />
-                    }
-                  >
-                    <Download className='size-3.5' />
-                    {t('Settings-Browser-Download')}
-                  </Button>
+                </Field>
+                <Field>
+                  <FieldLabel className='text-xs font-medium'>
+                    {t('Settings-Browser-Package')}
+                  </FieldLabel>
+                  <div>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      render={
+                        <a
+                          href={BROWSER_HOME_EXTENSION_ZIP}
+                          download='new-tab-redirect.zip'
+                        />
+                      }
+                    >
+                      <Download className='size-3.5' />
+                      {t('Settings-Browser-Download')}
+                    </Button>
+                  </div>
+                  <FieldDescription className='text-xs'>
+                    {t('Settings-Browser-Package-Tip')}
+                  </FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel className='text-xs font-medium'>
+                    {t('Settings-Browser-Extension')}
+                  </FieldLabel>
+                  <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
+                    <LabelCopyable
+                      rootClassName='min-w-0 flex-1'
+                      className='min-w-0 flex-1 break-all font-mono text-xs leading-5'
+                      title={BROWSER_HOME_EXTENSION_OPTIONS}
+                    >
+                      {BROWSER_HOME_EXTENSION_OPTIONS}
+                    </LabelCopyable>
+                  </div>
+                  <FieldDescription className='text-xs'>
+                    {t('Settings-Browser-Extension-Tip')}
+                  </FieldDescription>
+                </Field>
+                <div className='space-y-2'>
+                  <p className='text-xs font-medium'>
+                    {t('Settings-Browser-Steps-Title')}
+                  </p>
+                  <ol className='list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground'>
+                    <li>{t('Settings-Browser-Step-1')}</li>
+                    <li>{t('Settings-Browser-Step-2')}</li>
+                    <li>{t('Settings-Browser-Step-3')}</li>
+                    <li>{t('Settings-Browser-Step-4')}</li>
+                    <li>{t('Settings-Browser-Step-5')}</li>
+                  </ol>
                 </div>
-                <FieldDescription className='text-xs'>
-                  {t('Settings-Browser-Package-Tip')}
-                </FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel className='text-xs font-medium'>
-                  {t('Settings-Browser-Extension')}
-                </FieldLabel>
-                <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
-                  <LabelCopyable
-                    rootClassName='min-w-0 flex-1'
-                    className='min-w-0 flex-1 break-all font-mono text-xs leading-5'
-                    title={BROWSER_HOME_EXTENSION_OPTIONS}
-                  >
-                    {BROWSER_HOME_EXTENSION_OPTIONS}
-                  </LabelCopyable>
-                </div>
-                <FieldDescription className='text-xs'>
-                  {t('Settings-Browser-Extension-Tip')}
-                </FieldDescription>
-              </Field>
-              <div className='space-y-2'>
-                <p className='text-xs font-medium'>
-                  {t('Settings-Browser-Steps-Title')}
-                </p>
-                <ol className='list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground'>
-                  <li>{t('Settings-Browser-Step-1')}</li>
-                  <li>{t('Settings-Browser-Step-2')}</li>
-                  <li>{t('Settings-Browser-Step-3')}</li>
-                  <li>{t('Settings-Browser-Step-4')}</li>
-                  <li>{t('Settings-Browser-Step-5')}</li>
-                </ol>
-              </div>
-            </section>
+              </section>
+            )}
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
               <h3 className='flex items-center gap-2 text-xs font-semibold'>
                 <Folder className='size-3.5 text-muted-foreground' />

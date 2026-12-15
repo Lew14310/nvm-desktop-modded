@@ -133,7 +133,6 @@
   "Settings-Browser-Home": "浏览器首页",
   "Settings-Browser-Url": "当前启动地址",
   "Settings-Browser-Url-Tip": "用浏览器打开此地址即可使用（需保持 pnpm dev 运行）。",
-  "Settings-Browser-Url-Unavailable": "桌面应用内无法作为浏览器地址访问；请在 pnpm dev 运行时通过浏览器打开本页再复制。",
   "Settings-Browser-Package": "扩展安装包",
   "Settings-Browser-Download": "下载扩展压缩包",
   "Settings-Browser-Package-Tip": "解压后用 Chrome「加载已解压的扩展程序」引入，详见下方步骤。",
