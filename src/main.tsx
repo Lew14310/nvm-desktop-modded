@@ -27,6 +27,12 @@ import { SystemTheme, Themes } from './types';
  * The delay is always within `15ms` (in development).
  */
 (async () => {
+  // 纯浏览器打开 dev server 时没有 Tauri 运行时，先装一层 mock 界面才能渲染
+  if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) {
+    const { installBrowserPreview } = await import('@/lib/browser-preview');
+    installBrowserPreview();
+  }
+
   // The test bridge is bundled only in E2E mode, alongside the Rust e2e feature.
   if (import.meta.env.MODE === 'e2e') {
     await import('@wdio/tauri-plugin');
