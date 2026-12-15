@@ -74,9 +74,12 @@ const Home: React.FC = () => {
   const { pathname } = useLocation();
   const { settings } = useAppContext();
 
+  // 外部浏览器预览固定用左侧导航，不读 settings 里缓存的导航位置
+  const forcedLeftNav = document.documentElement.dataset.nvmdPreview === 'true';
   // Old settings may still hold `top`/`bottom`; unknown values fall back left.
-  const navPosition =
-    settings.nav_position === NavPosition.Right
+  const navPosition = forcedLeftNav
+    ? NavPosition.Left
+    : settings.nav_position === NavPosition.Right
       ? NavPosition.Right
       : settings.nav_position === NavPosition.Top
         ? NavPosition.Top
@@ -636,7 +639,7 @@ function HeaderNav({
   const isLeft = navSide === 'left';
 
   return (
-    <div className='relative h-full w-14 shrink-0 self-stretch'>
+    <div className='nvmd-side-nav-wrap relative h-full w-14 shrink-0 self-stretch'>
       <header
         data-tauri-drag-region
         className={cn(

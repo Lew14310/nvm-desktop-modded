@@ -340,3 +340,19 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-header {
   margin: 0 auto;
   padding-top: 12px;
 }
+
+/* 左侧导航：预览下不铺满到底，按内容高度垂直居中成一张浮动卡片（悬停仍可展开） */
+html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav-wrap {
+  display: flex;
+  align-items: center;
+}
+html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav-wrap .nvmd-side-nav {
+  position: relative;
+  inset: auto;
+  /* 不能当普通 flex 子项被压回 56px，否则 hover 展开的 w-44 不生效 */
+  flex: none;
+  max-height: calc(100% - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 1rem;
+}
