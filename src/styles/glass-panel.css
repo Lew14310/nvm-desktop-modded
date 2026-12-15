@@ -244,34 +244,75 @@
 }
 
 /* ===== 外部浏览器预览（新标签页导航） =====
-   只有纯浏览器打开 dev server 时 <html data-nvmd-preview="true">，桌面端与其它页不受影响：
-   视口铺满不留圆角边，搜索栏收窄居中、内容限宽 1040px；底色与模糊一律沿用
-   桌面端同一套玻璃/透明度规则，主题里的透明度调节在预览与软件里表现一致。 */
+   只有纯浏览器打开 dev server 时 <html data-nvmd-preview="true">，桌面端与其它页不受影响。
+   布局是浮动玻璃卡片（搜索居中、内容 1040px 主卡片 + 左侧胶囊导航）；底色与模糊仍读
+   主题里的 --nvmd-panel-alpha / --nvmd-card-alpha / --nvmd-blur，但加了可读性下限，
+   避免透明度拉低时文字直接糊在亮色壁纸上。 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-shell-card {
   border-radius: 0;
 }
-/* 面板、卡片、导航、搜索栏都不在预览里改底色/模糊：直接复用桌面端
-   .nvmd-video-bg .glass-panel 与 bg-surface-* 的透明度变量，保证主题里的
-   面板透明度/卡片透明度/模糊度在两侧表现一致。这里只调整布局几何。 */
 html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
-  border-width: 0;
-  /* 右侧留出与左侧导航等宽的空隙，让内容卡片的中轴与全屏搜索栏对齐 */
-  padding: 0 72px 10px 0;
+  /* 主卡片浮在壁纸上：居中宽度由左右外边距配平（左导航占 72px，故右留 80px） */
+  margin: 6px 80px 18px 8px;
+  padding: 18px 22px 12px;
+  border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+  border-width: 1px;
+  border-radius: 24px;
+  overflow: hidden;
+  /* 40% 打底 + 面板透明度，保证再透也能读清；模糊度同理带 16px 底 */
+  --glass-tint: color-mix(
+    in oklab,
+    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    transparent
+  );
+  --glass-hue: color-mix(in oklab, var(--chart-1) 6%, var(--glass-tint));
+  -webkit-backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px))
+    saturate(1.25);
+  backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.12),
+    0 28px 64px -34px rgb(0 0 0 / 0.6);
 }
-@media (max-width: 1100px) {
+@media (max-width: 1000px) {
   html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
-    padding-right: 24px;
+    margin-right: 24px;
+    padding: 14px 16px 10px;
   }
 }
 html[data-nvmd-preview='true'] .nvmd-home main > div {
   max-width: 1040px;
 }
+/* 卡片类表面：同样保留 cardAlpha 联动，加 32% 可读性下限 */
+html[data-nvmd-preview='true'] .nvmd-home main [class*='bg-surface-'] {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) calc(32% + var(--nvmd-card-alpha) * 0.68%),
+    transparent
+  ) !important;
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.09);
+}
+html[data-nvmd-preview='true'] .nvmd-home main [class*='bg-surface-']:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--popover) calc(46% + var(--nvmd-card-alpha) * 0.68%),
+    transparent
+  ) !important;
+}
 /* 侧边图标轨：收成一张垂直居中的玻璃胶囊，展开仍是一张完整浮层卡片 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav {
-  border-radius: 1.25rem;
-}
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav:hover {
-  border-radius: 1.25rem;
+  border-radius: 20px;
+  --glass-tint: color-mix(
+    in oklab,
+    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    transparent
+  );
+  --glass-hue: color-mix(in oklab, var(--chart-2) 6%, var(--glass-tint));
+  -webkit-backdrop-filter: blur(calc(14px + var(--nvmd-blur) * 1px))
+    saturate(1.25);
+  backdrop-filter: blur(calc(14px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  box-shadow:
+    inset 0 0 0 1px hsl(0 0% 100% / 0.12),
+    0 16px 36px -20px rgb(0 0 0 / 0.55);
 }
 
 /* 顶部导航区：搜索栏与常用软件条都收窄居中 */
@@ -291,13 +332,26 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-favs {
   padding: 0;
   gap: 6px;
 }
-/* 搜索栏：只收窄成胶囊，底色和模糊沿用 .glass-panel（受面板透明度控制） */
+/* 搜索栏：收窄成胶囊，底色和模糊沿用 .glass-panel（受面板透明度控制），补一圈高光 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher {
   width: 100%;
   max-width: 720px;
   height: 46px !important;
   border-radius: 9999px;
   padding-inline: 46px;
+  --glass-tint: color-mix(
+    in oklab,
+    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    transparent
+  );
+  --glass-hue: color-mix(in oklab, var(--chart-1) 6%, var(--glass-tint));
+  -webkit-backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px))
+    saturate(1.25);
+  backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.12),
+    0 12px 30px -18px rgb(0 0 0 / 0.55);
 }
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-icon {
   left: 18px;
@@ -322,13 +376,18 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-results {
   border-radius: 16px;
 }
 
-/* 导航页：内容收进 1040px 宽容器，收藏面板/输入框/底部栏沿用桌面端自己的
-   玻璃与底色规则（不再覆写透明度），页面观感与软件内同一页保持一致 */
+/* 导航页：主卡片内部再收一张收藏玻璃面板，底色同样带卡片透明度下限 */
 html[data-nvmd-preview='true'] body {
   background: var(--background);
 }
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-panel {
-  border-radius: 22px;
+  border-color: color-mix(in oklab, var(--border) 55%, transparent);
+  border-radius: 18px;
+  background: color-mix(
+    in oklab,
+    var(--card) calc(28% + var(--nvmd-card-alpha) * 0.72%),
+    transparent
+  );
   padding: 18px 20px;
 }
 /* 磁贴网格：卡片内收窄到 8 列左右，图标不挤成一排小方块 */
