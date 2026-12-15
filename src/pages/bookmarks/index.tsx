@@ -720,7 +720,7 @@ export const Component: React.FC = () => {
 
               <div
                 ref={gridRef}
-                className='scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
+                className='nvmd-bookmarks-grid scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
               >
                 {shown.length ? (
                   <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
@@ -776,7 +776,7 @@ export const Component: React.FC = () => {
         }}
         onDrop={(event) => void dropOnDock(event)}
         className={cn(
-          'shrink-0 pt-2 pb-2 transition-colors',
+          'nvmd-bookmarks-dock shrink-0 pt-2 pb-2 transition-colors',
           'motion-reduce:transition-none',
           dockHover && 'text-primary',
         )}
