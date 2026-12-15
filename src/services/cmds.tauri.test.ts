@@ -3,8 +3,19 @@ import { expect, test, vi } from 'vitest';
 import {
   batchUpdateProjectVersion,
   installedListWithTray,
+  versionList,
   vSetCurrent,
 } from './cmds';
+
+test('version list hides pre-release builds the installer rejects', async () => {
+  mockIPC(() => [
+    { version: 'v27.0.0-alpha.0.2.0' },
+    { version: 'v26.14.0' },
+    { version: 'v25.9.0' },
+  ]);
+  const list = await versionList();
+  expect(list.map((item) => item.version)).toEqual(['v26.14.0', 'v25.9.0']);
+});
 
 test('refreshing the tray requests fresh installed versions', async () => {
   const ipc = vi.fn(() => ['22.0.0']);

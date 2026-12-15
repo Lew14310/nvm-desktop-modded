@@ -127,8 +127,13 @@ export function vSetCurrent(version: string) {
  * @param {boolean} fetch Whether to pull new data from remote services
  * @return {Promise<Nvmd.Versions>}	List of all officially released versions of node
  */
-export function versionList(fetch: boolean = false) {
-  return invoke<Nvmd.Versions>('version_list', { fetch });
+export async function versionList(fetch: boolean = false) {
+  const list = await invoke<Nvmd.Versions | null>('version_list', { fetch });
+  // 后端安装校验只认 x.y.z 三段纯数字；预发布版（如 v27.0.0-alpha.0.2.0）
+  // 点了必报 Invalid version or architecture，直接不展示
+  return (Array.isArray(list) ? list : []).filter((item) =>
+    /^\d+\.\d+\.\d+$/.test(String(item.version).replace(/^v/, '')),
+  );
 }
 
 /**
