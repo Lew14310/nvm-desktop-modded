@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { createHtmlPlugin } from 'vite-plugin-html';
 
+import nvmdPreview from './scripts/nvmd-preview-plugin.mjs';
+
 // https://vitejs.dev/config/
 export default defineConfig(async ({ mode }) => ({
   root: 'src',
@@ -23,6 +25,8 @@ export default defineConfig(async ({ mode }) => ({
       },
     }),
     tailwindcss(),
+    // 纯浏览器预览时把 ~/.nvmd 的真实数据以只读 JSON 暴露给前端
+    nvmdPreview(),
   ],
 
   resolve: {
