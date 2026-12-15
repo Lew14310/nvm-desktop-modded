@@ -31,6 +31,7 @@ import {
   Folder,
   Globe2,
   HardDrive,
+  Home,
   InfoIcon,
   LoaderCircle,
   Network,
@@ -115,6 +116,18 @@ function toAccelerator(event: React.KeyboardEvent): string {
 }
 
 const DefNodeVersionFiles = ['.nvmrc', '.nvmdrc', '.node-version'];
+/** 新版标签页重定向扩展（New Tab Redirect）的选项页 */
+const BROWSER_HOME_EXTENSION_OPTIONS =
+  'chrome-extension://hcgnaibeefpfacibeljajkgmdnogiaci/options.html';
+
+/** 当前页面在浏览器里可访问的地址；桌面端打包后是 tauri 协议，返回空 */
+function getPreviewUrl() {
+  if (typeof window === 'undefined') return '';
+  const { protocol, hostname, origin } = window.location;
+  if (protocol !== 'http:' && protocol !== 'https:') return '';
+  if (hostname === 'tauri.localhost') return '';
+  return `${origin}/`;
+}
 const DefMirrors = [
   'https://nodejs.org/dist',
   'https://npmmirror.com/mirrors/node',
@@ -280,6 +293,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
   const { t } = useTranslation();
 
   const platform = getSystem();
+  const previewUrl = getPreviewUrl();
 
   // 抽屉打开 / 页面进入时刷新一遍外部状态：目录信息、工作区根、快捷键占用情况。
   // 表单本身不用重置——Body 每次挂载都是新实例，useForm 的 defaultValues 已是新值。
@@ -655,6 +669,65 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                   )}
                 />
               </FieldGroup>
+            </section>
+            <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+              <h3 className='flex items-center gap-2 text-xs font-semibold'>
+                <Home className='size-3.5 text-muted-foreground' />
+                {t('Settings-Browser-Home')}
+              </h3>
+              <Field>
+                <FieldLabel className='text-xs font-medium'>
+                  {t('Settings-Browser-Url')}
+                </FieldLabel>
+                <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
+                  {previewUrl ? (
+                    <LabelCopyable
+                      rootClassName='min-w-0 flex-1'
+                      className='min-w-0 flex-1 break-all font-mono text-xs leading-5'
+                      title={previewUrl}
+                    >
+                      {previewUrl}
+                    </LabelCopyable>
+                  ) : (
+                    <span className='min-w-0 flex-1 text-xs text-muted-foreground'>
+                      {t('Settings-Browser-Url-Unavailable')}
+                    </span>
+                  )}
+                </div>
+                {previewUrl && (
+                  <FieldDescription className='text-xs'>
+                    {t('Settings-Browser-Url-Tip')}
+                  </FieldDescription>
+                )}
+              </Field>
+              <Field>
+                <FieldLabel className='text-xs font-medium'>
+                  {t('Settings-Browser-Extension')}
+                </FieldLabel>
+                <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
+                  <LabelCopyable
+                    rootClassName='min-w-0 flex-1'
+                    className='min-w-0 flex-1 break-all font-mono text-xs leading-5'
+                    title={BROWSER_HOME_EXTENSION_OPTIONS}
+                  >
+                    {BROWSER_HOME_EXTENSION_OPTIONS}
+                  </LabelCopyable>
+                </div>
+                <FieldDescription className='text-xs'>
+                  {t('Settings-Browser-Extension-Tip')}
+                </FieldDescription>
+              </Field>
+              <div className='space-y-2'>
+                <p className='text-xs font-medium'>
+                  {t('Settings-Browser-Steps-Title')}
+                </p>
+                <ol className='list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground'>
+                  <li>{t('Settings-Browser-Step-1')}</li>
+                  <li>{t('Settings-Browser-Step-2')}</li>
+                  <li>{t('Settings-Browser-Step-3')}</li>
+                  <li>{t('Settings-Browser-Step-4')}</li>
+                </ol>
+              </div>
             </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
               <h3 className='flex items-center gap-2 text-xs font-semibold'>
