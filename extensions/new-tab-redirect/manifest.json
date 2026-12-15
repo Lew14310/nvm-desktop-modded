@@ -1,0 +1,21 @@
+{
+   "background": {
+      "service_worker": "background.js"
+   },
+   "chrome_url_overrides": {
+      "newtab": "newtab.html"
+   },
+   "description": "Redirect new tabs to any URL. Set your preferred homepage, dashboard, or favorite website automatically.",
+   "icons": {
+      "128": "icon.png",
+      "16": "icon16.png",
+      "48": "icon48.png"
+   },
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjSJUsSVmDoDGIQQ3tW1IKFuLj0seQSWEhFUhpP87MxDP/WWVs3uNLnX50umoRp7mXbJXhE2ZiSGzcMHkfEHGbfreCEJDVfsFU5/R9wB/LykDi06FE2OqBWagNpfhybWbqoE8Vy75SfigDBlEyy9X0RiHvjGzoIhZ65p2HDSk7SWM8uhfE5Qax81SUVIApWj8KZe2g0a20DMRZCQLlvbfoQ6i84rHPY7enZSzzW7h27zlAxTtv9tm3G7Zilw4i/LPQKEqOZhw9y53VGuH+CSPsrQoqQffboiMZAaO4HsOxuMO3ZeD+Psom32+7uww4+rcgHb72BmQgYWSyuHUjKPgBQIDAQAB",
+   "manifest_version": 3,
+   "name": "New Tab Redirect",
+   "options_page": "options.html",
+   "permissions": [ "tabs", "storage" ],
+   "update_url": "https://clients2.google.com/service/update2/crx",
+   "version": "1.0"
+}

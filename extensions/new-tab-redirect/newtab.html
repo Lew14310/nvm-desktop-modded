@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Redirecting...</title>
+  <script>
+    // Get the saved URL from storage and redirect
+    chrome.storage.sync.get(['redirectUrl'], (result) => {
+      if (result.redirectUrl) {
+        window.location.replace(result.redirectUrl);
+      } else {
+        // If no URL is set, show a message
+        document.body.innerHTML = '<p>No redirect URL configured. Please set one in the extension options.</p>';
+      }
+    });
+  </script>
+</head>
+<body>
+  <p>Redirecting...</p>
+</body>
+</html>
