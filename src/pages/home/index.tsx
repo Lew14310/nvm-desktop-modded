@@ -540,7 +540,7 @@ const Home: React.FC = () => {
                 </div>
               )}
             </div>
-            <div className='flex min-h-0 min-w-0 flex-1'>
+            <div className='nvmd-home-body flex min-h-0 min-w-0 flex-1'>
               {navPosition === NavPosition.Top ||
               navPosition === NavPosition.Bottom ? (
                 // 上下模式：导航条压在内容一侧，整页变成上下两段

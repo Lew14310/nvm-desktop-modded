@@ -1,7 +1,9 @@
 import {
   Braces,
+  CalendarDays,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Copy,
   Plus,
@@ -17,7 +19,12 @@ import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 
 import { PAGE_HEADER_CLASS } from '@/components/page-header';
-import { Button } from '@/components/ui';
+import {
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
   netlogAddBase,
@@ -62,6 +69,22 @@ function dayKey(ms: number) {
 function clock(ms: number) {
   const d = new Date(ms);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** 日历格子：补上前后两个月的空位，保证整周对齐（和剪贴板页同一套日期选择器） */
+type Cell = { key: string; day: number; inMonth: boolean };
+
+function monthCells(year: number, month: number): Cell[] {
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7; // 周一排第一列
+  const total = new Date(year, month + 1, 0).getDate();
+  const cells: Cell[] = [];
+  const push = (d: Date, inMonth: boolean) =>
+    cells.push({ key: dayKey(d.getTime()), day: d.getDate(), inMonth });
+  for (let i = lead; i > 0; i -= 1) push(new Date(year, month, 1 - i), false);
+  for (let d = 1; d <= total; d += 1) push(new Date(year, month, d), true);
+  for (let d = 1; cells.length % 7 !== 0; d += 1)
+    push(new Date(year, month + 1, d), false);
+  return cells;
 }
 
 /** 同名键收成数组，header 与 query 都可能有重复键 */
@@ -591,7 +614,7 @@ function HitRow({ hit }: { hit: Nvmd.NetHit }) {
 }
 
 const NetlogPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const [port, setPort] = useState(0);
   const [projects, setProjects] = useState<Nvmd.NetProject[]>([]);
@@ -613,6 +636,25 @@ const NetlogPage = () => {
   /** 地址输入框平时收着，选中项目后点一下才展开 */
   const [baseEditing, setBaseEditing] = useState(false);
   const baseRef = useRef<HTMLInputElement>(null);
+  /** 日历弹层：和剪贴板页一致，可翻月份选任意一天 */
+  const [calOpen, setCalOpen] = useState(false);
+  const [view, setView] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  /** 日历表头跟随界面语言：i18n 存 zh_CN，Intl 只认 zh-CN */
+  const intlLocale = i18n.language.replace('_', '-');
+  const weekdays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(intlLocale, { weekday: 'narrow' });
+    return Array.from({ length: 7 }, (_, i) =>
+      fmt.format(new Date(2024, 0, 1 + i)),
+    );
+  }, [intlLocale]);
+  const cells = useMemo(
+    () => monthCells(view.year, view.month),
+    [view.year, view.month],
+  );
 
   // 输入框只在编辑态存在，挂载 / 切项目后补一次焦点
   useEffect(() => {
@@ -1119,8 +1161,116 @@ const NetlogPage = () => {
         </aside>
 
         <section className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
-          {/* 一行装下方法筛选和搜索，窄窗口自动换行，不再各占一行 */}
+          {/* 一行装下日期、方法筛选和搜索，窄窗口自动换行，不再各占一行 */}
           <div className='flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/40 px-2 py-1.5'>
+            <Popover
+              open={calOpen}
+              onOpenChange={(open) => {
+                if (open) {
+                  const [year, month] = day.split('-').map(Number);
+                  setView({ year, month: month - 1 });
+                }
+                setCalOpen(open);
+              }}
+            >
+              <PopoverTrigger className='flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-xs font-medium transition-colors hover:bg-muted/60'>
+                <CalendarDays
+                  className='size-3.5 shrink-0 text-muted-foreground'
+                  aria-hidden='true'
+                />
+                <span className='truncate'>{dayLabel(day)}</span>
+                <ChevronDown
+                  className='size-3 shrink-0 text-muted-foreground/70'
+                  aria-hidden='true'
+                />
+              </PopoverTrigger>
+              <PopoverContent align='start' className='w-64 p-2'>
+                <div className='flex items-center justify-between'>
+                  <Button
+                    size='icon'
+                    variant='ghost'
+                    className='size-6'
+                    onClick={() =>
+                      setView(({ year, month }) =>
+                        month === 0
+                          ? { year: year - 1, month: 11 }
+                          : { year, month: month - 1 },
+                      )
+                    }
+                  >
+                    <ChevronLeft className='size-3.5' aria-hidden='true' />
+                  </Button>
+                  <span className='text-xs font-medium'>
+                    {view.year}/{String(view.month + 1).padStart(2, '0')}
+                  </span>
+                  <Button
+                    size='icon'
+                    variant='ghost'
+                    className='size-6'
+                    onClick={() =>
+                      setView(({ year, month }) =>
+                        month === 11
+                          ? { year: year + 1, month: 0 }
+                          : { year, month: month + 1 },
+                      )
+                    }
+                  >
+                    <ChevronRight className='size-3.5' aria-hidden='true' />
+                  </Button>
+                </div>
+
+                <div className='mt-1 grid grid-cols-7 gap-0.5 text-center text-[10px] text-muted-foreground/70'>
+                  {weekdays.map((weekday, index) => (
+                    <span key={index} className='py-1'>
+                      {weekday}
+                    </span>
+                  ))}
+                </div>
+
+                <div className='grid grid-cols-7 gap-0.5'>
+                  {cells.map((cell) => (
+                    <button
+                      key={cell.key}
+                      type='button'
+                      onClick={() => {
+                        setDay(cell.key);
+                        setCalOpen(false);
+                      }}
+                      className={cn(
+                        'relative flex h-7 items-center justify-center rounded text-xs transition-colors hover:bg-muted/60',
+                        !cell.inMonth && 'text-muted-foreground/40',
+                        cell.key === today && 'font-semibold text-primary',
+                        cell.key === day &&
+                          'bg-primary text-primary-foreground hover:bg-primary',
+                      )}
+                    >
+                      {cell.day}
+                      {days.includes(cell.key) && cell.key !== day && (
+                        <span className='absolute bottom-0.5 size-1 rounded-full bg-primary/70' />
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                <div className='mt-1 flex justify-end'>
+                  <Button
+                    size='sm'
+                    variant='ghost'
+                    className='h-6 px-2 text-[11px]'
+                    onClick={() => {
+                      setDay(today);
+                      setCalOpen(false);
+                    }}
+                  >
+                    {t('Netlog-Today')}
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <span
+              className='h-3.5 w-px shrink-0 bg-border/50'
+              aria-hidden='true'
+            />
             <div className='flex min-w-0 items-center gap-0.5 overflow-x-auto'>
               {METHODS.map((item) => (
                 <button

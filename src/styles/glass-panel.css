@@ -245,42 +245,49 @@
 
 /* ===== 外部浏览器预览（新标签页导航） =====
    只有纯浏览器打开 dev server 时 <html data-nvmd-preview="true">，桌面端与其它页不受影响。
-   布局是浮动玻璃卡片（搜索居中、内容 1040px 主卡片 + 左侧胶囊导航）；底色与模糊仍读
-   主题里的 --nvmd-panel-alpha / --nvmd-card-alpha / --nvmd-blur，但加了可读性下限，
-   避免透明度拉低时文字直接糊在亮色壁纸上。 */
+   布局是一张居中的悬浮玻璃卡片：顶部常用条 + 搜索胶囊，下方左侧胶囊导航 + 1040px 主卡片，
+   卡片按内容高度收紧（不再拉满整屏留出大片黑底）。底色与模糊读主题里的
+   --nvmd-panel-alpha / --nvmd-card-alpha / --nvmd-blur，带可读性下限，避免透明度拉低时糊字。 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-shell-card {
   border-radius: 0;
 }
+/* 主内容铺满剩余高度、限宽 1040 居中；左侧导航独立悬浮在最左，不占版面 */
+html[data-nvmd-preview='true'] .nvmd-home .nvmd-home-body {
+  flex: 1 1 auto;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  margin: 12px 0 0;
+  /* 左右各留 96px：窄窗口下卡片也不会撞到最左侧导航（16 + 61 + 间隙），且保持居中 */
+  padding: 0 96px 18px;
+}
 html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
-  /* 主卡片浮在壁纸上：居中宽度由左右外边距配平（左导航占 72px，故右留 80px） */
-  margin: 6px 80px 18px 8px;
-  padding: 18px 22px 12px;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 16px 20px 14px;
   border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
   border-width: 1px;
-  border-radius: 24px;
+  border-radius: 22px;
   overflow: hidden;
-  /* 40% 打底 + 面板透明度，保证再透也能读清；模糊度同理带 16px 底 */
+  /* 48% 打底 + 面板透明度，压住视频亮斑又保留通透；模糊度同理带 18px 底 */
   --glass-tint: color-mix(
     in oklab,
-    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    var(--card) calc(48% + var(--nvmd-panel-alpha) * 0.52%),
     transparent
   );
   --glass-hue: color-mix(in oklab, var(--chart-1) 6%, var(--glass-tint));
-  -webkit-backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px))
-    saturate(1.25);
-  backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px))
+    saturate(1.15);
+  backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px)) saturate(1.15);
   box-shadow:
     inset 0 1px 0 hsl(0 0% 100% / 0.12),
     0 28px 64px -34px rgb(0 0 0 / 0.6);
 }
 @media (max-width: 1000px) {
   html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
-    margin-right: 24px;
     padding: 14px 16px 10px;
   }
-}
-html[data-nvmd-preview='true'] .nvmd-home main > div {
-  max-width: 1040px;
 }
 /* 卡片类表面：同样保留 cardAlpha 联动，加 32% 可读性下限 */
 html[data-nvmd-preview='true'] .nvmd-home main [class*='bg-surface-'] {
@@ -303,13 +310,13 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav {
   border-radius: 20px;
   --glass-tint: color-mix(
     in oklab,
-    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    var(--card) calc(48% + var(--nvmd-panel-alpha) * 0.52%),
     transparent
   );
   --glass-hue: color-mix(in oklab, var(--chart-2) 6%, var(--glass-tint));
-  -webkit-backdrop-filter: blur(calc(14px + var(--nvmd-blur) * 1px))
-    saturate(1.25);
-  backdrop-filter: blur(calc(14px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  -webkit-backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px))
+    saturate(1.15);
+  backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px)) saturate(1.15);
   box-shadow:
     inset 0 0 0 1px hsl(0 0% 100% / 0.12),
     0 16px 36px -20px rgb(0 0 0 / 0.55);
@@ -341,13 +348,13 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher {
   padding-inline: 46px;
   --glass-tint: color-mix(
     in oklab,
-    var(--card) calc(40% + var(--nvmd-panel-alpha) * 0.6%),
+    var(--card) calc(48% + var(--nvmd-panel-alpha) * 0.52%),
     transparent
   );
   --glass-hue: color-mix(in oklab, var(--chart-1) 6%, var(--glass-tint));
-  -webkit-backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px))
-    saturate(1.25);
-  backdrop-filter: blur(calc(16px + var(--nvmd-blur) * 1px)) saturate(1.25);
+  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px))
+    saturate(1.15);
+  backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px)) saturate(1.15);
   border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
   box-shadow:
     inset 0 1px 0 hsl(0 0% 100% / 0.12),
@@ -376,19 +383,15 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-results {
   border-radius: 16px;
 }
 
-/* 导航页：主卡片内部再收一张收藏玻璃面板，底色同样带卡片透明度下限 */
+/* 导航页：主卡片只做一层玻璃，收藏面板不再套第二层深色底，避免叠成一块黑板 */
 html[data-nvmd-preview='true'] body {
   background: var(--background);
 }
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-panel {
-  border-color: color-mix(in oklab, var(--border) 55%, transparent);
-  border-radius: 18px;
-  background: color-mix(
-    in oklab,
-    var(--card) calc(28% + var(--nvmd-card-alpha) * 0.72%),
-    transparent
-  );
-  padding: 18px 20px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 /* 磁贴网格：卡片内收窄到 8 列左右，图标不挤成一排小方块 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-grid > .grid {
@@ -396,35 +399,39 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-grid > .grid {
   gap: 20px 12px;
 }
 
-/* 收藏页头部的收藏搜索栏保留，和下方的收藏卡片同宽对齐 */
+/* 收藏搜索栏与页头上方系统搜索栏同宽（720）居中，两条搜索框左右边界对齐 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-header {
   width: 100%;
-  max-width: 1040px;
+  max-width: 720px;
   margin: 0 auto;
-  padding-top: 16px;
+  padding-top: 0;
 }
 
-/* 底部固定导航条：只约束宽度与上边距，透明底跟随面板 */
+/* 底部固定导航条：和卡片内容同宽，上方留出与网格的间隙 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-dock {
   width: 100%;
-  max-width: 1040px;
-  /* 与上方收藏卡片留出间隙，两张卡片不能贴在一起 */
-  margin: 16px auto 0;
+  margin: 14px auto 0;
 }
 
-/* 左侧导航：靠左留 16px 边距，按内容高度垂直居中成一张浮动胶囊（悬停仍可展开） */
+/* 左侧导航：贴页面最左、按内容高度垂直居中，悬停展开仍保持居中 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav-wrap {
+  position: absolute;
+  inset-block: 0;
+  left: 16px;
+  z-index: 40;
   display: flex;
   align-items: center;
-  width: 72px;
-  padding-left: 16px;
+  width: auto;
+  height: fit-content;
+  margin-block: auto;
+  padding-left: 0;
 }
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-side-nav-wrap .nvmd-side-nav {
   position: relative;
   inset: auto;
   /* 不能当普通 flex 子项被压回 56px，否则 hover 展开的 w-44 不生效 */
   flex: none;
-  max-height: calc(100% - 32px);
+  max-height: calc(100dvh - 120px);
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: 1.25rem;
