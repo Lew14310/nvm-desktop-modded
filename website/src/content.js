@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.4.0';
+export const VERSION = 'v3.4.1';
 
 export const copy = {
   zh: {
@@ -135,6 +135,20 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.4.1',
+          date: '2026-12-15',
+          summary:
+            '打包后的桌面应用隐藏了依赖 pnpm dev 的「浏览器首页」设置区块。',
+          groups: [
+            {
+              tag: '修复',
+              items: [
+                '正式安装包不再显示「浏览器首页」开发指引（该区块依赖 pnpm dev，打包后无法复制地址），仅在开发预览或浏览器访问时出现',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.4.0',
           date: '2026-12-15',
@@ -579,6 +593,20 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.4.1',
+          date: '2026-12-15',
+          summary:
+            'The packaged desktop app now hides the "browser homepage" settings section that requires pnpm dev.',
+          groups: [
+            {
+              tag: 'Fixed',
+              items: [
+                'Installed builds no longer show the browser homepage dev guide (it relies on pnpm dev and the address cannot be copied there); it only appears in dev preview or when opened via a browser',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.4.0',
           date: '2026-12-15',
