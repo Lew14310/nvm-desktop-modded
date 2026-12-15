@@ -27,6 +27,7 @@ import {
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   Check,
+  Download,
   FileCode2,
   Folder,
   Globe2,
@@ -119,6 +120,8 @@ const DefNodeVersionFiles = ['.nvmrc', '.nvmdrc', '.node-version'];
 /** 新版标签页重定向扩展（New Tab Redirect）的选项页 */
 const BROWSER_HOME_EXTENSION_OPTIONS =
   'chrome-extension://hcgnaibeefpfacibeljajkgmdnogiaci/options.html';
+/** 放在 public/ 下的浏览器首页扩展压缩包，设置页可直接下载 */
+const BROWSER_HOME_EXTENSION_ZIP = '/extensions/new-tab-redirect.zip';
 
 /** 当前页面在浏览器里可访问的地址；桌面端打包后是 tauri 协议，返回空 */
 function getPreviewUrl() {
@@ -702,6 +705,30 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </Field>
               <Field>
                 <FieldLabel className='text-xs font-medium'>
+                  {t('Settings-Browser-Package')}
+                </FieldLabel>
+                <div>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    render={
+                      <a
+                        href={BROWSER_HOME_EXTENSION_ZIP}
+                        download='new-tab-redirect.zip'
+                      />
+                    }
+                  >
+                    <Download className='size-3.5' />
+                    {t('Settings-Browser-Download')}
+                  </Button>
+                </div>
+                <FieldDescription className='text-xs'>
+                  {t('Settings-Browser-Package-Tip')}
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel className='text-xs font-medium'>
                   {t('Settings-Browser-Extension')}
                 </FieldLabel>
                 <div className='flex min-w-0 items-center rounded-lg bg-inset-70 p-2.5'>
@@ -726,6 +753,7 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
                   <li>{t('Settings-Browser-Step-2')}</li>
                   <li>{t('Settings-Browser-Step-3')}</li>
                   <li>{t('Settings-Browser-Step-4')}</li>
+                  <li>{t('Settings-Browser-Step-5')}</li>
                 </ol>
               </div>
             </section>
