@@ -366,11 +366,11 @@ const Home: React.FC = () => {
     <>
       {/* 外层竖排：快捷键唤起时顶部多一条整宽搜索栏，内容区 flex-1 吃掉剩余高度。
           窗口总高由后端在设置值之上再加 56px，所以内容区高度保持不变。 */}
-      <div className='flex h-svh min-h-0 flex-col overflow-hidden'>
+      <div className='nvmd-home flex h-svh min-h-0 flex-col overflow-hidden'>
         <SidebarProvider className='min-h-0! flex-1 [--sidebar-width:clamp(13.5rem,15vw,16.5rem)]! [--sidebar-width-icon:3rem]! overflow-hidden'>
           <div
             className={cn(
-              'relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl',
+              'nvmd-shell-card relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl',
               // 开视频背景 → 玻璃压在视频上；关掉 → 不铺底，直接透出桌面
               bgState.enabled ? 'nvmd-video-bg' : 'nvmd-clear-bg',
             )}
@@ -641,7 +641,7 @@ function HeaderNav({
         data-tauri-drag-region
         className={cn(
           surfaceClassName,
-          'group/nav absolute inset-y-0 z-20 w-14 select-none overflow-hidden p-2',
+          'nvmd-side-nav group/nav absolute inset-y-0 z-20 w-14 select-none overflow-hidden p-2',
           // 展开是一段「拉开抽屉」：宽度、圆角、描边、投影走同一条缓出曲线。
           // 不要加 motion-reduce:transition-none——系统开了「减少动态效果」时
           // 会把整条过渡直接关掉，展开就变成硬切，正是之前看着「没有动画」的原因。

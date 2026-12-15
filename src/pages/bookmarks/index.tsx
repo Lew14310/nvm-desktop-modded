@@ -457,7 +457,7 @@ export const Component: React.FC = () => {
   return (
     <div className='flex h-full min-h-0 flex-col'>
       {/* 搜索页专属：输入框保持 44px 的醒目尺寸，不跟随页头收窄 */}
-      <header className='shrink-0 pt-3'>
+      <header className='nvmd-bookmarks-header shrink-0 pt-3'>
         <form
           className='flex items-center gap-2'
           onSubmit={(event) => {
@@ -565,7 +565,7 @@ export const Component: React.FC = () => {
       <div className='flex min-h-0 flex-1 flex-col pt-4'>
         <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-card/40 p-3 shadow-xs',
+            'nvmd-bookmarks-panel flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-card/40 p-3 shadow-xs',
             !items.length &&
               'border-transparent bg-transparent p-0 shadow-none',
           )}
