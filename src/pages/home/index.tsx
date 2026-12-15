@@ -26,7 +26,6 @@ import {
   launcherOpen,
   launcherOverview,
   launcherSearch,
-  panelMode,
 } from '@/services/cmds';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
@@ -123,9 +122,7 @@ const Home: React.FC = () => {
   // 上一次的切入方位。不能存在 DOM 上——容器按 activeNav 重新挂载，dataset 会跟着丢。
   const lastDirRef = useRef(-1);
 
-  // 只有快捷键唤起才显示顶部那条「搜索系统软件」；托盘唤起保持原布局。
-  // 后端在 show 之前先发模式事件，所以这里设好状态再露面，不会闪一帧。
-  const [shortcutMode, setShortcutMode] = useState(false);
+  // 顶部「搜索系统软件」+ 常用软件条常驻：快捷键唤起、托盘面板、外部浏览器都显示
   const launcherRef = useRef<HTMLInputElement>(null);
 
   // 启动器：查询串、结果、当前选中项。输入防抖见 LAUNCHER_SEARCH_DEBOUNCE。
@@ -169,7 +166,8 @@ const Home: React.FC = () => {
 
   // 面板内快捷键：只在这个 webview 有焦点时才收事件，面板收起后按键归别的程序
   useEffect(() => {
-    if (!shortcutMode || !hotkeysOn) return;
+    document.title = '首页';
+    if (!hotkeysOn) return;
     const map = new Map<string, string>();
     for (const app of favorites) {
       if (app.shortcut) map.set(app.shortcut, app.path);
@@ -187,12 +185,12 @@ const Home: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [shortcutMode, hotkeysOn, favorites, openFavorite]);
+  }, [hotkeysOn, favorites, openFavorite]);
 
   useEffect(() => {
     const query = launcherQuery.trim();
     // 空查询不发起搜索；结果/选中项的清空由事件回调（输入、唤起、打开）负责。
-    if (!shortcutMode || !query) return;
+    if (!query) return;
     // 输入法还在拼写（拼音没上屏）就先不发请求，等 compositionend 那一脚。
     if (launcherComposing.current) return;
     const seq = ++launcherSeq.current;
@@ -209,7 +207,7 @@ const Home: React.FC = () => {
         });
     }, LAUNCHER_SEARCH_DEBOUNCE);
     return () => window.clearTimeout(timer);
-  }, [launcherQuery, shortcutMode, launcherTick]);
+  }, [launcherQuery, launcherTick]);
 
   // 打开结果：用系统默认方式，随后清空查询；计数变了顺手刷新头部快捷条
   const openHit = (hit?: Nvmd.LauncherHit) => {
@@ -247,51 +245,30 @@ const Home: React.FC = () => {
   };
 
   useEffect(() => {
+    const prime = window.setTimeout(() => void refreshFavorites(), 0);
     let disposed = false;
-    const offs: Array<() => void> = [];
-    const keep = (off: () => void) => {
-      if (disposed) off();
-      else offs.push(off);
-    };
+    let off: (() => void) | undefined;
 
-    // show 之前先切布局，避免窗口露面后再跳一下
-    void listen<boolean>('nvmd-panel-mode', ({ payload }) => {
-      setShortcutMode(payload);
-      if (payload) {
-        // 每次快捷键唤起都从空白开始，不残留上次的搜索词与结果
-        launcherSeq.current++;
-        setLauncherQuery('');
-        setLauncherHits([]);
-        setLauncherActive(0);
-        // 计数/置顶可能刚在设置页改过，唤起时对一次账
-        void refreshFavorites();
-      }
-    })
-      .then(keep)
-      .catch(() => {});
-
-    // 聚焦必须等窗口真正可见：隐藏的 WebView 里 focus() 不生效。
-    // setTimeout(0) 是宏任务，保证 React 已经把上面那次 setState 提交成 DOM。
+    // 每次面板露面都重新聚焦输入框，并对一次常用软件/置顶/快捷键的账
     void listen('nvmd-panel-shown', () => {
       window.setTimeout(() => launcherRef.current?.focus(), 0);
-      // 模式事件是在窗口还藏着的时候发的，WebView 若暂停了脚本就会错过，
-      // 上一次快捷键留下的搜索栏便会一直挂着。露面后按后端真实状态对一次账。
-      void panelMode()
-        .then((mode) => {
-          setShortcutMode(mode);
-          if (!mode) {
-            setLauncherQuery('');
-            setLauncherHits([]);
-          }
-        })
-        .catch(() => {});
+      void refreshFavorites();
     })
-      .then(keep)
+      .then((fn) => {
+        if (disposed) fn();
+        else off = fn;
+      })
       .catch(() => {});
 
+    // 从外部程序切回来（例如浏览器里打开软件后再切回标签页）时刷新排行
+    const onFocus = () => void refreshFavorites();
+    window.addEventListener('focus', onFocus);
+
     return () => {
+      window.clearTimeout(prime);
       disposed = true;
-      offs.forEach((off) => off());
+      off?.();
+      window.removeEventListener('focus', onFocus);
     };
   }, [refreshFavorites]);
 
@@ -413,155 +390,153 @@ const Home: React.FC = () => {
             )}
             {/* 飘雪氛围层：纯装饰，盖在内容之上、搜索栏之下，不接鼠标事件 */}
             <Snow />
-            {shortcutMode && (
-              <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
-                {/* 常用软件快捷条：按置顶 + 打开次数排，最多 FAVORITES_LIMIT 个。
-                    放在搜索框上方，鼠标点或按各自快捷键都能直接开。 */}
-                {favorites.length > 0 && (
-                  // ref 直接返回清理函数（React 19）：滚轮转横向的逻辑在
-                  // lib/horizontal-wheel 里，这里只负责挂上去
-                  <div className='nvmd-favs' ref={attachHorizontalWheel}>
-                    {favorites.map((app) => (
-                      <button
-                        key={app.path}
-                        type='button'
-                        title={
-                          app.shortcut
-                            ? `${app.path}\n${formatCombo(app.shortcut)}`
-                            : app.path
-                        }
-                        onClick={() => void openFavorite(app.path)}
-                        className={cn(
-                          'nvmd-fav',
-                          app.pinned && 'nvmd-fav-pinned',
-                        )}
-                      >
-                        <LauncherGlyph hit={app} className='size-4' />
-                        <span className='nvmd-fav-name'>
-                          {app.name}
-                          {app.ext && (
-                            <span className='nvmd-fav-ext'>.{app.ext}</span>
-                          )}
-                        </span>
-                        {app.shortcut && (
-                          <kbd className='nvmd-fav-kbd'>
-                            {formatCombo(app.shortcut)}
-                          </kbd>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className='glass-panel nvmd-launcher relative flex h-[38px] w-full items-center px-4'>
-                  <Search
-                    className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
-                    strokeWidth={2}
-                    aria-hidden='true'
-                  />
-                  <input
-                    ref={launcherRef}
-                    type='text'
-                    autoFocus
-                    value={launcherQuery}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setLauncherQuery(value);
-                      if (!value.trim()) {
-                        launcherSeq.current++; // 作废在途查询
-                        setLauncherHits([]);
-                        setLauncherActive(0);
+            <div className='nvmd-launcher-wrap relative z-30 w-full shrink-0'>
+              {/* 常用软件快捷条：按置顶 + 打开次数排，最多 FAVORITES_LIMIT 个。
+                  放在搜索框上方，鼠标点或按各自快捷键都能直接开。 */}
+              {favorites.length > 0 && (
+                // ref 直接返回清理函数（React 19）：滚轮转横向的逻辑在
+                // lib/horizontal-wheel 里，这里只负责挂上去
+                <div className='nvmd-favs' ref={attachHorizontalWheel}>
+                  {favorites.map((app) => (
+                    <button
+                      key={app.path}
+                      type='button'
+                      title={
+                        app.shortcut
+                          ? `${app.path}\n${formatCombo(app.shortcut)}`
+                          : app.path
                       }
-                    }}
-                    onKeyDown={onLauncherKeyDown}
-                    onCompositionStart={() => {
-                      launcherComposing.current = true;
-                    }}
-                    onCompositionEnd={(event) => {
-                      launcherComposing.current = false;
-                      // 上屏后的值可能与组合中最后一次 change 相同，effect 不会自动重跑，
-                      // 这里把 query 对齐实际值再踢一次，保证组合结束立刻按新词搜。
-                      setLauncherQuery(event.currentTarget.value);
-                      setLauncherTick((n) => n + 1);
-                    }}
-                    aria-label={t('Launcher-Placeholder')}
-                    placeholder={t('Launcher-Placeholder')}
-                    className='nvmd-launcher-input h-full w-full bg-transparent text-sm outline-none'
-                  />
-                  <span
-                    className='nvmd-launcher-kbd pointer-events-none absolute right-4 text-[11px]'
-                    aria-hidden='true'
-                  >
-                    {(settings.shortcut?.trim() || 'Alt+Space')
-                      .split('+')
-                      .map((part) => part.trim())
-                      .filter(Boolean)
-                      .join(' + ')}
-                  </span>
+                      onClick={() => void openFavorite(app.path)}
+                      className={cn(
+                        'nvmd-fav',
+                        app.pinned && 'nvmd-fav-pinned',
+                      )}
+                    >
+                      <LauncherGlyph hit={app} className='size-4' />
+                      <span className='nvmd-fav-name'>
+                        {app.name}
+                        {app.ext && (
+                          <span className='nvmd-fav-ext'>.{app.ext}</span>
+                        )}
+                      </span>
+                      {app.shortcut && (
+                        <kbd className='nvmd-fav-kbd'>
+                          {formatCombo(app.shortcut)}
+                        </kbd>
+                      )}
+                    </button>
+                  ))}
                 </div>
+              )}
+              <div className='glass-panel nvmd-launcher relative flex h-[38px] w-full items-center px-4'>
+                <Search
+                  className='nvmd-launcher-icon pointer-events-none absolute left-4 size-4'
+                  strokeWidth={2}
+                  aria-hidden='true'
+                />
+                <input
+                  ref={launcherRef}
+                  type='text'
+                  autoFocus
+                  value={launcherQuery}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setLauncherQuery(value);
+                    if (!value.trim()) {
+                      launcherSeq.current++; // 作废在途查询
+                      setLauncherHits([]);
+                      setLauncherActive(0);
+                    }
+                  }}
+                  onKeyDown={onLauncherKeyDown}
+                  onCompositionStart={() => {
+                    launcherComposing.current = true;
+                  }}
+                  onCompositionEnd={(event) => {
+                    launcherComposing.current = false;
+                    // 上屏后的值可能与组合中最后一次 change 相同，effect 不会自动重跑，
+                    // 这里把 query 对齐实际值再踢一次，保证组合结束立刻按新词搜。
+                    setLauncherQuery(event.currentTarget.value);
+                    setLauncherTick((n) => n + 1);
+                  }}
+                  aria-label={t('Launcher-Placeholder')}
+                  placeholder={t('Launcher-Placeholder')}
+                  className='nvmd-launcher-input h-full w-full bg-transparent text-sm outline-none'
+                />
+                <span
+                  className='nvmd-launcher-kbd pointer-events-none absolute right-4 text-[11px]'
+                  aria-hidden='true'
+                >
+                  {(settings.shortcut?.trim() || 'Alt+Space')
+                    .split('+')
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                    .join(' + ')}
+                </span>
+              </div>
 
-                {/* 结果下拉：程序在前、文档在后，绝对定位浮在内容之上。
+              {/* 结果下拉：程序在前、文档在后，绝对定位浮在内容之上。
                     不挂 glass-panel：无背景模式下 .nvmd-clear-bg .glass-panel
                     会把底色清成透明，结果直接压在收藏卡片上读不清。 */}
-                {launcherQuery.trim() && (
-                  <div className='nvmd-launcher-results absolute inset-x-0 top-full mt-1 max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain rounded-xl p-1.5'>
-                    {launcherHits.length === 0 ? (
-                      <div className='px-3 py-6 text-center text-xs text-muted-foreground'>
-                        {t('Launcher-No-Result')}
-                      </div>
-                    ) : (
-                      launcherHits.map((hit, index) => {
-                        const prev = launcherHits[index - 1];
-                        const showAppLabel =
-                          hit.kind === 'app' && prev?.kind !== 'app';
-                        const showDocLabel =
-                          hit.kind === 'doc' && prev?.kind !== 'doc';
-                        return (
-                          <Fragment key={`${hit.kind}:${hit.path}`}>
-                            {(showAppLabel || showDocLabel) && (
-                              <div className='nvmd-launcher-group px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-wider text-muted-foreground/70'>
-                                {showAppLabel
-                                  ? t('Launcher-Apps')
-                                  : t('Launcher-Docs')}
-                              </div>
+              {launcherQuery.trim() && (
+                <div className='nvmd-launcher-results absolute inset-x-0 top-full mt-1 max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain rounded-xl p-1.5'>
+                  {launcherHits.length === 0 ? (
+                    <div className='px-3 py-6 text-center text-xs text-muted-foreground'>
+                      {t('Launcher-No-Result')}
+                    </div>
+                  ) : (
+                    launcherHits.map((hit, index) => {
+                      const prev = launcherHits[index - 1];
+                      const showAppLabel =
+                        hit.kind === 'app' && prev?.kind !== 'app';
+                      const showDocLabel =
+                        hit.kind === 'doc' && prev?.kind !== 'doc';
+                      return (
+                        <Fragment key={`${hit.kind}:${hit.path}`}>
+                          {(showAppLabel || showDocLabel) && (
+                            <div className='nvmd-launcher-group px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-wider text-muted-foreground/70'>
+                              {showAppLabel
+                                ? t('Launcher-Apps')
+                                : t('Launcher-Docs')}
+                            </div>
+                          )}
+                          <button
+                            type='button'
+                            onMouseEnter={() => setLauncherActive(index)}
+                            onClick={() => openHit(hit)}
+                            className={cn(
+                              'nvmd-launcher-hit flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
+                              index === launcherActive
+                                ? 'nvmd-launcher-hit-active bg-primary/12 text-foreground'
+                                : 'text-foreground/80 hover:bg-foreground/5',
                             )}
-                            <button
-                              type='button'
-                              onMouseEnter={() => setLauncherActive(index)}
-                              onClick={() => openHit(hit)}
-                              className={cn(
-                                'nvmd-launcher-hit flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
-                                index === launcherActive
-                                  ? 'nvmd-launcher-hit-active bg-primary/12 text-foreground'
-                                  : 'text-foreground/80 hover:bg-foreground/5',
-                              )}
-                            >
-                              <LauncherGlyph hit={hit} />
-                              <span className='min-w-0 flex-1 truncate'>
-                                {hit.name}
-                              </span>
-                              {hit.pinned && (
-                                <Star
-                                  className='size-3 shrink-0 fill-current text-primary/70'
-                                  aria-hidden='true'
-                                />
-                              )}
-                              {hit.shortcut && (
-                                <kbd className='nvmd-launcher-kbd shrink-0 text-[10px]'>
-                                  {formatCombo(hit.shortcut)}
-                                </kbd>
-                              )}
-                              <span className='nvmd-launcher-ext shrink-0 text-[10px] text-muted-foreground/60'>
-                                {hit.ext.toUpperCase()}
-                              </span>
-                            </button>
-                          </Fragment>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                          >
+                            <LauncherGlyph hit={hit} />
+                            <span className='min-w-0 flex-1 truncate'>
+                              {hit.name}
+                            </span>
+                            {hit.pinned && (
+                              <Star
+                                className='size-3 shrink-0 fill-current text-primary/70'
+                                aria-hidden='true'
+                              />
+                            )}
+                            {hit.shortcut && (
+                              <kbd className='nvmd-launcher-kbd shrink-0 text-[10px]'>
+                                {formatCombo(hit.shortcut)}
+                              </kbd>
+                            )}
+                            <span className='nvmd-launcher-ext shrink-0 text-[10px] text-muted-foreground/60'>
+                              {hit.ext.toUpperCase()}
+                            </span>
+                          </button>
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
             <div className='flex min-h-0 min-w-0 flex-1'>
               {navPosition === NavPosition.Top ||
               navPosition === NavPosition.Bottom ? (
@@ -577,26 +552,18 @@ const Home: React.FC = () => {
                     navSide={
                       navPosition === NavPosition.Bottom ? 'bottom' : 'top'
                     }
-                    flatTop={shortcutMode}
+                    flatTop
                   />
                   {content}
                 </div>
               ) : (
                 <>
                   {navPosition === NavPosition.Left && (
-                    <HeaderNav
-                      activeNav={activeNav}
-                      navSide='left'
-                      flatTop={shortcutMode}
-                    />
+                    <HeaderNav activeNav={activeNav} navSide='left' flatTop />
                   )}
                   {content}
                   {navPosition === NavPosition.Right && (
-                    <HeaderNav
-                      activeNav={activeNav}
-                      navSide='right'
-                      flatTop={shortcutMode}
-                    />
+                    <HeaderNav activeNav={activeNav} navSide='right' flatTop />
                   )}
                 </>
               )}

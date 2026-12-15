@@ -29,9 +29,10 @@ pub const PANEL_SHOWN_EVENT: &str = "nvmd-panel-shown";
 pub const SETTINGS_CHANGED_EVENT: &str = "nvmd-settings-changed";
 /// 面板即将隐藏，前端先播退场动画
 pub const PANEL_LEAVING_EVENT: &str = "nvmd-panel-leaving";
-/// 告诉前端这次是谁唤起的：true = 快捷键（顶部多一条搜索栏），false = 托盘
+/// 告诉前端面板唤起方式：true = 带顶部搜索栏与常用软件条。
+/// 快捷键、托盘、再次启动现在统一显示搜索区，保留事件只为兼容前端旧逻辑。
 pub const PANEL_MODE_EVENT: &str = "nvmd-panel-mode";
-/// 快捷键模式下顶部搜索区的高度（逻辑像素）：常用软件条 36 + 搜索栏 56 + 间隙 4，
+/// 顶部搜索区的高度（逻辑像素）：常用软件条 36 + 搜索栏 56 + 间隙 4，
 /// 必须与前端 `.nvmd-favs` + `.nvmd-launcher` 的实际高度一致
 const LAUNCHER_HEIGHT: f64 = 71.0;
 
@@ -48,7 +49,7 @@ pub fn shortcut_error() -> Option<String> {
     SHORTCUT_ERROR.lock().ok().and_then(|err| err.clone())
 }
 
-/// 当前窗口是不是快捷键模式（顶部多一条搜索栏）。
+/// 当前窗口是不是带顶部搜索区（托盘与快捷键统一带）。
 ///
 /// 前端拿它做显示时的对账：`nvmd-panel-mode` 事件是在窗口还藏着的时候发的，
 /// WebView 若暂停了脚本执行就会错过，单靠事件会把上一次的搜索栏留在界面上。
@@ -186,10 +187,11 @@ pub async fn create_window() -> Result<()> {
         #[cfg(target_os = "macos")]
         let _ = app_handle.set_dock_visibility(false);
 
+        // 面板顶部常驻搜索栏，显示前按带搜索栏的尺寸摆好
+        let _ = apply_panel_mode(&window, true).await;
         trace_err!(window.show(), "set win visible");
         trace_err!(window.set_focus(), "set win focus");
-        // 走托盘/普通路径，别残留上一次快捷键留下的搜索栏
-        let _ = window.emit(PANEL_MODE_EVENT, false);
+        let _ = window.emit(PANEL_MODE_EVENT, true);
         let _ = window.emit(PANEL_SHOWN_EVENT, ());
         return Ok(());
     }
@@ -372,10 +374,10 @@ pub async fn toggle_panel(anchor: PhysicalPosition<f64>) -> Result<()> {
         return Ok(());
     }
 
-    // 托盘唤起恢复用户设置的基准高度（去掉快捷键那条搜索栏）
-    let size = apply_panel_mode(&window, false).await?;
+    // 托盘唤起也带上顶部搜索栏与常用软件条，高度统一加 LAUNCHER_HEIGHT
+    let size = apply_panel_mode(&window, true).await?;
     // show 之前先送模式，前端摆好布局再露面，避免闪一帧旧状态
-    let _ = window.emit(PANEL_MODE_EVENT, false);
+    let _ = window.emit(PANEL_MODE_EVENT, true);
 
     if let Some(monitor) = app_handle
         .monitor_from_point(anchor.x, anchor.y)?
@@ -435,7 +437,7 @@ pub async fn toggle_panel_centered() -> Result<()> {
     Ok(())
 }
 
-/// 按唤起方式调整窗口高度：快捷键模式多一条搜索栏，托盘模式回到设置值。
+/// 按唤起方式调整窗口高度：现在统一带顶部搜索区，在设置值之上加 LAUNCHER_HEIGHT。
 /// min/max 必须一起放开，否则创建窗口时锁死的上限会把 set_size 拉回去。
 /// 返回算好的逻辑尺寸给定位函数用——set_size 后立刻读 inner_size 不保证拿到新值。
 pub async fn apply_panel_mode(
