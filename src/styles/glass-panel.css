@@ -312,8 +312,14 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-input {
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-kbd {
   right: 20px;
 }
+/* 结果下拉是搜索框的兄弟节点、相对整个顶部区定位：收窄到和搜索框同宽并居中 */
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-results {
-  top: calc(100% + 8px);
+  top: calc(100% - 2px);
+  right: 0;
+  left: 0;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
   border-radius: 16px;
 }
 
