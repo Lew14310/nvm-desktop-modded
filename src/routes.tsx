@@ -77,11 +77,6 @@ const routes: RouteObject[] = [
         lazy: () => import('./pages/netlog'),
         errorElement: <ErrorBoundary />,
       },
-      {
-        path: 'game',
-        lazy: () => import('./pages/game'),
-        errorElement: <ErrorBoundary />,
-      },
       // 原来挂在导航底部的浮层入口，现在都是独立页面
       // （「版本与更新」并进设置页，不再有 /update 路由）
       {

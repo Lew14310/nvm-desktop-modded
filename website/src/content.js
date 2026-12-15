@@ -21,21 +21,20 @@ export const copy = {
     },
     hero: {
       badge: 'Windows · macOS · Linux',
-      title: ['装好 Node，', '管好项目，', '顺手打一把'],
-      lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口，还塞了一个能自己跑下去的挂机游戏《孤刃·裂隙行者》。装、切、开终端，都在一个面板里点完。',
+      title: ['装好 Node，', '管好项目，', '管好日常'],
+      lead: 'NVM Desktop 把多版本 Node.js、项目环境、收藏夹、备忘录和剪贴板收进同一个窗口。装、切、开终端，都在一个面板里点完。',
       primary: `下载 ${VERSION}`,
       secondary: '看看源码',
       note: '免费开源 · MIT · Windows 安装包约 50 MB',
       stats: [
         ['3', '平台支持'],
-        ['12', '游戏面板'],
         ['9', '个日常模块'],
       ],
     },
     features: {
       eyebrow: '功能',
       title: '该在一个窗口里的事，就不该开五个程序',
-      lead: '版本、项目、收藏夹、备忘、剪贴板都是同一天里会反复碰的东西，放在一起才顺手；忙完了，还能顺手下去打一层。',
+      lead: '版本、项目、收藏夹、备忘、剪贴板都是同一天里会反复碰的东西，放在一起才顺手。',
       newTag: '新增',
       items: [
         {
@@ -61,11 +60,6 @@ export const copy = {
         {
           title: '剪贴板历史',
           body: '任意程序里复制的文字自动记下来，按天归档；每天 200 条，星标不会被挤掉，看中哪条一键转成备忘录。',
-        },
-        {
-          title: '挂机游戏《孤刃·裂隙行者》',
-          body: '选一个职业自动往下打，8 套像素场景随机切；装备、强化、天赋、星级、副本、孤营，加上宝箱、词缀、远征和离线结算。关掉窗口也在长，回来一次收完。',
-          isNew: true,
         },
         {
           title: '云端拉取项目',
@@ -122,18 +116,6 @@ export const copy = {
           src: 'shots/clipboard.jpg',
           caption:
             '复制的文字按天归档，星标固定在顶部，看中哪条一键转成备忘录。',
-        },
-        {
-          label: '游戏',
-          src: 'shots/game-battle.jpg',
-          caption:
-            '自动推层：8 套像素场景随机切换，技能按 CD 自动释放，右侧是实时战力与本层门槛。',
-        },
-        {
-          label: '挂机',
-          src: 'shots/game-idle.jpg',
-          caption:
-            '挂机宝箱、本层词缀、扫荡与远征；关掉应用也会按离开时长结算。',
         },
         {
           label: '云端拉取',
@@ -416,7 +398,7 @@ export const copy = {
         upstream: '上游项目',
         license: 'MIT 许可',
       },
-      note: '本项目是 1111mp/nvm-desktop（tauri 分支）的二次开发版本：界面与交互整体重做，并在 Node.js 之外扩展了 Git、JDK、小说和一个内置挂机游戏。原版的安装方式、CLI 与常规用法请参考原仓库文档。',
+      note: '本项目是 1111mp/nvm-desktop（tauri 分支）的二次开发版本：界面与交互整体重做，并在 Node.js 之外扩展了 Git、JDK 和小说。原版的安装方式、CLI 与常规用法请参考原仓库文档。',
       rights: '基于 MIT 许可发布。',
     },
   },
@@ -433,21 +415,20 @@ export const copy = {
     },
     hero: {
       badge: 'Windows · macOS · Linux',
-      title: ['Install Node,', 'manage projects,', 'then dive a few floors'],
-      lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window — plus a full idle game, Riftwalker, that keeps running while you work. Install, switch, open a terminal, all from a single panel.',
+      title: ['Install Node,', 'manage projects,', 'handle the daily bits'],
+      lead: 'NVM Desktop puts Node.js versions, project runtimes, bookmarks, memos and clipboard history in one window. Install, switch, open a terminal, all from a single panel.',
       primary: `Download ${VERSION}`,
       secondary: 'Browse the source',
       note: 'Free and open source · MIT · ~50 MB Windows installer',
       stats: [
         ['3', 'platforms'],
-        ['12', 'game panels'],
         ['9', 'everyday modules'],
       ],
     },
     features: {
       eyebrow: 'Features',
       title: 'Things that belong in one window',
-      lead: 'Versions, projects, bookmarks, notes and clipboard are the bits you touch all day. Keeping them together is the whole point — and when you need a break, there is a dungeon waiting.',
+      lead: 'Versions, projects, bookmarks, notes and clipboard are the bits you touch all day. Keeping them together is the whole point.',
       newTag: 'New',
       items: [
         {
@@ -473,11 +454,6 @@ export const copy = {
         {
           title: 'Clipboard history',
           body: 'Text copied anywhere is recorded per day: 200 entries, starred ones never pushed out, and any entry can become a memo in one click.',
-        },
-        {
-          title: 'Idle game — Riftwalker',
-          body: 'Pick a class and let it fight its way down through eight randomised pixel scenes. Gear, enhancement, talents, stars, dungeons and a camp — plus chests, floor modifiers, expeditions and offline settlement that keep going after you close the window.',
-          isNew: true,
         },
         {
           title: 'Clone from cloud',
@@ -539,18 +515,6 @@ export const copy = {
           src: 'shots/clipboard.jpg',
           caption:
             'Copied text filed by day, starred entries pinned on top, any entry turned into a memo.',
-        },
-        {
-          label: 'Game',
-          src: 'shots/game-battle.jpg',
-          caption:
-            'Auto-descend through eight randomised pixel scenes, skills on cooldown, live combat power and the floor threshold on the right.',
-        },
-        {
-          label: 'Idle',
-          src: 'shots/game-idle.jpg',
-          caption:
-            'Chests, floor modifiers, sweeps and expeditions — and settlement when you come back.',
         },
         {
           label: 'Cloud',
@@ -848,7 +812,7 @@ export const copy = {
         upstream: 'Upstream project',
         license: 'MIT license',
       },
-      note: 'A fork of 1111mp/nvm-desktop (the tauri branch): the interface and interactions were rebuilt from scratch, and Git, JDK, a novel reader and an idle game were added on top of Node.js. Installation, the CLI and general usage follow the upstream documentation.',
+      note: 'A fork of 1111mp/nvm-desktop (the tauri branch): the interface and interactions were rebuilt from scratch, and Git, JDK and a novel reader were added on top of Node.js. Installation, the CLI and general usage follow the upstream documentation.',
       rights: 'Released under the MIT license.',
     },
   },

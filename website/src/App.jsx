@@ -16,7 +16,6 @@ import {
   IconMemo,
   IconMoon,
   IconNode,
-  IconGame,
   IconPalette,
   IconStar,
   IconSun,
@@ -30,7 +29,6 @@ const FEATURE_ICONS = [
   IconStar,
   IconMemo,
   IconClipboard,
-  IconGame,
   IconCloud,
   IconCoffee,
   IconPalette,
@@ -80,10 +78,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-    document.title =
-      lang === 'zh'
-        ? 'NVM Desktop · 桌面上的 Node.js 版本管理器，附带一个挂机游戏'
-        : 'NVM Desktop · A desktop Node.js version manager with an idle game';
+
     writePrefs({ lang, theme });
   }, [lang, theme]);
 
