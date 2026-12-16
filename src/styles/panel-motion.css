@@ -1,7 +1,7 @@
 /**
  * 面板显隐动画。
  *
- * 只动 opacity / transform：视频背景上有 backdrop-filter，用 3D 变换
+ * 只动 opacity / transform：玻璃面板上有 backdrop-filter，用 3D 变换
  * （rotateX / perspective）会把毛玻璃拍平，所以全部走 2D，靠「大位移 + 多段弹性
  * 回弹 + 内容错峰」出效果。
  *

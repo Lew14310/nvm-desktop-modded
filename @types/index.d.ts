@@ -32,6 +32,8 @@ declare global {
    */
   const OS_ARCH: Architecture;
   const OS_PLATFORM: Platform;
+  /** package.json version, defined in vite.config.ts */
+  const __APP_VERSION__: string;
 
   interface Window {
     __NVMD_INITIAL_SETTINGS__: Nvmd.Setting;
@@ -76,7 +78,6 @@ declare global {
       base_color?: string;
       theme?: string;
       radius?: string;
-      background_enabled?: boolean;
       panel_alpha?: number;
       card_alpha?: number;
       blur?: number;
@@ -137,16 +138,6 @@ declare global {
     interface DataDirInfo {
       current: string;
       default: string;
-    }
-
-    /** 在线动态背景视频（wetab 壁纸接口） */
-    interface WallpaperVideo {
-      id: string;
-      src: string;
-      /** 接口建议的封面时间点（秒），用来把首帧定格成缩略图 */
-      coverTime?: string;
-      /** 本地封面缩略图绝对路径；已经缓存过才有 */
-      cover?: string;
     }
 
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */

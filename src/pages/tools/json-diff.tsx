@@ -100,7 +100,7 @@ function DiffPane({
 }) {
   const removed = side === 'left';
   return (
-    <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+    <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
       <div className='flex min-h-0 flex-1 flex-col'>
         {editing || !rows ? (
           <Textarea
@@ -156,7 +156,7 @@ function TextLines({
 }) {
   const marks = new Set(changed);
   return (
-    <div className='scrollbar-hidden min-h-0 flex-1 overflow-auto rounded-xl bg-surface-35'>
+    <div className='scrollbar-hidden min-h-0 flex-1 overflow-auto nvmd-panel-card'>
       <div className='min-w-full font-mono text-[0.6875rem] leading-[1.5]'>
         {lines.map((line, index) => (
           <div
@@ -434,7 +434,7 @@ export function JsonDiffTool() {
 
       {/* ------------------------------ 结构化差异 ------------------------------ */}
       {!editing && summaryOpen && entries.length > 0 && (
-        <section className='flex max-h-[38%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+        <section className='flex max-h-[38%] min-h-0 shrink-0 flex-col overflow-hidden nvmd-panel-card'>
           <header className='flex shrink-0 items-center gap-2 px-2.5 py-1.5'>
             <strong className='text-[0.6875rem] font-semibold'>
               {t('Diff-Summary')}

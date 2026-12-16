@@ -72,7 +72,7 @@ export function EncodeDecodeTool() {
       <div className='grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_15rem] gap-2.5'>
         {/* 左：输入 + 结果 */}
         <div className='flex min-h-0 flex-col gap-2.5'>
-          <div className='flex min-h-0 flex-[0.9] flex-col overflow-hidden rounded-xl bg-surface-35'>
+          <div className='flex min-h-0 flex-[0.9] flex-col overflow-hidden nvmd-panel-card'>
             <header className='flex shrink-0 items-center justify-between px-2.5 py-1.5'>
               <h3 className='text-[0.6875rem] font-semibold text-muted-foreground'>
                 {t('Codec-Source')}
@@ -91,7 +91,7 @@ export function EncodeDecodeTool() {
             />
           </div>
 
-          <div className='flex min-h-0 flex-[1.1] flex-col overflow-hidden rounded-xl bg-surface-35'>
+          <div className='flex min-h-0 flex-[1.1] flex-col overflow-hidden nvmd-panel-card'>
             <header className='flex shrink-0 items-center gap-1.5 px-2.5 py-1.5'>
               <h3 className='text-[0.6875rem] font-semibold text-muted-foreground'>
                 {t('Codec-Result')}
@@ -191,7 +191,7 @@ export function EncodeDecodeTool() {
         </div>
 
         {/* 右：转换方式 */}
-        <aside className='scrollbar-hidden flex min-h-0 flex-col gap-2 overflow-y-auto rounded-xl bg-surface-35 p-2.5'>
+        <aside className='scrollbar-hidden flex min-h-0 flex-col gap-2 overflow-y-auto nvmd-panel-card p-2.5'>
           <div className='flex shrink-0 items-center gap-1'>
             {SIDES.map((item) => (
               <button

@@ -1,68 +1,107 @@
-import { Folder, FolderTree, HardDrive, Layers } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 
 import { GlobalEnvironment } from '@/components/global-environment';
-import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import {
+  groupList,
+  installedList,
+  projectList,
+  versionList,
+} from '@/services/cmds';
 
 const NODE_TABS = [
   //所有版本
-  { path: '/versions', icon: Layers, key: 'Versions', label: 'Versions' },
+  { path: '/versions', key: 'versions', label: 'Versions' },
   //已经安装
-  { path: '/installed', icon: HardDrive, key: 'Installed', label: 'Installed' },
+  { path: '/installed', key: 'installed', label: 'Installed' },
   //项目
-  { path: '/projects', icon: Folder, key: 'Projects', label: 'Projects' },
+  { path: '/projects', key: 'projects', label: 'Projects' },
   //分组
-  { path: '/groups', icon: FolderTree, key: 'Groups', label: 'Groups' },
+  { path: '/groups', key: 'groups', label: 'Groups' },
 ] as const;
+
+export type NodeTabKey = (typeof NODE_TABS)[number]['key'];
+
+type NodeTabCounts = Partial<Record<NodeTabKey, number>>;
+
+type NodeTabsProps = {
+  /** 当前页实时维护的数量；其余分页由组件自己拉取，切页也不会丢角标 */
+  counts?: NodeTabCounts;
+  /** 右侧操作；默认只放全局运行环境版本 */
+  actions?: ReactNode;
+  className?: string;
+};
 
 /**
  * Node 运行时的分页（版本/已安装/项目/分组）。
- * 放在各页自己的标题行下面，保证和 JDK 页一样的「标题在上、分页在下」结构。
+ * 版式对齐设计稿：分段控件 + 右侧操作区；四个分页的总数始终显示在标签后。
  */
-export function NodeTabs() {
+export function NodeTabs({ counts, actions, className }: NodeTabsProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const [autoCounts, setAutoCounts] = useState<NodeTabCounts>({});
+
+  useEffect(() => {
+    let alive = true;
+    const count = (value: unknown) =>
+      Array.isArray(value) ? value.length : undefined;
+    void Promise.allSettled([
+      versionList(),
+      installedList(),
+      projectList(),
+      groupList(),
+    ]).then(([versions, installed, projects, groups]) => {
+      if (!alive) return;
+      setAutoCounts({
+        versions:
+          versions.status === 'fulfilled' ? count(versions.value) : undefined,
+        installed:
+          installed.status === 'fulfilled' ? count(installed.value) : undefined,
+        projects:
+          projects.status === 'fulfilled' ? count(projects.value) : undefined,
+        groups: groups.status === 'fulfilled' ? count(groups.value) : undefined,
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+
+  const mergedCounts: NodeTabCounts = { ...autoCounts, ...counts };
 
   return (
-    <div className='flex shrink-0 flex-wrap items-center gap-2 pt-2.5'>
-      <div
-        role='tablist'
-        aria-label={t('Versions')}
-        className='flex min-w-0 items-center gap-1'
-      >
-        {NODE_TABS.map(({ key, label, icon: Icon, path }) => {
+    <div
+      className={cn(
+        'flex shrink-0 flex-wrap items-center gap-2 pt-2.5',
+        className,
+      )}
+    >
+      <div role='tablist' aria-label={t('Versions')} className='nvmd-seg-tabs'>
+        {NODE_TABS.map(({ key, label, path }) => {
           const selected = pathname === path;
+          const value = mergedCounts[key];
           return (
             <Link
               key={key}
               to={path}
-              aria-label={t(label)}
+              role='tab'
+              aria-selected={selected}
               aria-current={selected ? 'page' : undefined}
+              aria-label={t(label)}
+              className={cn('nvmd-seg-tab', selected && 'on')}
             >
-              <Button
-                role='tab'
-                aria-selected={selected}
-                data-state={selected ? 'active' : 'inactive'}
-                variant='ghost'
-                size='sm'
-                className={cn(
-                  'h-7 min-w-11 gap-1.5 px-2 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
-                  selected
-                    ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                )}
-              >
-                <Icon className='size-4' strokeWidth={1.7} aria-hidden='true' />
-                {t(label)}
-              </Button>
+              {t(label)}
+              {typeof value === 'number' && (
+                <span className='nvmd-seg-count'>{value}</span>
+              )}
             </Link>
           );
         })}
       </div>
-      <div className='ml-auto shrink-0'>
-        <GlobalEnvironment />
+      <div className='ml-auto flex shrink-0 items-center gap-2'>
+        {actions ?? <GlobalEnvironment />}
       </div>
     </div>
   );

@@ -1,0 +1,1646 @@
+/* ============================================================
+   v3.2 application shell
+   224px grouped sidebar + persistent launcher + 54px topbar
+   + command palette. Ported from the design draft.
+   ============================================================ */
+
+/* 纯 CSS 氛围底：给玻璃面板与半透明卡片提供色彩层次，不占任何布局内边距 */
+.nvmd-home {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      58% 72% at 4% 100%,
+      color-mix(in srgb, var(--nv-accent) 62%, transparent),
+      transparent 64%
+    ),
+    radial-gradient(
+      44% 56% at 18% 34%,
+      color-mix(in srgb, #f2a066 52%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      54% 66% at 100% 0%,
+      color-mix(in srgb, #3f7cf2 64%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      42% 54% at 92% 98%,
+      color-mix(in srgb, #22bb9b 54%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      58% 68% at 46% 6%,
+      rgba(255, 255, 255, 0.72),
+      transparent 70%
+    ),
+    linear-gradient(140deg, #e9eef8 0%, #dae3f2 48%, #e8eef7 100%);
+}
+
+/* 细颗粒：压住大面积渐变的塑料感，让玻璃面更有质感 */
+.nvmd-home::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+html.dark .nvmd-home,
+html[data-theme='dark'] .nvmd-home {
+  background:
+    radial-gradient(
+      58% 72% at 4% 98%,
+      color-mix(in srgb, var(--nv-accent) 60%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      48% 60% at 16% 30%,
+      color-mix(in srgb, #b06430 44%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      54% 66% at 100% 0%,
+      color-mix(in srgb, #3f72e0 68%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      44% 56% at 92% 98%,
+      color-mix(in srgb, #199c7c 56%, transparent),
+      transparent 68%
+    ),
+    linear-gradient(140deg, #080b11 0%, #101622 50%, #0b0f17 100%);
+}
+
+html.dark .nvmd-home::before,
+html[data-theme='dark'] .nvmd-home::before {
+  opacity: 0.22;
+}
+
+.nvmd-home > .nvmd-app {
+  z-index: 1;
+}
+
+.nvmd-app {
+  position: relative;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  transition:
+    background 0.25s ease,
+    padding 0.25s ease,
+    gap 0.25s ease;
+}
+
+/* ---------- sidebar ---------- */
+.nvmd-sidebar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 12px 12px;
+  background: var(--glass-side);
+  border-right: 1px solid var(--line);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px)) saturate(1.3);
+  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px))
+    saturate(1.3);
+  transition:
+    background 0.25s ease,
+    border-radius 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.nvmd-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 16px;
+  flex: none;
+}
+
+.nvmd-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--nv-accent) 88%, #fff),
+    var(--nv-accent-strong)
+  );
+  color: var(--nv-accent-contrast);
+  box-shadow:
+    0 6px 14px -6px color-mix(in srgb, var(--nv-accent) 60%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.nvmd-brand-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
+.nvmd-brand-text {
+  min-width: 0;
+}
+
+.nvmd-brand-text strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.nvmd-brand-text span {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  color: var(--ink-3);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.nvmd-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-nav-label {
+  padding: 12px 9px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  flex: none;
+}
+
+.nvmd-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    box-shadow 0.16s;
+}
+
+.nvmd-nav-item svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ink-3);
+  transition:
+    color 0.16s,
+    transform 0.16s;
+}
+
+.nvmd-nav-item:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-nav-item:hover svg {
+  color: var(--ink-2);
+  transform: scale(1.07);
+}
+
+.nvmd-nav-item.active {
+  background: var(--nv-accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--nv-accent) 14%, transparent);
+}
+
+.nvmd-nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2.5px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 2px;
+  background: var(--nv-accent);
+}
+
+.nvmd-nav-item.active svg {
+  color: var(--nv-accent-strong);
+}
+
+.nvmd-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nvmd-nav-count {
+  margin-left: auto;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-nav-item.active .nvmd-nav-count {
+  color: var(--nv-accent-strong);
+}
+
+.nvmd-nav-pill {
+  margin-left: auto;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1.5px 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.nvmd-nav-item.active .nvmd-nav-pill {
+  background: color-mix(in srgb, var(--nv-accent) 16%, transparent);
+  color: var(--nv-accent-strong);
+}
+
+.nvmd-nav-spacer {
+  flex: 1;
+  min-height: 8px;
+}
+
+.nvmd-side-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 8px 4px;
+  flex: none;
+}
+
+.nvmd-update-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 9px;
+  flex: none;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: color-mix(
+    in oklab,
+    var(--card) calc(52% + var(--nvmd-card-alpha, 40) * 0.48%),
+    transparent
+  );
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s,
+    background 0.16s;
+}
+
+.nvmd-update-card:hover {
+  border-color: var(--line-2);
+  background: color-mix(
+    in oklab,
+    var(--card) calc(64% + var(--nvmd-card-alpha, 40) * 0.36%),
+    transparent
+  );
+}
+
+.nvmd-update-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
+}
+
+.nvmd-update-dot.available {
+  background: var(--nv-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nv-accent) 18%, transparent);
+}
+
+.nvmd-update-dot.idle {
+  background: var(--ink-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.nvmd-update-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.nvmd-update-text strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-update-text span {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-update-card svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---------- content column ---------- */
+.nvmd-content {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-content);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px)) saturate(1.28);
+  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px))
+    saturate(1.28);
+  transition: background 0.25s ease;
+}
+
+html.dark .nvmd-sidebar,
+html[data-theme='dark'] .nvmd-sidebar {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+html.dark .nvmd-content,
+html[data-theme='dark'] .nvmd-content {
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* persistent launcher bar */
+.nvmd-launcher {
+  position: relative;
+  z-index: 20;
+  height: 46px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 18px;
+}
+
+.nvmd-launcher-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 9px;
+  margin-right: 1px;
+  flex: none;
+  border-right: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.nvmd-pinned-apps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 16px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+}
+
+.nvmd-pinned-apps::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    box-shadow 0.14s;
+}
+
+.nvmd-pinned:hover {
+  background: color-mix(
+    in oklab,
+    var(--card) calc(50% + var(--nvmd-card-alpha, 40) * 0.5%),
+    transparent
+  );
+  box-shadow:
+    0 1px 2px rgba(16, 20, 30, 0.07),
+    0 0 0 1px var(--line);
+}
+
+.nvmd-pinned:active {
+  transform: translateY(1px);
+}
+
+.nvmd-pin-ico,
+.nvmd-p-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s;
+}
+
+.nvmd-pin-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 9.5px;
+}
+
+.nvmd-p-tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.nvmd-pin-ico.nvmd-tile-img,
+.nvmd-p-tile.nvmd-tile-img,
+.nvmd-p-tile.plain {
+  color: var(--ink-2);
+  box-shadow: none;
+}
+
+.nvmd-tile-img img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+.nvmd-pinned:hover .nvmd-pin-ico {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 10px -4px rgba(0, 0, 0, 0.35);
+}
+
+.nvmd-pin-name {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: color 0.14s;
+}
+
+.nvmd-pinned:hover .nvmd-pin-name {
+  color: var(--ink);
+}
+
+.nvmd-pinned kbd {
+  display: none;
+}
+
+.nvmd-search-box {
+  position: relative;
+  width: 236px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 7px 0 11px;
+  color: var(--ink-3);
+  font-size: 12px;
+  transition:
+    border-color 0.16s,
+    background 0.16s,
+    color 0.16s,
+    box-shadow 0.16s;
+  height: 100%;
+}
+
+.nvmd-search-box:hover {
+}
+
+.nvmd-search-box:focus-within {
+}
+
+.nvmd-search-box > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.nvmd-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.nvmd-search-input::placeholder {
+  color: var(--ink-3);
+}
+
+.nvmd-search-input:focus-visible {
+  outline: 0;
+}
+
+.nvmd-search-kbd {
+  flex: none;
+  pointer-events: none;
+}
+
+.nvmd-search-drop {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 60;
+  width: min(460px, calc(100vw - 100px));
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: color-mix(
+    in oklab,
+    var(--card) calc(76% + var(--nvmd-card-alpha, 40) * 0.24%),
+    transparent
+  );
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  box-shadow:
+    0 24px 60px -18px rgba(10, 14, 24, 0.5),
+    0 8px 20px -10px rgba(10, 14, 24, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: nvmd-search-drop-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+}
+
+@keyframes nvmd-search-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* topbar */
+.nvmd-topbar {
+  height: 54px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nvmd-topbar-title {
+  min-width: 0;
+}
+
+.nvmd-topbar-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-topbar-title p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-launcher-theme {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.nvmd-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+}
+
+.nvmd-icon-btn:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+
+.nvmd-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.nvmd-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-theme='light'] .nvmd-only-dark {
+  display: none;
+}
+
+html[data-theme='dark'] .nvmd-only-light {
+  display: none;
+}
+
+/* pages */
+.nvmd-pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.nvmd-page {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 24px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.nvmd-page::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nvmd-page::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+
+/* ---------- launcher search results dropdown ---------- */
+.nvmd-search-drop .nvmd-p-body {
+  padding: 7px;
+  max-height: min(410px, calc(100dvh - 200px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.nvmd-search-drop .nvmd-p-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nvmd-search-drop .nvmd-p-body::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+
+.nvmd-p-label {
+  padding: 8px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink-3);
+}
+
+.nvmd-p-group + .nvmd-p-group .nvmd-p-label {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-p-group:first-child .nvmd-p-label {
+  margin-top: 0;
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.nvmd-p-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+}
+
+.nvmd-p-row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.nvmd-p-row.on {
+  background: var(--nv-accent-soft);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--nv-accent) 18%, transparent);
+}
+
+.nvmd-p-row.on kbd {
+  border-color: color-mix(in srgb, var(--nv-accent) 30%, var(--line));
+  color: var(--nv-accent-strong);
+  background: color-mix(in srgb, var(--nv-accent-soft) 70%, var(--card));
+}
+
+.nvmd-p-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.nvmd-p-text strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-p-text span {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-p-row kbd {
+  flex: none;
+}
+
+.nvmd-p-empty {
+  padding: 22px 12px 26px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 960px) {
+  .nvmd-topbar {
+    padding: 0 14px 0 18px;
+    gap: 10px;
+  }
+
+  .nvmd-app {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .nvmd-brand-text,
+  .nvmd-nav-label,
+  .nvmd-nav-name,
+  .nvmd-nav-count,
+  .nvmd-nav-pill,
+  .nvmd-update-text {
+    display: none;
+  }
+
+  .nvmd-brand-row {
+    padding: 2px 2px 12px;
+    justify-content: center;
+  }
+
+  .nvmd-nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .nvmd-nav-item.active::before {
+    left: 2px;
+  }
+
+  .nvmd-update-card {
+    justify-content: center;
+    padding: 8px 0;
+  }
+
+  .nvmd-update-dot {
+    margin-left: 0;
+  }
+
+  .nvmd-pinned kbd {
+    display: none;
+  }
+
+  .nvmd-launcher-label {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .nvmd-topbar {
+    padding: 0 10px 0 14px;
+    gap: 8px;
+  }
+
+  .nvmd-search-box {
+    width: 148px;
+  }
+
+  .nvmd-search-kbd {
+    display: none;
+  }
+
+  .nvmd-search-drop {
+    width: min(360px, calc(100vw - 84px));
+  }
+
+  .nvmd-page {
+    padding: 14px 14px 18px;
+  }
+}
+
+/* ---------- bookmarks: full-width search + curved bottom dock ---------- */
+.nvmd-page--bookmark {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 0;
+  overflow: hidden;
+}
+
+.nvmd-bookmarks-header {
+  width: 100%;
+  padding-top: 0;
+}
+
+.nvmd-bookmark-search {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+}
+
+/* 搜索框外扩的一圈主题色光晕：平时收着，聚焦时亮起来，有种浮在页面上方的感觉 */
+.nvmd-bookmark-search::before {
+  content: '';
+  position: absolute;
+  inset: 8px 14px -4px;
+  z-index: 0;
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      58% 140% at 16% 0%,
+      color-mix(in srgb, var(--nv-accent) 34%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      52% 140% at 88% 100%,
+      color-mix(in srgb, var(--nv-accent) 22%, transparent),
+      transparent 72%
+    );
+  filter: blur(20px);
+  opacity: 0.55;
+  pointer-events: none;
+  transition:
+    opacity 0.24s ease,
+    transform 0.24s ease;
+}
+
+.nvmd-bookmark-search:focus-within::before {
+  opacity: 1;
+  transform: scale(1.012);
+}
+
+.nvmd-bookmark-search-input {
+  position: relative;
+  z-index: 1;
+  height: 48px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 68%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 74%, transparent) 0%,
+    color-mix(in oklab, var(--card) 54%, transparent) 100%
+  );
+  padding: 0 2.75rem 0 8.75rem;
+  font-size: 13.5px;
+  font-weight: 450;
+  color: var(--ink);
+  box-shadow:
+    0 14px 30px -24px rgba(15, 18, 28, 0.5),
+    0 2px 6px -4px rgba(15, 18, 28, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+html.dark .nvmd-bookmark-search-input,
+html[data-theme='dark'] .nvmd-bookmark-search-input {
+  box-shadow:
+    0 16px 34px -24px rgba(0, 0, 0, 0.8),
+    0 2px 8px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nvmd-bookmark-search-input::placeholder {
+  color: var(--ink-3);
+}
+
+.nvmd-bookmark-search-input:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--nv-accent) 34%, var(--line-2));
+  box-shadow:
+    0 16px 34px -24px rgba(15, 18, 28, 0.54),
+    0 3px 8px -4px rgba(15, 18, 28, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+html.dark .nvmd-bookmark-search-input:hover,
+html[data-theme='dark'] .nvmd-bookmark-search-input:hover {
+  box-shadow:
+    0 18px 38px -24px rgba(0, 0, 0, 0.86),
+    0 3px 10px -4px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.nvmd-bookmark-search-input:focus,
+.nvmd-bookmark-search-input:focus-visible {
+  outline: none;
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--nv-accent) 52%, transparent);
+  box-shadow:
+    0 16px 34px -24px
+      color-mix(in srgb, var(--nv-accent) 30%, rgba(15, 18, 28, 0.42)),
+    0 3px 8px -4px rgba(15, 18, 28, 0.16),
+    0 0 0 3px color-mix(in srgb, var(--nv-accent) 13%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+/* 引擎切换：融进搜索框的幽灵按钮，不再额外浮一块白药丸 */
+.nvmd-bookmark-engine {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  max-width: 7.5rem;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.nvmd-bookmark-engine:hover,
+.nvmd-bookmark-engine[data-popup-open] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-bookmark-engine-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-bookmark-engine svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* 收藏面板：一层能透出氛围底的玻璃，卡片与面板不再白叠白 */
+.nvmd-bookmark-card {
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    color-mix(in oklab, var(--card) 86%, var(--panel-3)) 100%
+  );
+  border: 1px solid color-mix(in oklab, var(--line-2) 48%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 22px -16px rgba(15, 18, 28, 0.45),
+    0 2px 4px -2px rgba(15, 18, 28, 0.12);
+}
+
+.nvmd-bookmark-card:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 18px 30px -18px rgba(15, 18, 28, 0.5),
+    0 4px 8px -4px rgba(15, 18, 28, 0.18);
+}
+
+html.dark .nvmd-bookmark-card,
+html[data-theme='dark'] .nvmd-bookmark-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 92%, #ffffff 8%) 0%,
+    color-mix(in oklab, var(--card) 86%, var(--panel-3)) 100%
+  );
+  border-color: color-mix(in oklab, var(--line-2) 85%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 24px -16px rgba(0, 0, 0, 0.7);
+}
+
+html.dark .nvmd-bookmark-card:hover,
+html[data-theme='dark'] .nvmd-bookmark-card:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 20px 32px -18px rgba(0, 0, 0, 0.78);
+}
+
+.nvmd-bookmarks-panel {
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 52%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.56) 0%,
+      rgba(255, 255, 255, 0.16) 120px,
+      transparent 260px
+    ),
+    linear-gradient(
+      115deg,
+      color-mix(in oklab, var(--card) 46%, transparent) 0%,
+      color-mix(in oklab, var(--card) 30%, transparent) 100%
+    );
+  box-shadow:
+    0 26px 58px -38px rgba(15, 18, 28, 0.58),
+    0 2px 6px -4px rgba(15, 18, 28, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+}
+
+html.dark .nvmd-bookmarks-panel,
+html[data-theme='dark'] .nvmd-bookmarks-panel {
+  border-color: color-mix(in srgb, var(--line-2) 82%, transparent);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, transparent 140px),
+    linear-gradient(
+      115deg,
+      color-mix(in oklab, var(--card) 46%, transparent) 0%,
+      color-mix(in oklab, var(--card) 32%, transparent) 100%
+    );
+  box-shadow:
+    0 28px 62px -38px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nvmd-bookmarks-panel[data-empty='true'] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 底部固定导航：圆弧收小、贴底，不再像一整块大圆角卡 */
+.nvmd-bookmarks-dock {
+  position: relative;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  border-top: 1px solid color-mix(in oklab, var(--line-2) 58%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 46%, transparent),
+    color-mix(in oklab, var(--panel) 68%, transparent)
+  );
+  box-shadow:
+    0 -14px 32px -26px rgba(15, 18, 28, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+html.dark .nvmd-bookmarks-dock,
+html[data-theme='dark'] .nvmd-bookmarks-dock {
+  box-shadow:
+    0 -16px 36px -26px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nvmd-bookmarks-dock.is-over {
+  border-top-color: color-mix(in srgb, var(--nv-accent) 48%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--nv-accent-soft) 52%, var(--card) 78%),
+    color-mix(in oklab, var(--panel) 92%, transparent)
+  );
+  box-shadow:
+    0 -16px 42px -20px color-mix(in srgb, var(--nv-accent) 40%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+@media (max-width: 680px) {
+  .nvmd-bookmark-search-input {
+    height: 44px;
+    padding-left: 8.25rem;
+    font-size: 13px;
+  }
+}
+
+/* ---------- node page: segmented tabs + hero cards + toolbar ---------- */
+.nvmd-seg-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 52%, transparent);
+  background: color-mix(in oklab, var(--card) 42%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 18px -16px rgba(15, 18, 28, 0.45);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+html.dark .nvmd-seg-tabs,
+html[data-theme='dark'] .nvmd-seg-tabs {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 18px -16px rgba(0, 0, 0, 0.6);
+}
+
+.nvmd-seg-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.nvmd-seg-tab:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.nvmd-seg-tab.on {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px rgba(15, 20, 35, 0.14),
+    0 0 0 1px var(--line);
+}
+
+.nvmd-seg-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-seg-tab.on .nvmd-seg-count {
+  color: var(--nv-accent-strong);
+}
+
+.nvmd-node-hero {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 12px;
+}
+
+.nvmd-current-card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--nv-accent) 30%, var(--line));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0) 46%
+    ),
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--nv-accent-soft) 88%, var(--card)) 0%,
+      color-mix(in srgb, var(--nv-accent-soft) 34%, var(--card)) 48%,
+      color-mix(in oklab, var(--card) 78%, transparent) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.66),
+    0 22px 42px -30px rgba(15, 18, 28, 0.6),
+    0 4px 10px -6px rgba(15, 18, 28, 0.16);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+html.dark .nvmd-current-card,
+html[data-theme='dark'] .nvmd-current-card {
+  border-color: color-mix(in srgb, var(--nv-accent) 30%, var(--line-2));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0) 46%
+    ),
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--nv-accent-soft) 88%, var(--card)) 0%,
+      color-mix(in srgb, var(--nv-accent-soft) 28%, var(--card)) 48%,
+      color-mix(in oklab, var(--card) 72%, transparent) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 24px 46px -30px rgba(0, 0, 0, 0.85),
+    0 4px 12px -8px rgba(0, 0, 0, 0.55);
+}
+
+.nvmd-current-card::after {
+  content: '';
+  position: absolute;
+  top: -76px;
+  right: -56px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--nv-accent) 26%, transparent),
+    transparent 68%
+  );
+  pointer-events: none;
+}
+
+.nvmd-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.nvmd-status-pill i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ok) 18%, transparent);
+}
+
+.nvmd-tag-lts {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--nv-accent) 12%, transparent);
+  color: var(--nv-accent-strong);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.nvmd-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 15px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 52%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0.1) 52%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    color-mix(in oklab, var(--card) 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 18px 36px -28px rgba(15, 18, 28, 0.55),
+    0 3px 8px -6px rgba(15, 18, 28, 0.16);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+html.dark .nvmd-stat-card,
+html[data-theme='dark'] .nvmd-stat-card {
+  border-color: color-mix(in oklab, var(--line-2) 78%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.02) 50%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    color-mix(in oklab, var(--card) 62%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 20px 40px -28px rgba(0, 0, 0, 0.8),
+    0 4px 10px -6px rgba(0, 0, 0, 0.5);
+}
+
+/* 主版本小卡：独立玻璃面 + 明确描边和投影，别融进页面底色 */
+.nvmd-node-card,
+.nvmd-panel-card {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 60%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.78) 0%,
+      rgba(255, 255, 255, 0.4) 40%,
+      rgba(255, 255, 255, 0.14) 100%
+    ),
+    color-mix(in oklab, var(--card) 58%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.74),
+    0 16px 30px -24px rgba(15, 18, 28, 0.55),
+    0 4px 9px -6px rgba(15, 18, 28, 0.18);
+  backdrop-filter: blur(16px) saturate(1.18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.nvmd-node-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--nv-accent) 36%, var(--line-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 24px 38px -24px rgba(15, 18, 28, 0.55),
+    0 8px 16px -10px rgba(15, 18, 28, 0.22);
+}
+
+html.dark .nvmd-node-card,
+html[data-theme='dark'] .nvmd-node-card,
+html.dark .nvmd-panel-card,
+html[data-theme='dark'] .nvmd-panel-card {
+  border-color: color-mix(in oklab, var(--line-2) 82%, transparent);
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(255, 255, 255, 0.035) 42%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    color-mix(in oklab, var(--card) 68%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 20px 36px -24px rgba(0, 0, 0, 0.78),
+    0 5px 12px -7px rgba(0, 0, 0, 0.5);
+}
+
+html.dark .nvmd-node-card:hover,
+html[data-theme='dark'] .nvmd-node-card:hover {
+  border-color: color-mix(in srgb, var(--nv-accent) 42%, var(--line-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 26px 42px -24px rgba(0, 0, 0, 0.85),
+    0 8px 16px -10px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvmd-node-card {
+    transition: none;
+  }
+
+  .nvmd-node-card:hover {
+    transform: none;
+  }
+}
+
+/* 当前/拖拽态的强调卡片 */
+.nvmd-node-card.is-current {
+  border-color: color-mix(in srgb, var(--nv-accent) 40%, var(--line-2));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.6) 0%,
+      rgba(255, 255, 255, 0.2) 42%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--nv-accent-soft) 82%, var(--card)) 0%,
+      color-mix(in srgb, var(--nv-accent-soft) 30%, var(--card)) 54%,
+      color-mix(in oklab, var(--card) 74%, transparent) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 18px 34px -24px
+      color-mix(in srgb, var(--nv-accent) 38%, rgba(15, 18, 28, 0.45)),
+    0 4px 10px -6px rgba(15, 18, 28, 0.16);
+}
+
+.nvmd-node-card.is-dragging {
+  opacity: 0.82;
+  transform: none;
+  border-color: color-mix(in srgb, var(--nv-accent) 42%, var(--line-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 10px 20px -12px rgba(15, 18, 28, 0.35),
+    0 0 0 2px color-mix(in srgb, var(--nv-accent) 22%, transparent);
+}
+
+html.dark .nvmd-node-card.is-current,
+html[data-theme='dark'] .nvmd-node-card.is-current {
+  border-color: color-mix(in srgb, var(--nv-accent) 46%, var(--line-2));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(255, 255, 255, 0.03) 42%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--nv-accent-soft) 86%, var(--card)) 0%,
+      color-mix(in srgb, var(--nv-accent-soft) 28%, var(--card)) 54%,
+      color-mix(in oklab, var(--card) 76%, transparent) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 20px 38px -24px
+      color-mix(in srgb, var(--nv-accent) 28%, rgba(0, 0, 0, 0.8)),
+    0 5px 12px -7px rgba(0, 0, 0, 0.5);
+}
+
+html.dark .nvmd-node-card.is-dragging,
+html[data-theme='dark'] .nvmd-node-card.is-dragging {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 22px -12px rgba(0, 0, 0, 0.6),
+    0 0 0 2px color-mix(in srgb, var(--nv-accent) 28%, transparent);
+}
+
+/* 卡片底部计数做成小框，信息层级更清楚 */
+.nvmd-node-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--card) 42%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line-2) 42%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+html.dark .nvmd-node-chip,
+html[data-theme='dark'] .nvmd-node-chip {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.nvmd-stat-ico {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent-strong);
+}
+
+.nvmd-stat-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 860px) {
+  .nvmd-node-hero {
+    grid-template-columns: 1fr;
+  }
+}

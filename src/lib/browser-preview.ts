@@ -13,6 +13,7 @@ import {
 } from '@tauri-apps/api/mocks';
 
 import { Closer, NavPosition, SystemTheme, Themes } from '@/types';
+import { APP_VERSION } from './app-version';
 import {
   APPEARANCE_EVENT,
   applyAppearance,
@@ -47,12 +48,28 @@ const systemTheme = () =>
     ? SystemTheme.Dark
     : SystemTheme.Light;
 
+let previewMaximized = false;
+
 /** 只读命令：桌面端没跑时的兜底（dev 中间件直读文件，再不行给空数据） */
 const readOnly: Record<string, () => unknown> = {
   read_settings: () => settings,
   get_system_theme: systemTheme,
   'plugin:window|theme': systemTheme,
   'plugin:window|set_theme': () => null,
+  'plugin:window|is_maximized': () => previewMaximized,
+  'plugin:window|toggle_maximize': () => {
+    previewMaximized = !previewMaximized;
+    return null;
+  },
+  'plugin:window|maximize': () => {
+    previewMaximized = true;
+    return null;
+  },
+  'plugin:window|unmaximize': () => {
+    previewMaximized = false;
+    return null;
+  },
+  'plugin:app|version': () => APP_VERSION,
   'plugin:updater|check': () => null,
   launcher_overview: () => overview,
   panel_mode: () => false,
@@ -90,8 +107,6 @@ const readOnly: Record<string, () => unknown> = {
     ({ current: '', default: '' }) satisfies Nvmd.DataDirInfo,
   shortcut_status: () => null,
   install_tasks: () => [],
-  background_video_list: () => [],
-  background_cover_fill: () => [],
 };
 
 /** 浏览器窗口自己的界面状态，不去问后端（问桌面端会返回它自己的窗口形态） */
@@ -175,7 +190,7 @@ export async function installBrowserPreview() {
   // 外部浏览器预览标记：面板进出场动画只属于桌面端托盘/快捷键唤起，这里跳过
   document.documentElement.dataset.nvmdPreview = 'true';
 
-  // 主题/背景/飘雪等外观配置存在 webview 的 localStorage 里，浏览器这边独立一份；
+  // 主题/面板效果/飘雪等外观配置存在 webview 的 localStorage 里，浏览器这边独立一份；
   // 渲染前先取桌面端快照落盘，主题页选中的配置才和软件里一致
   let prefsReady = false;
   try {
@@ -209,7 +224,7 @@ export async function installBrowserPreview() {
     navigator.userAgent.includes('Windows') ? 'windows' : 'linux',
   );
 
-  // 本地文件（背景封面/本地背景视频）改走 dev 中间件，浏览器才读得到
+  // 本地文件改走 dev 中间件，浏览器才读得到
   const internals = (
     window as unknown as {
       __TAURI_INTERNALS__?: {

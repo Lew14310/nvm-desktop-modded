@@ -592,7 +592,7 @@ export const Component: React.FC = () => {
     <div className='flex h-full min-h-0 gap-3'>
       {/* 左栏：标题 + 搜索 + 摘要列表 + 底部状态。卡片走和收藏夹同一套玻璃底
           （bg-card/70 + backdrop-blur），壁纸透上来才跟主题一致 */}
-      <aside className='flex min-h-0 w-32 shrink-0 flex-col rounded-lg border border-border/50 bg-card/70 backdrop-blur-xl'>
+      <aside className='nvmd-panel-card flex min-h-0 w-32 shrink-0 flex-col'>
         <div className='flex h-10 items-center gap-1 px-2'>
           <span className='truncate text-xs font-semibold'>
             {t('Memo-Title')}
@@ -640,9 +640,10 @@ export const Component: React.FC = () => {
               type='button'
               onClick={() => void selectMemo(memo.name)}
               className={cn(
-                'flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors',
-                'hover:bg-background/60',
-                active === memo.name && 'bg-background shadow-sm',
+                'flex w-full flex-col gap-0.5 px-2 py-1.5 text-left',
+                active === memo.name
+                  ? 'nvmd-node-card is-current'
+                  : 'nvmd-node-card',
               )}
             >
               <span className='w-full truncate text-xs font-medium'>
@@ -687,7 +688,7 @@ export const Component: React.FC = () => {
         </div>
       </aside>
 
-      <section className='relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/50 bg-card/70 backdrop-blur-xl'>
+      <section className='nvmd-panel-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
         <div className='flex h-10 shrink-0 items-center gap-1 px-2'>
           {renaming ? (
             <input

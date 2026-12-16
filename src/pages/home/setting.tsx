@@ -1,5 +1,4 @@
 import { useInstallTasks } from '@/components/install-tasks';
-import { PageHeader } from '@/components/page-header';
 import { isInstallActive } from '@/lib/install-tasks';
 import {
   AutoComplete,
@@ -549,11 +548,6 @@ export function SettingBody({ onSaved }: { onSaved?: () => void }) {
     ];
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={SettingsIcon}
-        title={t('Setting')}
-        description={t('Setting-Desc')}
-      />
       <SettingTabs />
       <div
         ref={drawerContent}

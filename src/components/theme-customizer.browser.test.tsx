@@ -27,7 +27,7 @@ for (const [width, height, fontSize] of [
     try {
       await screen.getByRole('button', { name: 'Theme', exact: true }).click();
       await expect
-        .element(screen.getByRole('button', { name: 'Claude', exact: true }))
+        .element(screen.getByRole('button', { name: 'Amber', exact: true }))
         .toBeVisible();
       const panel = document.querySelector<HTMLElement>(
         '[data-slot="drawer-content"]',

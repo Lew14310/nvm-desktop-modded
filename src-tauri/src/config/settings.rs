@@ -50,9 +50,6 @@ pub struct UiPreferences {
     /// corner radius, e.g. `0`, `0.45rem`, `0.625rem`, `0.875rem`
     pub radius: Option<String>,
 
-    /// background video on/off
-    pub background_enabled: Option<bool>,
-
     /// panel opacity 0-100
     pub panel_alpha: Option<u8>,
 
@@ -77,7 +74,6 @@ impl UiPreferences {
         merge!(base_color);
         merge!(theme);
         merge!(radius);
-        merge!(background_enabled);
         merge!(panel_alpha);
         merge!(card_alpha);
         merge!(blur);

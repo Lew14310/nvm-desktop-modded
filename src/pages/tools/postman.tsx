@@ -261,7 +261,7 @@ export function PostmanTool() {
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-2'>
       {/* 地址栏 */}
-      <div className='flex shrink-0 items-center gap-1.5 rounded-xl bg-surface-35 p-1.5'>
+      <div className='flex shrink-0 items-center gap-1.5 nvmd-panel-card p-1.5'>
         <Select
           items={HTTP_METHODS.map((item) => ({ value: item, label: item }))}
           value={method}
@@ -309,7 +309,7 @@ export function PostmanTool() {
 
       <div className='grid min-h-0 flex-1 grid-cols-2 gap-2'>
         {/* 请求 */}
-        <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+        <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
           <header className='flex shrink-0 items-center gap-1 px-2 py-1.5'>
             {REQUEST_TABS.map((tab) => (
               <button
@@ -428,7 +428,7 @@ export function PostmanTool() {
         </div>
 
         {/* 响应 */}
-        <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+        <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
           <header className='flex shrink-0 items-center gap-1.5 px-2 py-1.5'>
             {response ? (
               <>

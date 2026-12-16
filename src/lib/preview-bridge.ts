@@ -69,7 +69,7 @@ async function post(path: string, body: unknown) {
   });
 }
 
-/** 把桌面端当前的主题/背景/飘雪配置整份交给中间件，供浏览器预览使用 */
+/** 把桌面端当前的主题/面板效果/飘雪配置整份交给中间件，供浏览器预览使用 */
 async function seedAppearance() {
   try {
     await fetch(`${prefsBase}/seed`, {

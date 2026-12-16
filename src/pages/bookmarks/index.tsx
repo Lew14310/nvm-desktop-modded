@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   LoaderCircle,
   Pencil,
-  Pin,
   Plus,
   Search,
   Star,
@@ -78,9 +77,12 @@ export const Component: React.FC = () => {
   const [query, setQuery] = useState('');
 
   const [engines, setEngines] = useState<SearchEngine[]>(loadEngines);
-  const [engineId, setEngineId] = useState(() =>
-    loadEngineId(loadEngines()[0]?.id ?? ''),
-  );
+  const [engineId, setEngineId] = useState(() => {
+    const list = loadEngines();
+    const fallback =
+      list.find((engine) => engine.id === 'baidu')?.id ?? list[0]?.id ?? '';
+    return loadEngineId(fallback);
+  });
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Nvmd.Bookmark | null>(null);
@@ -455,309 +457,296 @@ export const Component: React.FC = () => {
   );
 
   return (
-    <div className='flex h-full min-h-0 flex-col'>
-      {/* 搜索页专属：输入框保持 44px 的醒目尺寸，不跟随页头收窄 */}
-      <header className='nvmd-bookmarks-header shrink-0 pt-3'>
-        <form
-          className='flex items-center gap-2'
-          onSubmit={(event) => {
-            event.preventDefault();
-            runSearch();
-          }}
-        >
-          <div className='relative min-w-0 flex-1'>
-            {/* 引擎切换浮在输入框左侧内部，点一下下拉切换 */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type='button'
-                    title={t('Bookmark-Engine-Title')}
-                    className='absolute top-1/2 left-2 z-10 flex h-8 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-md bg-muted/70 pr-2 pl-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
-                  >
-                    <span
-                      className='grid size-[18px] shrink-0 place-items-center overflow-hidden rounded-full text-[9px] font-bold text-white ring-1 ring-black/10'
-                      style={{ backgroundColor: activeEngine?.color }}
+    <div className='nvmd-bookmarks-page flex h-full min-h-0 flex-col'>
+      <div className='flex min-h-0 flex-1 flex-col px-5 pb-4 sm:px-6'>
+        {/* 搜索栏：通栏铺满，浮起一层玻璃与光晕 */}
+        <header className='nvmd-bookmarks-header shrink-0'>
+          <form
+            className='flex w-full items-center'
+            onSubmit={(event) => {
+              event.preventDefault();
+              runSearch();
+            }}
+          >
+            <div className='nvmd-bookmark-search relative w-full'>
+              {/* 引擎切换浮在输入框左侧内部，点一下下拉切换 */}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <button
+                      type='button'
+                      title={t('Bookmark-Engine-Title')}
+                      className='nvmd-bookmark-engine'
                     >
-                      {activeEngine?.icon ? (
-                        <img
-                          src={activeEngine.icon}
-                          alt=''
-                          className='size-full object-contain'
-                          referrerPolicy='no-referrer'
-                        />
-                      ) : (
-                        (activeEngine?.name || '?').slice(0, 1).toUpperCase()
+                      <span className='nvmd-bookmark-engine-name'>
+                        {activeEngine?.name}
+                      </span>
+                      <ChevronDown
+                        className='size-3 text-muted-foreground'
+                        aria-hidden='true'
+                      />
+                    </button>
+                  }
+                />
+                <DropdownMenuContent align='start' className='w-44'>
+                  {engines.map((engine) => (
+                    <DropdownMenuItem
+                      key={engine.id}
+                      onClick={() => setEngineId(engine.id)}
+                    >
+                      <span
+                        className='grid size-4 shrink-0 place-items-center overflow-hidden rounded-full text-[8px] font-bold text-white'
+                        style={{ backgroundColor: engine.color }}
+                      >
+                        {(engine.name || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className='flex-1 truncate'>{engine.name}</span>
+                      {engine.id === activeEngine?.id && (
+                        <Check className='size-3.5' aria-hidden='true' />
                       )}
-                    </span>
-                    <span className='max-w-20 truncate'>
-                      {activeEngine?.name}
-                    </span>
-                    <ChevronDown
-                      className='size-3 text-muted-foreground'
-                      aria-hidden='true'
-                    />
-                  </button>
-                }
-              />
-              <DropdownMenuContent align='start' className='w-44'>
-                {engines.map((engine) => (
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    key={engine.id}
-                    onClick={() => setEngineId(engine.id)}
+                    onClick={() => {
+                      setEngineEditing(activeEngine);
+                      setEngineOpen(true);
+                    }}
                   >
-                    <span
-                      className='grid size-4 shrink-0 place-items-center overflow-hidden rounded-full text-[8px] font-bold text-white'
-                      style={{ backgroundColor: engine.color }}
-                    >
-                      {(engine.name || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className='flex-1 truncate'>{engine.name}</span>
-                    {engine.id === activeEngine?.id && (
-                      <Check className='size-3.5' aria-hidden='true' />
-                    )}
+                    <Pencil className='size-3.5' aria-hidden='true' />
+                    {t('Bookmark-Edit')}
                   </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => {
-                    setEngineEditing(activeEngine);
-                    setEngineOpen(true);
-                  }}
-                >
-                  <Pencil className='size-3.5' aria-hidden='true' />
-                  {t('Bookmark-Edit')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setEngineEditing(null);
-                    setEngineOpen(true);
-                  }}
-                >
-                  <Plus className='size-3.5' aria-hidden='true' />
-                  {t('Bookmark-Engine-Add')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setEngineEditing(null);
+                      setEngineOpen(true);
+                    }}
+                  >
+                    <Plus className='size-3.5' aria-hidden='true' />
+                    {t('Bookmark-Engine-Add')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Bookmark-Search-Placeholder')}
-              aria-label={t('Bookmark-Search-Placeholder')}
-              className='h-11 rounded-lg border-border/60 bg-card/70 pr-10 pl-[9rem] text-sm shadow-xs transition-colors focus-visible:bg-card'
-            />
-            {query && (
-              <button
-                type='button'
-                aria-label={t('Cancel')}
-                onClick={() => setQuery('')}
-                className='absolute top-1/2 right-3 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
-              >
-                <X className='size-3.5' aria-hidden='true' />
-              </button>
-            )}
-          </div>
-        </form>
-      </header>
-
-      {/* 卡片本身就是滚动边界：标题行钉在上面，只有下面的磁贴网格滚动 */}
-      <div className='flex min-h-0 flex-1 flex-col pt-4'>
-        <div
-          className={cn(
-            'nvmd-bookmarks-panel flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-card/40 p-3 shadow-xs',
-            !items.length &&
-              'border-transparent bg-transparent p-0 shadow-none',
-          )}
-        >
-          {loading ? (
-            <div className='flex h-32 items-center justify-center gap-2 text-xs text-muted-foreground'>
-              <LoaderCircle
-                className='size-3.5 animate-spin motion-reduce:animate-none'
-                aria-hidden='true'
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('Bookmark-Search-Placeholder')}
+                aria-label={t('Bookmark-Search-Placeholder')}
+                className='nvmd-bookmark-search-input'
               />
-              {t('Bookmark-Loading')}
-            </div>
-          ) : !items.length ? (
-            <div className='mx-auto mt-4 flex max-w-sm flex-col items-center gap-4 rounded-2xl border border-dashed border-border/70 bg-card/40 px-6 py-10 text-center'>
-              <span className='grid size-12 place-items-center rounded-2xl bg-muted/70 text-muted-foreground'>
-                <Star className='size-5' aria-hidden='true' />
-              </span>
-              <div className='space-y-1.5'>
-                <p className='text-sm font-medium text-foreground'>
-                  {t('Bookmark-Empty')}
-                </p>
-                <p className='text-xs leading-5 text-muted-foreground'>
-                  {t('Bookmark-Empty-Hint')}
-                </p>
-              </div>
-              <div className='flex items-center gap-2'>
-                <Button
-                  onClick={() => {
-                    setEditing(null);
-                    setEditorOpen(true);
-                  }}
+              {query && (
+                <button
+                  type='button'
+                  aria-label={t('Cancel')}
+                  onClick={() => setQuery('')}
+                  className='absolute top-1/2 right-4 z-20 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
                 >
-                  <Plus className='size-3.5' aria-hidden='true' />
-                  {t('Bookmark-Add')}
-                </Button>
-                <Button variant='outline' onClick={() => setImportOpen(true)}>
-                  <Download className='size-3.5' aria-hidden='true' />
-                  {t('Bookmark-Import')}
-                </Button>
-              </div>
+                  <X className='size-3.5' aria-hidden='true' />
+                </button>
+              )}
             </div>
-          ) : (
-            <>
-              <div className='mb-3 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
-                <div className='flex min-w-0 items-center gap-2'>
-                  <span className='truncate text-sm font-semibold text-foreground'>
-                    {t('Bookmark-All')}
-                  </span>
-                  <span className='rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground'>
-                    {items.length}
-                  </span>
+          </form>
+        </header>
+
+        {/* 卡片本身就是滚动边界：标题行钉在上面，只有下面的磁贴网格滚动 */}
+        <div className='flex min-h-0 flex-1 flex-col pt-4'>
+          <div
+            data-empty={!items.length}
+            className={cn(
+              'nvmd-bookmarks-panel flex min-h-0 flex-1 flex-col p-3',
+              !items.length && 'p-0',
+            )}
+          >
+            {loading ? (
+              <div className='flex h-32 items-center justify-center gap-2 text-xs text-muted-foreground'>
+                <LoaderCircle
+                  className='size-3.5 animate-spin motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
+                {t('Bookmark-Loading')}
+              </div>
+            ) : !items.length ? (
+              <div className='mx-auto mt-4 flex max-w-sm flex-col items-center gap-4 rounded-2xl border border-dashed border-border/70 bg-card/40 px-6 py-10 text-center'>
+                <span className='grid size-12 place-items-center rounded-2xl bg-muted/70 text-muted-foreground'>
+                  <Star className='size-5' aria-hidden='true' />
+                </span>
+                <div className='space-y-1.5'>
+                  <p className='text-sm font-medium text-foreground'>
+                    {t('Bookmark-Empty')}
+                  </p>
+                  <p className='text-xs leading-5 text-muted-foreground'>
+                    {t('Bookmark-Empty-Hint')}
+                  </p>
+                </div>
+                <div className='flex items-center gap-2'>
                   <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon-sm'
-                    className='size-6 rounded-full text-muted-foreground'
-                    title={t('Bookmark-Add')}
-                    aria-label={t('Bookmark-Add')}
                     onClick={() => {
                       setEditing(null);
                       setEditorOpen(true);
                     }}
                   >
                     <Plus className='size-3.5' aria-hidden='true' />
+                    {t('Bookmark-Add')}
+                  </Button>
+                  <Button variant='outline' onClick={() => setImportOpen(true)}>
+                    <Download className='size-3.5' aria-hidden='true' />
+                    {t('Bookmark-Import')}
                   </Button>
                 </div>
-                <div className='flex shrink-0 items-center gap-1'>
-                  {/* 文件夹 / 平铺切换 */}
-                  <div className='mr-0.5 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5'>
-                    {(
-                      [
-                        ['folder', Folder, 'Bookmark-View-Folder'],
-                        ['flat', LayoutGrid, 'Bookmark-View-Flat'],
-                      ] as const
-                    ).map(([mode, Icon, label]) => (
-                      <button
-                        key={mode}
-                        type='button'
-                        title={t(label)}
-                        aria-label={t(label)}
-                        aria-pressed={view === mode}
-                        onClick={() => setView(mode)}
-                        className={cn(
-                          'grid size-6 cursor-pointer place-items-center rounded-md transition-colors',
-                          view === mode
-                            ? 'bg-background text-foreground shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        <Icon className='size-3.5' aria-hidden='true' />
-                      </button>
-                    ))}
-                  </div>
-                  {/* 导入浏览器收藏：挪到工具栏，紧挨批量删除左边；选择模式下不出现 */}
-                  {!selectMode && (
+              </div>
+            ) : (
+              <>
+                <div className='mb-3 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
+                  <div className='flex min-w-0 items-center gap-2'>
+                    <span className='truncate text-sm font-semibold text-foreground'>
+                      {t('Bookmark-All')}
+                    </span>
+                    <span className='rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground'>
+                      {items.length}
+                    </span>
                     <Button
+                      type='button'
                       variant='ghost'
-                      size='sm'
-                      title={t('Bookmark-Import')}
-                      aria-label={t('Bookmark-Import')}
-                      onClick={() => setImportOpen(true)}
-                    >
-                      <Download className='size-3.5' aria-hidden='true' />
-                      {t('Bookmark-Import')}
-                    </Button>
-                  )}
-                  {selectMode ? (
-                    <>
-                      <Button
-                        variant='ghost'
-                        size='sm'
-                        onClick={() =>
-                          setSelected(new Set(shown.map((item) => item.id)))
-                        }
-                      >
-                        <Check className='size-3.5' aria-hidden='true' />
-                        {t('Bookmark-Select-All')}
-                      </Button>
-                      <Button
-                        variant='destructive'
-                        size='sm'
-                        disabled={!selected.size}
-                        onClick={() => setBatchConfirm(true)}
-                      >
-                        <Trash2 className='size-3.5' aria-hidden='true' />
-                        {t('Bookmark-Delete')}
-                        {selected.size ? ` (${selected.size})` : ''}
-                      </Button>
-                      <Button
-                        variant='ghost'
-                        size='sm'
-                        onClick={leaveSelectMode}
-                      >
-                        {t('Cancel')}
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant='ghost'
-                      size='sm'
+                      size='icon-sm'
+                      className='size-6 rounded-full text-muted-foreground'
+                      title={t('Bookmark-Add')}
+                      aria-label={t('Bookmark-Add')}
                       onClick={() => {
-                        setSelected(new Set());
-                        setSelectMode(true);
+                        setEditing(null);
+                        setEditorOpen(true);
                       }}
                     >
-                      <Trash2 className='size-3.5' aria-hidden='true' />
-                      {t('Bookmark-Batch-Delete')}
+                      <Plus className='size-3.5' aria-hidden='true' />
                     </Button>
-                  )}
-                </div>
-              </div>
-
-              <div
-                ref={gridRef}
-                className='nvmd-bookmarks-grid scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
-              >
-                {shown.length ? (
-                  <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
-                    {searching || view === 'flat' ? (
+                  </div>
+                  <div className='flex shrink-0 items-center gap-1'>
+                    {/* 文件夹 / 平铺切换 */}
+                    <div className='mr-0.5 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5'>
+                      {(
+                        [
+                          ['folder', Folder, 'Bookmark-View-Folder'],
+                          ['flat', LayoutGrid, 'Bookmark-View-Flat'],
+                        ] as const
+                      ).map(([mode, Icon, label]) => (
+                        <button
+                          key={mode}
+                          type='button'
+                          title={t(label)}
+                          aria-label={t(label)}
+                          aria-pressed={view === mode}
+                          onClick={() => setView(mode)}
+                          className={cn(
+                            'grid size-6 cursor-pointer place-items-center rounded-md transition-colors',
+                            view === mode
+                              ? 'bg-background text-foreground shadow-xs'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          <Icon className='size-3.5' aria-hidden='true' />
+                        </button>
+                      ))}
+                    </div>
+                    {/* 导入浏览器收藏：挪到工具栏，紧挨批量删除左边；选择模式下不出现 */}
+                    {!selectMode && (
+                      <Button
+                        variant='ghost'
+                        size='sm'
+                        title={t('Bookmark-Import')}
+                        aria-label={t('Bookmark-Import')}
+                        onClick={() => setImportOpen(true)}
+                      >
+                        <Download className='size-3.5' aria-hidden='true' />
+                        {t('Bookmark-Import')}
+                      </Button>
+                    )}
+                    {selectMode ? (
                       <>
-                        {shown.map(renderTile)}
-                        {!searching && !selectMode && addTile}
+                        <Button
+                          variant='ghost'
+                          size='sm'
+                          onClick={() =>
+                            setSelected(new Set(shown.map((item) => item.id)))
+                          }
+                        >
+                          <Check className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Select-All')}
+                        </Button>
+                        <Button
+                          variant='destructive'
+                          size='sm'
+                          disabled={!selected.size}
+                          onClick={() => setBatchConfirm(true)}
+                        >
+                          <Trash2 className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Delete')}
+                          {selected.size ? ` (${selected.size})` : ''}
+                        </Button>
+                        <Button
+                          variant='ghost'
+                          size='sm'
+                          onClick={leaveSelectMode}
+                        >
+                          {t('Cancel')}
+                        </Button>
                       </>
                     ) : (
-                      <>
-                        {folders.map(([folder, list]) => (
-                          <FolderCard
-                            key={folder}
-                            folder={folder}
-                            items={list}
-                            onOpen={() => setOpenFolder(folder)}
-                          />
-                        ))}
-                        {loose.map(renderTile)}
-                        {!selectMode && addTile}
-                      </>
+                      <Button
+                        variant='ghost'
+                        size='sm'
+                        onClick={() => {
+                          setSelected(new Set());
+                          setSelectMode(true);
+                        }}
+                      >
+                        <Trash2 className='size-3.5' aria-hidden='true' />
+                        {t('Bookmark-Batch-Delete')}
+                      </Button>
                     )}
                   </div>
-                ) : (
-                  <div className='flex flex-col items-center gap-2 py-14 text-center'>
-                    <Search
-                      className='size-5 text-muted-foreground/60'
-                      aria-hidden='true'
-                    />
-                    <span className='text-xs text-muted-foreground'>
-                      {t('Bookmark-No-Match')}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+                </div>
+
+                <div
+                  ref={gridRef}
+                  className='nvmd-bookmarks-grid scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
+                >
+                  {shown.length ? (
+                    <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
+                      {searching || view === 'flat' ? (
+                        <>
+                          {shown.map(renderTile)}
+                          {!searching && !selectMode && addTile}
+                        </>
+                      ) : (
+                        <>
+                          {folders.map(([folder, list]) => (
+                            <FolderCard
+                              key={folder}
+                              folder={folder}
+                              items={list}
+                              onOpen={() => setOpenFolder(folder)}
+                            />
+                          ))}
+                          {loose.map(renderTile)}
+                          {!selectMode && addTile}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className='flex flex-col items-center gap-2 py-14 text-center'>
+                      <Search
+                        className='size-5 text-muted-foreground/60'
+                        aria-hidden='true'
+                      />
+                      <span className='text-xs text-muted-foreground'>
+                        {t('Bookmark-No-Match')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -776,27 +765,14 @@ export const Component: React.FC = () => {
         }}
         onDrop={(event) => void dropOnDock(event)}
         className={cn(
-          'nvmd-bookmarks-dock shrink-0 pt-2 pb-2 transition-colors',
+          'nvmd-bookmarks-dock shrink-0 transition-colors',
           'motion-reduce:transition-none',
-          dockHover && 'text-primary',
+          dockHover && 'is-over',
         )}
       >
-        <div className='mb-1 flex items-center justify-between gap-2 px-1'>
-          <span className='flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground'>
-            <Pin className='size-3' aria-hidden='true' />
-            {t('Bookmark-Pinned')}
-          </span>
-          <span className='truncate text-[10px] text-muted-foreground/70'>
-            {t('Bookmark-Dock-Hint')}
-          </span>
-        </div>
         <div
           ref={dockRef}
-          className={cn(
-            'flex min-h-10 items-center gap-2 rounded-xl border border-dashed border-border/60 bg-card/40 px-2 py-1 transition-colors',
-            'motion-reduce:transition-none',
-            dockHover && 'border-primary/40 bg-primary/5',
-          )}
+          className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 items-center justify-center gap-2 overflow-x-auto px-5 pt-3 pb-3 sm:px-6'
         >
           {pinned.length ? (
             pinned.map((item) => (

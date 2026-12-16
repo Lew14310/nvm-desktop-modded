@@ -1,6 +1,6 @@
 /* 新手引导：和主界面同一套磨砂玻璃语言。
    弹窗本身是一张半透明玻璃片，内部卡片、代码块、按钮、进度条各再薄一层，
-   不再用平涂的 bg-surface-* 色块，避免和动态背景 / 毛玻璃面板割裂。 */
+   不再用平涂的 bg-surface-* 色块，避免和毛玻璃面板割裂。 */
 
 [data-slot='dialog-overlay'].nvmd-onboard-overlay {
   background: rgb(10 10 20 / 0.3);

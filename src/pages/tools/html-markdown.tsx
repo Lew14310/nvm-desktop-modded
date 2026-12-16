@@ -165,7 +165,7 @@ const ACTIONS: Action[] = [
 
 /** 预览区的排版：标签选择器直接写在容器上，省得再引 typography 插件 */
 const PREVIEW_CLASS = cn(
-  'scrollbar-hidden min-h-0 flex-1 overflow-auto rounded-xl bg-surface-35 px-3 py-2 text-[0.75rem] leading-relaxed',
+  'scrollbar-hidden min-h-0 flex-1 overflow-auto nvmd-panel-card px-3 py-2 text-[0.75rem] leading-relaxed',
   '[&_h1]:mt-2 [&_h1]:mb-1 [&_h1]:text-base [&_h1]:font-semibold',
   '[&_h2]:mt-2 [&_h2]:mb-1 [&_h2]:text-sm [&_h2]:font-semibold',
   '[&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:text-[0.8125rem] [&_h3]:font-semibold',
@@ -389,7 +389,7 @@ export function HtmlMarkdownTool() {
 
       {/* 两栏 */}
       <div className='grid min-h-0 flex-1 grid-cols-2 gap-2.5'>
-        <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+        <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
           <header className='flex shrink-0 items-center justify-between px-2.5 py-1.5'>
             <h3 className='text-[0.6875rem] font-semibold text-muted-foreground'>
               {mode === 'html' ? 'HTML' : 'Markdown'}
@@ -415,7 +415,7 @@ export function HtmlMarkdownTool() {
 
         <div className='flex min-h-0 flex-col overflow-hidden'>
           {mode === 'html' ? (
-            <pre className='scrollbar-hidden min-h-0 flex-1 overflow-auto whitespace-pre-wrap rounded-xl bg-surface-35 p-2.5 font-mono text-[0.6875rem] leading-relaxed break-all'>
+            <pre className='scrollbar-hidden min-h-0 flex-1 overflow-auto whitespace-pre-wrap nvmd-panel-card p-2.5 font-mono text-[0.6875rem] leading-relaxed break-all'>
               {markdownPreview || (
                 <span className='text-muted-foreground/60'>
                   {t('Md-Empty')}

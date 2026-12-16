@@ -1,11 +1,15 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 
+import { applyAccent, resolveAccent, type Accent } from '@/lib/accent';
+import { applyPalette, DEFAULT_PALETTE_ID, findPalette } from '@/lib/palettes';
+import { runAccentSwitch } from '@/lib/theme-transition';
 import { markUiPreferenceChange } from '@/lib/ui-stamp';
 
 type AppColor = {
   baseColor: string;
   theme: string;
   radius: string;
+  palette?: string;
 };
 
 /** First-launch appearance, also used by the theme panel reset button. */
@@ -13,6 +17,7 @@ export const DEFAULT_COLOR: AppColor = {
   baseColor: 'neutral',
   theme: '',
   radius: '',
+  palette: DEFAULT_PALETTE_ID,
 };
 
 function useColor({
@@ -31,31 +36,26 @@ function useColor({
     }
   });
 
-  // base color
+  // accent: 旧版 color.baseColor / full-theme 不再挂 body 类，
+  // 统一折算成 data-accent 交给 design.css 的 5 套强调色
+  const accentRef = useRef<Accent | null>(null);
   useEffect(() => {
-    document.body.classList.forEach((className) => {
-      if (className.match(/^color.*/)) {
-        document.body.classList.remove(className);
-      }
-    });
-
-    if (color.baseColor) {
-      return document.body.classList.add(`color-${color.baseColor}`);
+    const next = resolveAccent(color.theme);
+    const prev = accentRef.current;
+    accentRef.current = next;
+    if (prev === null) {
+      applyAccent(next);
+      return;
     }
-  }, [color.baseColor]);
-
-  // theme
-  useEffect(() => {
-    document.body.classList.forEach((className) => {
-      if (className.match(/^theme.*/)) {
-        document.body.classList.remove(className);
-      }
-    });
-
-    if (color.theme) {
-      return document.body.classList.add(`theme-${color.theme}`);
-    }
+    if (prev === next) return;
+    if (document.documentElement.dataset.accent === next) return;
+    runAccentSwitch({ mutate: () => applyAccent(next) });
   }, [color.theme]);
+
+  // 配色预设：覆盖 --nv-accent-* 变量（默认 amber 直接用 design.css 原有变量）
+  useEffect(() => {
+    applyPalette(findPalette(color.palette ?? DEFAULT_PALETTE_ID));
+  }, [color.palette]);
 
   // radius
   useEffect(() => {

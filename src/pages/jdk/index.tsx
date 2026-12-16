@@ -2,7 +2,6 @@ import {
   ArrowUpRight,
   Check,
   CloudSync,
-  Coffee,
   Download,
   Folder,
   FolderOpen,
@@ -25,7 +24,6 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui';
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { getCurrent } from '@/services/api';
 import {
@@ -249,7 +247,7 @@ export const Component: React.FC = () => {
         key={`${vendor}-${group.major}`}
         type='button'
         onClick={() => setActiveGroup({ vendor, major: group.major })}
-        className='group flex min-w-0 flex-col gap-3 rounded-2xl bg-surface-40 p-3.5 text-left transition-colors outline-none hover:bg-surface-60 focus-visible:ring-2 focus-visible:ring-ring'
+        className='nvmd-node-card group flex min-w-0 flex-col gap-3 p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring'
       >
         <div className='flex items-start justify-between gap-2'>
           <span className='font-mono text-lg leading-none font-semibold tracking-tight'>
@@ -382,26 +380,46 @@ export const Component: React.FC = () => {
 
   const currentTab = JDK_TABS.find((entry) => entry.key === tab);
   const TabIcon = currentTab?.icon ?? Layers;
+  const tabCounts: Record<JdkTab, number> = {
+    versions: releases.length,
+    installed: downloaded.size,
+    projects: 0,
+    groups: 0,
+  };
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-      <header className={PAGE_HEADER_CLASS}>
-        <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
-          <Coffee
-            className='size-3.5 shrink-0 text-muted-foreground'
-            strokeWidth={1.7}
-          />
-          <span className='shrink-0'>JDK</span>
-          <span className='shrink-0 text-[0.6875rem] font-normal text-muted-foreground'>
-            {t('Jdk-Release-Total', { count: releases.length })}
-          </span>
-        </h2>
+      <div className='flex shrink-0 flex-wrap items-center gap-2'>
+        <div role='tablist' aria-label='JDK' className='nvmd-seg-tabs'>
+          {JDK_TABS.map(({ key, label, icon: Icon }) => {
+            const selected = tab === key;
+            return (
+              <button
+                key={key}
+                type='button'
+                role='tab'
+                aria-selected={selected}
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => setTab(key)}
+                className={cn('nvmd-seg-tab', selected && 'on')}
+              >
+                <Icon
+                  className='size-3.5'
+                  strokeWidth={1.7}
+                  aria-hidden='true'
+                />
+                {t(label)}
+                <span className='nvmd-seg-count'>{tabCounts[key]}</span>
+              </button>
+            );
+          })}
+        </div>
 
-        <div className='flex shrink-0 items-center gap-1.5'>
+        <div className='ml-auto flex shrink-0 items-center gap-1.5'>
           <Button
             variant='ghost'
             size='sm'
-            className='h-6 gap-1.5 px-2 text-xs text-muted-foreground'
+            className='h-7 gap-1.5 rounded-lg border border-border/60 bg-card/45 px-2 text-xs font-medium text-muted-foreground backdrop-blur-md hover:bg-card hover:text-foreground'
             disabled={!downloadDir}
             title={downloadDir}
             onClick={() => downloadDir && void openDir(downloadDir)}
@@ -412,7 +430,7 @@ export const Component: React.FC = () => {
           <Button
             variant='ghost'
             size='sm'
-            className='h-6 gap-1.5 rounded-lg bg-card/80 px-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
+            className='h-7 gap-1.5 rounded-lg border border-border/60 bg-card/45 px-2 text-xs font-medium text-muted-foreground backdrop-blur-md hover:bg-card hover:text-foreground'
             aria-busy={loading}
             disabled={loading}
             onClick={() => void refresh()}
@@ -425,35 +443,6 @@ export const Component: React.FC = () => {
             {t('Jdk-Refresh')}
           </Button>
         </div>
-      </header>
-
-      <div
-        role='tablist'
-        aria-label='JDK'
-        className='flex shrink-0 items-center gap-1'
-      >
-        {JDK_TABS.map(({ key, label, icon: Icon }) => {
-          const selected = tab === key;
-          return (
-            <Button
-              key={key}
-              role='tab'
-              aria-selected={selected}
-              variant='ghost'
-              size='sm'
-              onClick={() => setTab(key)}
-              className={cn(
-                'h-7 gap-1.5 px-2.5 text-xs font-medium tracking-wide transition-colors motion-reduce:transition-none',
-                selected
-                  ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset hover:bg-muted'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )}
-            >
-              <Icon className='size-3.5' strokeWidth={1.7} aria-hidden='true' />
-              {t(label)}
-            </Button>
-          );
-        })}
       </div>
 
       {tab !== 'versions' ? (

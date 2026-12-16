@@ -162,18 +162,6 @@ pub async fn create_window() -> Result<()> {
         true,
         "Start creating and displaying the main window."
     );
-    /*
-         https://api.wetab.link/api/wallpaper/video-list?
-         https://api.wetab.link/api/wallpaper/video-list?pageNo=1
-
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=nature
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=architecture
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=animals
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=travel
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=food-drink
-         https://api.wetab.link/api/wallpaper/list?client=mobile&tag=anime
-    */
-
     let app_handle = handle::Handle::app_handle();
 
     if let Some(window) = handle::Handle::global().get_main_window() {

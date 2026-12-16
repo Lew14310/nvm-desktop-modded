@@ -216,7 +216,7 @@ export function RegexTool() {
 
       {/* ------------------------------ 两栏 ------------------------------ */}
       <div className='grid min-h-0 flex-1 grid-cols-2 gap-2.5'>
-        <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+        <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
           <Textarea
             value={text}
             onChange={(event) => {
@@ -232,7 +232,7 @@ export function RegexTool() {
 
         <div className='flex min-h-0 flex-col gap-2.5'>
           {/* 高亮预览 */}
-          <div className='scrollbar-hidden min-h-0 flex-1 overflow-auto rounded-xl bg-surface-35 p-2 font-mono text-[0.6875rem] leading-relaxed'>
+          <div className='scrollbar-hidden min-h-0 flex-1 overflow-auto nvmd-panel-card p-2 font-mono text-[0.6875rem] leading-relaxed'>
             <p className='whitespace-pre-wrap break-all'>
               {result.segments.map((segment, index) =>
                 segment.matchIndex === null ? (
@@ -262,7 +262,7 @@ export function RegexTool() {
           </div>
 
           {/* 匹配明细 */}
-          <section className='flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+          <section className='flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden nvmd-panel-card'>
             <header className='flex shrink-0 items-center gap-2 px-2.5 py-1.5'>
               <strong className='text-[0.6875rem] font-semibold'>
                 {t('Regex-Matches')}
@@ -306,7 +306,7 @@ export function RegexTool() {
 
           {/* 捕获组 */}
           {current && matchGroupEntries(current).length > 0 && (
-            <section className='scrollbar-hidden max-h-[26%] shrink-0 overflow-y-auto rounded-xl bg-surface-35 p-2'>
+            <section className='scrollbar-hidden max-h-[26%] shrink-0 overflow-y-auto nvmd-panel-card p-2'>
               <h3 className='mb-1 text-[0.6875rem] font-semibold text-muted-foreground'>
                 {t('Regex-Groups')}
               </h3>
@@ -336,7 +336,7 @@ export function RegexTool() {
 
       {/* ------------------------------ 多语言写法 ------------------------------ */}
       {snippets.length > 0 && (
-        <section className='shrink-0 rounded-xl bg-surface-35 p-2'>
+        <section className='shrink-0 nvmd-panel-card p-2'>
           <h3 className='mb-1 flex items-center gap-1.5 text-[0.6875rem] font-semibold text-muted-foreground'>
             <Search className='size-3' />
             {t('Regex-Codegen')}

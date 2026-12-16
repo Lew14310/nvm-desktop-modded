@@ -7,12 +7,10 @@ import {
   QrCode,
   Regex,
   Send,
-  Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { DateTimeTool } from './datetime-calc';
 import { EncodeDecodeTool } from './encode-decode';
@@ -47,12 +45,6 @@ function ToolsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={Wrench}
-        title={t('Tools')}
-        description={t('Tools-Desc')}
-      />
-
       <div
         role='tablist'
         aria-label={t('Tools')}

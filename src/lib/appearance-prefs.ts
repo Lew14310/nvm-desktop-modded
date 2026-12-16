@@ -1,8 +1,8 @@
 /**
- * 外观偏好（主题配色 / 动态背景 / 飘雪）同步，只在 dev 浏览器预览里启用。
+ * 外观偏好（主题配色 / 面板与卡片效果 / 飘雪）同步，只在 dev 浏览器预览里启用。
  *
  * 这些配置平时存在 webview 的 localStorage 里，外部浏览器拥有自己独立的一份；
- * 浏览器预览打开主题页时就会看到默认值，和桌面端正在用的主题、背景对不上。
+ * 浏览器预览打开主题页时就会看到默认值，和桌面端正在用的主题、效果对不上。
  * 这里把两边 localStorage 里同一批外观键经 dev 中间件双向同步：
  * 浏览器加载前先取桌面端的快照，之后任一边改动都会实时推给对方。
  */
@@ -11,11 +11,6 @@ export const APPEARANCE_EVENT = '__nvmd_prefs__';
 const APPEARANCE_KEYS = [
   'nvmd-ui-theme',
   'nvmd.ui.updatedAt',
-  'nvmd.background.remote',
-  'nvmd.background.local',
-  'nvmd.background.custom',
-  'nvmd.background.cache',
-  'nvmd.background.enabled',
   'nvmd.background.panelAlpha',
   'nvmd.background.cardAlpha',
   'nvmd.background.blur',
@@ -74,7 +69,7 @@ export function applyAppearance(values: AppearanceValues) {
     window.dispatchEvent(new Event('nvmd-color-change'));
   }
   if (changed.some((key) => key.startsWith('nvmd.background.'))) {
-    window.dispatchEvent(new Event('nvmd-background-change'));
+    window.dispatchEvent(new Event('nvmd-surface-change'));
   }
   if (changed.some((key) => key.startsWith('nvmd.snow.'))) {
     window.dispatchEvent(new Event('nvmd-snow-change'));

@@ -17,13 +17,6 @@ const ACTIVE_KEY = 'nvmd.bookmarks.engine';
 
 export const DEFAULT_ENGINES: SearchEngine[] = [
   {
-    id: 'search',
-    name: '搜索',
-    url: 'https://www.sogou.com/web?query=%s',
-    icon: '',
-    color: '#f97316',
-  },
-  {
     id: 'baidu',
     name: '百度',
     url: 'https://www.baidu.com/s?wd=%s',
@@ -44,6 +37,13 @@ export const DEFAULT_ENGINES: SearchEngine[] = [
     icon: '',
     color: '#0ea5e9',
   },
+  {
+    id: 'search',
+    name: '搜索',
+    url: 'https://www.sogou.com/web?query=%s',
+    icon: '',
+    color: '#f97316',
+  },
 ];
 
 export function loadEngines(): SearchEngine[] {
@@ -63,7 +63,10 @@ export function saveEngines(list: SearchEngine[]) {
 }
 
 export function loadEngineId(fallback: string) {
-  return localStorage.getItem(ACTIVE_KEY) || fallback;
+  // 旧版默认是内置的「搜索」(搜狗)；升级后默认统一走百度，用户手动选过的引擎照旧
+  const stored = localStorage.getItem(ACTIVE_KEY);
+  if (stored && stored !== 'search') return stored;
+  return fallback;
 }
 
 export function saveEngineId(id: string) {

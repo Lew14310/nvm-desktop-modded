@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.5.0';
+export const VERSION = 'v3.7.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,48 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.7.0',
+          date: '2026-12-16',
+          summary:
+            '整套界面按新设计稿重做：常驻启动搜索栏、分组侧栏与玻璃层次卡片，主题合并为 50 套配色预设；同时移除动态背景视频，重做收藏夹与各版本页面。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '外壳重构：分组侧栏带版本与计数标记，常驻启动搜索栏支持本地常用软件、后端应用搜索与页面直达（↑↓ Enter Esc 操作）',
+                '主题切换随机动效：15 种过渡动画洗牌抽取不重复，并带无 View Transition 时的降级回退',
+                '50 套配色预设：原「基础颜色 / 强调色 / 完整主题」合并为一个「配色」区，点选即全站换色，旧存储的 16 色名称自动映射到 5 套强调色',
+                '版本目录 / 已安装 / 项目 / 分组 / JDK 改用玻璃分段标签与卡片，标签后的计数切页始终显示不消失',
+                '字体内置 MiSans VF（中文、拉丁与数字统一的可变字体），代码区保留 JetBrains Mono',
+                '面板透明度、卡片透明度与面板模糊度可调，面板与卡片统一渐变底、描边、内高光与投影',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '收藏夹重做：氛围渐变背景、玻璃搜索栏与面板、幽灵样式搜索引擎按钮；默认搜索引擎改为百度',
+                '备忘录、剪贴板、妙妙小工具、命令大全、请求监听、设置去掉旧的全局顶栏和页内大标题，操作按钮并入首行并统一玻璃层次',
+                '请求监听删除左栏「日期」模块；命令大全隐藏纵向滚动条并禁止横向滚动；云端拉取「账号」按钮移到「远程仓库」标题行',
+                'NODE 页去掉安装新版本按钮、最新 LTS 卡片、筛选工具栏与打开目录按钮；已安装当前版本卡与项目 / 分组拖拽态有独立强调样式',
+              ],
+            },
+            {
+              tag: '移除',
+              items: [
+                '动态背景视频整体移除：前端选视频、在线壁纸列表、封面缓存、本地视频、Rust 命令与 MCP 工具、配置字段与相关文案全部清理，安装包体积减小约 20MB',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '浏览器预览与桌面端外观保持一致：删除旧 data-nvmd-preview 覆盖规则，透明度变量联动并保留可读下限',
+                '构建版本号改由 vite.config.ts 注入，并在测试或未重启的开发服务中安全回退，避免启动崩溃',
+                '删除背景视频后壳层缺底色与卡片层次的问题，改用氛围渐变底与玻璃面板区分页面、面板和卡片',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.5.0',
           date: '2026-12-15',
@@ -622,6 +664,48 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.7.0',
+          date: '2026-12-16',
+          summary:
+            'A full interface rebuild: a persistent launcher search bar, grouped sidebar and glass cards, plus 50 color palette presets — with the background video feature removed and bookmarks and version pages redesigned.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'New shell: grouped sidebar with version and count badges, plus a persistent launcher search bar covering local apps, backend app search and page jumps (↑↓ Enter Esc)',
+                'Randomized theme transition: 15 animations drawn without repeats, with a fallback when View Transition is unavailable',
+                '50 color palette presets merging base color, accent color and full themes into one Palette section, applied app-wide on click; old stored 16-color names map onto the 5 accents',
+                'Versions, Installed, Projects, Groups and JDK use glass segmented tabs and cards; counts always stay visible across pages',
+                'Bundled MiSans VF for Chinese, Latin and numerals, keeping JetBrains Mono for code',
+                'Panel opacity, card opacity and panel blur are adjustable, with unified gradient fills, borders, inner highlights and shadows on panels and cards',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Bookmarks redesigned: ambient gradient backdrop, glass search bar and panel, ghost engine buttons; default search engine switched to Baidu',
+                'Memos, Clipboard, Tools, Commands, Request Inspector and Settings drop the old global top bar and in-page title headers, with actions moved to the first row and unified glass hierarchy',
+                'Request Inspector drops the Date module; Commands hides the vertical scrollbar and disables horizontal scrolling; Cloud Pull moves the Accounts button onto the Remote Repositories header row',
+                'NODE page drops the install button, latest LTS card, filter toolbar and open-folder button; current installed cards and dragged project/group cards get distinct emphasis styles',
+              ],
+            },
+            {
+              tag: 'Removed',
+              items: [
+                'Dynamic background video removed entirely: video picker, online wallpaper list, cover cache, local videos, Rust commands, MCP tools, settings fields and copy — shrinking the installer by about 20MB',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Browser preview now matches desktop appearance: old data-nvmd-preview override rules removed, opacity variables linked with a readability floor',
+                'App version is injected by vite.config.ts with a safe fallback in tests and stale dev servers, preventing startup crashes',
+                'Shell background and card hierarchy lost after removing background video, restored with an ambient gradient backdrop and glass panels',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.5.0',
           date: '2026-12-15',

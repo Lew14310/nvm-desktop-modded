@@ -1,4 +1,4 @@
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
+import { GlobalEnvironment } from '@/components/global-environment';
 import { WorkspaceRemoveDialog } from '@/components/workspace-remove-dialog';
 import { workspaceStyles } from '@/components/workspace-layout';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -187,8 +187,8 @@ function ProjectCard({
       }}
       className={
         isDragging
-          ? 'group flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-40 p-3 opacity-80 shadow-lg ring-1 ring-primary/20'
-          : 'group flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-40 p-3 transition-colors hover:bg-surface-60'
+          ? 'nvmd-node-card is-dragging group flex min-w-0 flex-col gap-2 p-3'
+          : 'nvmd-node-card group flex min-w-0 flex-col gap-2 p-3'
       }
     >
       <div className='flex items-start gap-2'>
@@ -726,31 +726,26 @@ export const Component: React.FC = () => {
         id='project-catalog'
         className='flex min-h-0 flex-1 flex-col overflow-hidden'
       >
-        <header className={PAGE_HEADER_CLASS}>
-          <div className='flex min-w-0 items-baseline gap-2'>
-            <h2 className='truncate text-sm font-semibold'>
-              {t('Project-Catalog')}
-            </h2>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              {t('Project-Count', { count: projects.length })}
-            </span>
-          </div>
-          <div className='flex shrink-0 items-center gap-2.5'>
-            <span className='hidden text-[0.625rem] text-muted-foreground sm:inline'>
-              {t('Drag-To-Reorder')}
-            </span>
-            <Button
-              variant='secondary'
-              className={workspaceStyles.headerAction}
-              onClick={onAddProject}
-            >
-              <FolderPlus className='size-4' />
-              {t('Add-Project')}
-            </Button>
-          </div>
-        </header>
-
-        <NodeTabs />
+        <NodeTabs
+          className='pt-0'
+          counts={{ projects: projects.length }}
+          actions={
+            <>
+              <GlobalEnvironment />
+              <span className='hidden text-[0.625rem] text-muted-foreground sm:inline'>
+                {t('Drag-To-Reorder')}
+              </span>
+              <Button
+                variant='secondary'
+                className={workspaceStyles.headerAction}
+                onClick={onAddProject}
+              >
+                <FolderPlus className='size-4' />
+                {t('Add-Project')}
+              </Button>
+            </>
+          }
+        />
 
         <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
           {projects.length ? (

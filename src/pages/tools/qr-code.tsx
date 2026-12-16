@@ -342,7 +342,7 @@ export function QrCodeTool() {
       {mode === 'generate' ? (
         <div className='grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_15.5rem] gap-2.5'>
           {/* 预览 */}
-          <div className='flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-35'>
+          <div className='flex min-h-0 flex-col overflow-hidden nvmd-panel-card'>
             <header className='flex shrink-0 items-center gap-1.5 px-2.5 py-1.5'>
               <h3 className='text-[0.6875rem] font-semibold text-muted-foreground'>
                 {t('Qr-Preview')}
@@ -402,7 +402,7 @@ export function QrCodeTool() {
           </div>
 
           {/* 参数 */}
-          <aside className='scrollbar-hidden flex min-h-0 flex-col gap-3 overflow-y-auto rounded-xl bg-surface-35 p-2.5'>
+          <aside className='scrollbar-hidden flex min-h-0 flex-col gap-3 overflow-y-auto nvmd-panel-card p-2.5'>
             <section className='space-y-1.5'>
               <SectionTitle>{t('Qr-Content')}</SectionTitle>
               <Textarea
@@ -701,7 +701,7 @@ export function QrCodeTool() {
           </div>
 
           {/* 解码结果 */}
-          <aside className='flex min-h-0 flex-col gap-2 rounded-xl bg-surface-35 p-2.5'>
+          <aside className='flex min-h-0 flex-col gap-2 nvmd-panel-card p-2.5'>
             <div className='flex shrink-0 items-center gap-1.5'>
               <SectionTitle>{t('Qr-Decode-Result')}</SectionTitle>
               <div className='ml-auto flex items-center gap-1'>

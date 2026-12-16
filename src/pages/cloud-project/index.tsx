@@ -46,7 +46,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui';
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { getCurrent } from '@/services/api';
 import {
   gitAccountDefault,
@@ -424,27 +423,8 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-      <header className={PAGE_HEADER_CLASS}>
-        <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
-          <FolderGit2
-            className='size-3.5 shrink-0 text-muted-foreground'
-            strokeWidth={1.7}
-          />
-          <span className='truncate'>{t('cloudProject')}</span>
-        </h2>
-        <Button
-          variant='secondary'
-          size='sm'
-          className='h-6 shrink-0 gap-1.5 px-2 text-xs'
-          onClick={() => setAccountsOpen(true)}
-        >
-          <KeyRound className='size-3.5' strokeWidth={1.7} />
-          {t('Git-Accounts')}
-        </Button>
-      </header>
-
       <div className='scrollbar-hidden min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pb-4'>
-        <section className='flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-surface-40 px-3 py-2.5 text-xs'>
+        <section className='nvmd-node-card flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 text-xs'>
           <span className='flex min-w-0 items-center gap-1.5'>
             {gitReady ? (
               <CircleCheckBig
@@ -488,7 +468,7 @@ export const Component: React.FC = () => {
           </p>
         )}
 
-        <section className='space-y-2.5 rounded-xl border border-border/60 bg-surface-35 p-3'>
+        <section className='nvmd-node-card space-y-2.5 p-3'>
           <div className='flex flex-col gap-2 sm:flex-row'>
             <Input
               value={url}
@@ -613,6 +593,16 @@ export const Component: React.FC = () => {
 
               <Button
                 variant='ghost'
+                size='sm'
+                className='h-7 shrink-0 gap-1.5 rounded-lg border border-border/60 bg-card/45 px-2.5 text-xs font-medium text-muted-foreground backdrop-blur-md hover:bg-card hover:text-foreground'
+                onClick={() => setAccountsOpen(true)}
+              >
+                <KeyRound className='size-3.5' strokeWidth={1.7} />
+                {t('Git-Accounts')}
+              </Button>
+
+              <Button
+                variant='ghost'
                 size='icon-xs'
                 title={t('Git-Remote-Refresh')}
                 aria-label={t('Git-Remote-Refresh')}
@@ -679,7 +669,7 @@ export const Component: React.FC = () => {
                 return (
                   <div
                     key={repo.id}
-                    className='flex min-w-0 flex-col gap-1 rounded-lg border border-border/60 bg-surface-35 px-2.5 py-2'
+                    className='nvmd-node-card flex min-w-0 flex-col gap-1 px-2.5 py-2'
                   >
                     <div className='flex min-w-0 items-center gap-1.5'>
                       {repo.provider === 'github' ? (
@@ -785,7 +775,7 @@ export const Component: React.FC = () => {
               {workspace.map((entry) => (
                 <div
                   key={entry.path}
-                  className='flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-surface-35 px-2.5 py-2'
+                  className='nvmd-node-card flex min-w-0 items-center gap-2 px-2.5 py-2'
                 >
                   <FolderGit2
                     className='size-4 shrink-0 text-muted-foreground'

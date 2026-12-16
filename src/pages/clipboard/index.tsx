@@ -254,7 +254,7 @@ export const Component: React.FC = () => {
   return (
     <div className='flex h-full min-h-0 gap-3 overflow-hidden'>
       {/* 左栏：按日期切换，只列有记录的日期 */}
-      <aside className='flex min-h-0 w-40 shrink-0 flex-col rounded-lg border border-border/50 bg-card/70 backdrop-blur-xl'>
+      <aside className='nvmd-panel-card flex min-h-0 w-40 shrink-0 flex-col'>
         <div className='flex h-10 items-center gap-1.5 px-3'>
           <ClipboardList
             className='size-4 shrink-0 text-muted-foreground'
@@ -273,7 +273,8 @@ export const Component: React.FC = () => {
               onClick={() => setDay(key)}
               className={cn(
                 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-background/60',
-                day === key && 'bg-background font-medium shadow-sm',
+                day === key &&
+                  'bg-primary/10 font-medium text-foreground ring-1 ring-primary/15',
               )}
             >
               <span className='truncate'>{dayLabel(key)}</span>
@@ -295,7 +296,7 @@ export const Component: React.FC = () => {
       </aside>
 
       {/* 右栏：当天记录，新 → 旧 */}
-      <section className='relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/50 bg-card/70 backdrop-blur-xl'>
+      <section className='nvmd-panel-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
         <div className='flex h-10 shrink-0 items-center gap-2 px-3'>
           <Popover
             open={calOpen}
@@ -417,10 +418,7 @@ export const Component: React.FC = () => {
 
         <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-3'>
           {visible.map((item) => (
-            <div
-              key={item.id}
-              className='group rounded-md border border-border/40 bg-background/40 px-2.5 py-2 transition-colors hover:border-border/70 hover:bg-background/70'
-            >
+            <div key={item.id} className='nvmd-node-card group px-2.5 py-2'>
               <div className='flex items-center gap-1'>
                 <span className='text-[10px] tabular-nums text-muted-foreground/70'>
                   {stamp(item.at)}

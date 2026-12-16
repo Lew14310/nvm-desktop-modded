@@ -40,45 +40,70 @@
   );
 }
 
-/* Opaque fills keep nested panels legible without depending on an accent hue.
-   Existing suffixes retain a subtle progression rather than fading into white. */
+/* 卡片底色：保留原先 surface-35/40/row/selected 的层级色阶，
+   再整体乘以「卡片透明度」--nvmd-card-alpha(0-100)，默认 40 时约 66% 不透明度。 */
 @utility bg-surface-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-background) calc(65% + --value(integer) * 0.35%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-background) calc(65% + --value(integer) * 0.35%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }
 
 @utility bg-surface-hover-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-hover-background) calc(80% + --value(integer) * 0.2%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-hover-background) calc(80% + --value(integer) * 0.2%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }
 
 @utility bg-surface-primary-hover-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-hover-background) calc(80% + --value(integer) * 0.2%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-hover-background) calc(80% + --value(integer) * 0.2%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }
 
 @utility bg-surface-row-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-row-background) calc(65% + --value(integer) * 0.35%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-row-background) calc(65% + --value(integer) * 0.35%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }
 
 @utility bg-surface-selected-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-selected-background) calc(80% + --value(integer) * 0.2%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-selected-background) calc(80% + --value(integer) * 0.2%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }
 
@@ -86,7 +111,12 @@
 @utility bg-inset-* {
   background-color: color-mix(
     in oklab,
-    var(--surface-inset-background) calc(50% + --value(integer) * 0.5%),
-    var(--popover)
+    color-mix(
+        in oklab,
+        var(--surface-inset-background) calc(50% + --value(integer) * 0.5%),
+        var(--popover)
+      )
+      calc(44% + var(--nvmd-card-alpha, 40) * 0.56%),
+    transparent
   );
 }

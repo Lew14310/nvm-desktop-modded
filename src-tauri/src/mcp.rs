@@ -240,8 +240,6 @@ struct UpdateSettingsParams {
     ui_accent: Option<String>,
     /// Corner radius: `default`, `none`, `small`, `medium`, `large`
     ui_radius: Option<String>,
-    /// Show the background video
-    background_enabled: Option<bool>,
     /// Panel opacity 0-100 (0 = fully transparent)
     panel_alpha: Option<u8>,
     /// Card opacity 0-100
@@ -308,12 +306,6 @@ struct JdkDownloadParams {
     filename: String,
     /// Total size in bytes; pass 0 when unknown
     total: Option<u64>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-struct VideoParams {
-    id: String,
-    src: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -485,7 +477,7 @@ impl NvmDesktopMcp {
                 "搜索本机应用与文件（启动器索引），并按路径打开。",
                 "管理 Git 账号、工作区根目录，列出远端仓库（GitHub / Gitee / GitLab / 极狐），克隆仓库。",
                 "管理 txt 阅读器书架、章节与阅读进度。",
-                "查询并下载 JDK；查询并下载背景视频。",
+                "查询并下载 JDK。",
                 "打开 Windows 环境变量面板；读取系统明暗主题。",
                 "导出配置到 JSON 文件。"
             ],
@@ -517,9 +509,9 @@ impl NvmDesktopMcp {
                     "steps": ["list_projects", "list_groups", "save_group", "set_group_version"]
                 },
                 {
-                    "intent": "换主题 / 配色 / 背景 / 透明度",
+                    "intent": "换主题 / 配色 / 圆角 / 透明度",
                     "steps": ["get_settings 看当前值", "update_settings"],
-                    "note": "ui_base_color 是基础色，ui_accent 是强调色，ui_radius 是圆角；background_enabled / panel_alpha / card_alpha / blur 控制背景与玻璃效果。写完后约 1 秒内面板自动换，不用重启也不用用户收起面板。"
+                    "note": "ui_base_color 是基础色，ui_accent 是强调色，ui_radius 是圆角；panel_alpha / card_alpha / blur 控制面板透明度、卡片透明度与模糊度。写完后约 1 秒内面板自动换，不用重启也不用用户收起面板。"
                 },
                 {
                     "intent": "改语言 / 导航位置 / 窗口尺寸 / 快捷键 / 开机自启",
@@ -556,8 +548,7 @@ impl NvmDesktopMcp {
                 "launcher": ["search_launcher", "open_path"],
                 "git": ["git_status", "git_config", "git_set_root", "git_save_account", "git_delete_account", "git_set_default_account", "git_list_workspace", "git_remote_repos", "git_clone", "git_remove_workspace"],
                 "novels": ["list_novels", "novel_chapters", "read_novel_chapter", "set_novel_progress", "remove_novel"],
-                "jdk": ["list_jdk_versions", "list_jdk_downloaded", "jdk_download_dir", "download_jdk"],
-                "backgrounds": ["list_background_videos", "download_background_video"]
+                "jdk": ["list_jdk_versions", "list_jdk_downloaded", "jdk_download_dir", "download_jdk"]
             },
             "configSurface": {
                 "theme": ["system", "light", "dark"],
@@ -583,7 +574,7 @@ impl NvmDesktopMcp {
                 "把 project-a 和 project-b 都切到 20.13.1。",
                 "帮我装一个 Node 22，然后设成默认。",
                 "主题换成深色，配色用 red，圆角大一点。",
-                "背景视频关掉，面板完全不透明。",
+                "卡片透明度调到 60，面板模糊一点。",
                 "把语言改成英文，导航挪到顶部。",
                 "新建一条备忘录，记录今天的排查过程。",
                 "把收藏夹里重复的条目删掉，并按使用频率重排。",
@@ -1052,7 +1043,7 @@ impl NvmDesktopMcp {
 
     #[tool(
         name = "get_settings",
-        description = "Get every tunable setting: colour mode, language, navigation, window size, shortcut, autostart, mirror, proxy, API bases, install directory and the appearance block (base colour / accent / radius / background / opacity / blur). Secrets are never returned.",
+        description = "Get every tunable setting: colour mode, language, navigation, window size, shortcut, autostart, mirror, proxy, API bases, install directory and the appearance block (base colour / accent / radius / panel & card opacity / blur). Secrets are never returned.",
         annotations(read_only_hint = true)
     )]
     async fn get_settings(&self) -> Result<String, McpError> {
@@ -1087,7 +1078,7 @@ impl NvmDesktopMcp {
 
     #[tool(
         name = "update_settings",
-        description = "Change any setting, including appearance (base colour, accent, corner radius, background video, panel/card opacity, blur). Appearance, shortcut and autostart are saved immediately and take effect the next time the window starts; everything else applies as soon as the GUI reads it back."
+        description = "Change any setting, including appearance (base colour, accent, corner radius, panel/card opacity, blur). Appearance, shortcut and autostart are saved immediately and take effect the next time the window starts; everything else applies as soon as the GUI reads it back."
     )]
     async fn update_settings(
         &self,
@@ -1146,10 +1137,6 @@ impl NvmDesktopMcp {
                     )));
                 }
             }
-        }
-        if let Some(enabled) = params.background_enabled {
-            ui.background_enabled = Some(enabled);
-            ui_touched = true;
         }
         if let Some(alpha) = params.panel_alpha {
             ui.panel_alpha = Some(alpha.min(100));
@@ -1708,34 +1695,6 @@ impl NvmDesktopMcp {
         Ok(ok(format!("JDK downloaded: {}", params.filename)))
     }
 
-    /* ------------------------------ backgrounds ---------------------------- */
-
-    #[tool(
-        name = "list_background_videos",
-        description = "List wallpaper background videos provided by the remote catalog.",
-        annotations(read_only_hint = true)
-    )]
-    async fn list_background_videos(&self) -> Result<String, McpError> {
-        let videos = cmd::background::background_video_list(None)
-            .await
-            .map_err(internal_error)?;
-        json_text(&videos)
-    }
-
-    #[tool(
-        name = "download_background_video",
-        description = "Download one background video locally."
-    )]
-    async fn download_background_video(
-        &self,
-        Parameters(params): Parameters<VideoParams>,
-    ) -> Result<String, McpError> {
-        let path = cmd::background::background_video_download(params.id, params.src)
-            .await
-            .map_err(internal_error)?;
-        Ok(ok(path))
-    }
-
     /* ---------------------------------- app -------------------------------- */
 
     #[tool(
@@ -1793,7 +1752,7 @@ const GUIDE_TAIL: &str = r#"
 | 整理版本分组 | `list_groups` → `save_group` / `set_group_version` |
 | 打开项目 | `open_project`（`vscode` / `webstorm` / `terminal`，可带脚本名） |
 | 看项目有哪些脚本 | `project_scripts` |
-| 改主题 / 配色 / 背景 / 透明度 | `get_settings` → `update_settings` |
+| 改主题 / 配色 / 圆角 / 透明度 | `get_settings` → `update_settings` |
 | 改语言 / 导航 / 窗口尺寸 / 快捷键 / 自启 | `update_settings` |
 | 记工作记录 | `save_memo`（同名覆盖，先 `read_memo` 更稳） |
 | 整理收藏夹 | `list_bookmarks` → `save_bookmark` / `delete_bookmark` → `reorder_bookmarks` |
@@ -1810,14 +1769,14 @@ const GUIDE_TAIL: &str = r#"
 - 基础色：`ui_base_color`（neutral、stone、zinc、mauve、olive、mist、taupe、claude、clean_slate、corporate、marvel、nature、pastel_dreams、perplexity、summer、vs_code）
 - 强调色：`ui_accent`（amber、blue、cyan、emerald、fuchsia、green、indigo、lime、orange、pink、purple、red、rose、sky、teal、violet、yellow）
 - 圆角：`ui_radius` = `default` / `none` / `small` / `medium` / `large`
-- 背景与玻璃：`background_enabled`、`panel_alpha`（0-100）、`card_alpha`（0-100）、`blur`（0-60）
+- 面板与卡片：`panel_alpha`（0-100）、`card_alpha`（0-100）、`blur`（0-60）
 - 窗口：`window_width` / `window_height`（320-2000）
 - 网络：`mirror`、`proxy_enabled`、`proxy_ip`、`proxy_port`、`no_proxy`、`jdk_api`、`github_api`、`gitee_api`、`gitlab_api`、`clone_prefix`
 - 其他：`node_version_file`、`embed_server_port`、`enable_silent_start`、`enable_autostart`、`shortcut`、`directory`
 
 生效时机分两档，改完说清楚即可：
 
-- **约 1 秒内自动生效（除端口外全部）**：`theme`、`locale`、`nav_position`、`closer`、`coder`、`ui_*`、`background_enabled`、`panel_alpha`、`card_alpha`、`blur`、`window_width`、`window_height`、`shortcut`、`enable_autostart`、`directory`。界面进程每秒对比一次 `setting.json` 的修改时间，变了就整份重读并重画；换安装目录还会就地重读已安装版本，用户不用重启，也不用收起/唤出面板。
+- **约 1 秒内自动生效（除端口外全部）**：`theme`、`locale`、`nav_position`、`closer`、`coder`、`ui_*`、`panel_alpha`、`card_alpha`、`blur`、`window_width`、`window_height`、`shortcut`、`enable_autostart`、`directory`。界面进程每秒对比一次 `setting.json` 的修改时间，变了就整份重读并重画；换安装目录还会就地重读已安装版本，用户不用重启，也不用收起/唤出面板。
 - **必须重启 NVM Desktop**：`embed_server_port`——嵌入服务只在本进程启动时监听一次，要换端口只能重启。
 
 网络配置（`mirror`、`proxy`、各 API）下一次下载/请求就生效。除非属于第二档，否则不要说「需要重启」。
@@ -1838,7 +1797,6 @@ const GUIDE_TAIL: &str = r#"
 ## 六、做不到的事
 
 - 不能点击、最小化、截图窗口，也不能模拟界面操作。
-- 背景视频只能列出目录、下载到本地，以及开关；具体选哪一支要在界面里点。
 - 读取不到 webview 的其它本地状态（如侧栏展开状态）。
 "#;
 

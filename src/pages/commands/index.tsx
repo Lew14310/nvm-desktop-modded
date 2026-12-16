@@ -1,9 +1,8 @@
-import { BookMarked, Copy, Search } from 'lucide-react';
+import { Copy, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { PageHeader } from '@/components/page-header';
 import { Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
@@ -41,10 +40,7 @@ function GroupCard({
           const inlinePlatform =
             !group.platform && group.items.some((item) => item.platform);
           return (
-            <section
-              key={group.title}
-              className='rounded-xl border border-border/50 bg-card/40 p-2 shadow-xs'
-            >
+            <section key={group.title} className='nvmd-panel-card p-2'>
               <p className='flex items-center gap-1.5 px-1.5 pt-0.5 pb-1.5 text-[11px] font-medium text-muted-foreground'>
                 <span className='truncate'>{group.title}</span>
                 {group.platform && (
@@ -152,65 +148,59 @@ function CommandsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={BookMarked}
-        title={t('commands')}
-        description={t('Commands-Desc')}
-        actions={
-          <div className='relative w-52 shrink-0'>
-            <Search
-              className='pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground'
-              aria-hidden='true'
-            />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Commands-Search')}
-              aria-label={t('Commands-Search')}
-              className='h-6 pl-7 text-xs'
-            />
-          </div>
-        }
-      />
-
-      <div
-        role='tablist'
-        aria-label={t('commands')}
-        className='scrollbar-hidden flex shrink-0 items-center gap-1 overflow-x-auto'
-      >
-        {tabs.map(({ id, label, hint, count }) => {
-          const selected = tab === id;
-          // 搜索时隐藏零命中的工具，省得在空标签间来回点
-          if (q && count === 0) return null;
-          return (
-            <button
-              key={id}
-              type='button'
-              role='tab'
-              aria-selected={selected}
-              title={hint || undefined}
-              onClick={() => setTab(id)}
-              className={cn(
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors',
-                selected
-                  ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )}
-            >
-              {label}
-              {q && (
-                <span className='rounded-sm bg-background/70 px-1 font-mono text-[10px] text-muted-foreground'>
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className='flex shrink-0 flex-wrap items-center gap-2'>
+        <div
+          role='tablist'
+          aria-label={t('commands')}
+          className='scrollbar-hidden flex min-w-0 flex-1 items-center gap-1 overflow-x-auto'
+        >
+          {tabs.map(({ id, label, hint, count }) => {
+            const selected = tab === id;
+            // 搜索时隐藏零命中的工具，省得在空标签间来回点
+            if (q && count === 0) return null;
+            return (
+              <button
+                key={id}
+                type='button'
+                role='tab'
+                aria-selected={selected}
+                title={hint || undefined}
+                onClick={() => setTab(id)}
+                className={cn(
+                  'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors',
+                  selected
+                    ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                )}
+              >
+                {label}
+                {q && (
+                  <span className='rounded-sm bg-background/70 px-1 font-mono text-[10px] text-muted-foreground'>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className='relative w-52 shrink-0'>
+          <Search
+            className='pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground'
+            aria-hidden='true'
+          />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('Commands-Search')}
+            aria-label={t('Commands-Search')}
+            className='h-7 pl-7 text-xs'
+          />
+        </div>
       </div>
 
-      <div className='min-h-0 flex-1 overflow-y-auto pr-1'>
+      <div className='scrollbar-hidden min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1'>
         {total === 0 ? (
-          <div className='mx-auto mt-6 flex max-w-sm flex-col items-center gap-1.5 rounded-xl border border-dashed border-border/70 bg-card/40 px-6 py-8 text-center'>
+          <div className='nvmd-panel-card mx-auto mt-6 flex max-w-sm flex-col items-center gap-1.5 px-6 py-8 text-center'>
             <p className='text-sm font-medium text-foreground'>
               {t('Commands-Empty')}
             </p>

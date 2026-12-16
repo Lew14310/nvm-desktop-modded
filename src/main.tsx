@@ -1,11 +1,7 @@
-// 自带字体，不依赖系统安装：拉丁/数字走 Inter，中文走 Noto Sans SC，
-// 代码区走 JetBrains Mono。都是 @fontsource 的本地 woff2 分片，
-// 靠 unicode-range 按需加载，CSP 的 default-src 'self' 已放行。
-//
-// Inter 取 standard 而不是默认入口：它多带 opsz（光学尺寸）轴，
-// 12px 的小字会自动加重加宽，界面上大量 text-xs 靠这个才不发虚。
-import '@fontsource-variable/inter/standard.css';
-import '@fontsource-variable/noto-sans-sc';
+// 自带字体，不依赖系统安装：中日韩 + 拉丁 + 数字统一走 MiSans VF
+// （小米可变字重 150-700，原生官方 woff2 unicode-range 分片，本地按需加载），
+// 代码区保留 JetBrains Mono；CSP 的 default-src 'self' 已放行。
+import '@luzixu/mi-sans';
 import '@fontsource-variable/jetbrains-mono';
 
 import '@/services/i18n';
@@ -15,6 +11,8 @@ import { createRoot } from 'react-dom/client';
 import App from './app';
 
 import { getAppInitialData } from '@/services/api';
+import { applyAccent, readStoredAccent } from '@/lib/accent';
+import { applyStoredPalette } from '@/lib/palettes';
 import { applyUiPreferences } from '@/lib/ui-preferences';
 import { applyTheme } from './lib/utils';
 import { SystemTheme, Themes } from './types';
@@ -32,7 +30,7 @@ import { SystemTheme, Themes } from './types';
   if (import.meta.env.MODE !== 'e2e') {
     if (!('__TAURI_INTERNALS__' in window)) {
       const { installBrowserPreview } = await import('@/lib/browser-preview');
-      // 先取桌面端的外观配置再渲染，主题页与背景不闪默认值
+      // 先取桌面端的外观配置再渲染，主题页与面板效果不闪默认值
       await installBrowserPreview();
     } else {
       const { startPreviewBridge } = await import('@/lib/preview-bridge');
@@ -49,6 +47,8 @@ import { SystemTheme, Themes } from './types';
 
   // AI（MCP）改过的外观写在这里，渲染前落盘才能避免闪一下默认配色
   applyUiPreferences(settings.ui);
+  applyAccent(readStoredAccent());
+  applyStoredPalette();
 
   // Set the theme in advance to prevent flickering.
   applyTheme(

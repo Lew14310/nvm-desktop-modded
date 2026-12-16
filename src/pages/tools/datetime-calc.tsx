@@ -164,7 +164,7 @@ export function DateTimeTool() {
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
       {/* 实时时钟 */}
-      <div className='flex shrink-0 flex-wrap items-center gap-2 rounded-xl bg-surface-35 px-2.5 py-1.5'>
+      <div className='flex shrink-0 flex-wrap items-center gap-2 nvmd-panel-card px-2.5 py-1.5'>
         <Clock
           className='size-3 shrink-0 text-muted-foreground'
           aria-hidden='true'
@@ -307,7 +307,7 @@ export function DateTimeTool() {
         {/* ------------------------------ 计算 ------------------------------ */}
         {panel === 'calc' && (
           <div className='space-y-2.5'>
-            <section className='space-y-1.5 rounded-xl bg-surface-35 p-2.5'>
+            <section className='space-y-1.5 nvmd-panel-card p-2.5'>
               <PanelTitle>{t('Time-Diff-Title')}</PanelTitle>
               <div className='flex items-center gap-1.5'>
                 <Input
@@ -358,7 +358,7 @@ export function DateTimeTool() {
               )}
             </section>
 
-            <section className='space-y-1.5 rounded-xl bg-surface-35 p-2.5'>
+            <section className='space-y-1.5 nvmd-panel-card p-2.5'>
               <PanelTitle>{t('Time-Shift-Title')}</PanelTitle>
               <div className='flex items-center gap-1.5'>
                 <Input
@@ -596,7 +596,7 @@ export function DateTimeTool() {
               spellCheck={false}
               className='scrollbar-hidden h-56 resize-none border-0 bg-surface-35 px-2.5 py-2 font-mono text-[0.6875rem] leading-relaxed'
             />
-            <div className='scrollbar-hidden h-56 overflow-auto rounded-xl bg-surface-35 p-2'>
+            <div className='scrollbar-hidden h-56 overflow-auto nvmd-panel-card p-2'>
               {batchRows.length ? (
                 <ul className='space-y-0.5'>
                   {batchRows.map((row, index) => {
@@ -680,7 +680,7 @@ export function DateTimeTool() {
                 {t('Tools-Copy')}
               </Button>
             </div>
-            <pre className='scrollbar-hidden h-64 overflow-auto whitespace-pre rounded-xl bg-surface-35 p-2.5 font-mono text-[0.6875rem] leading-relaxed'>
+            <pre className='scrollbar-hidden h-64 overflow-auto whitespace-pre nvmd-panel-card p-2.5 font-mono text-[0.6875rem] leading-relaxed'>
               {code || (
                 <span className='text-muted-foreground/60'>
                   {t('Time-Err-Format')}

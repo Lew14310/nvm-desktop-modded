@@ -12,11 +12,11 @@ import {
   Palette,
   Rocket,
   Settings2,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Terminal,
   Variable,
-  Video,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -172,7 +172,7 @@ export const onboardingSteps: OnboardingStep[] = [
     path: '/theme',
     points: [
       { icon: Palette, label: 'Onboarding-Appearance-Help' },
-      { icon: Video, label: 'Onboarding-Theme-P2' },
+      { icon: SlidersHorizontal, label: 'Onboarding-Theme-P2' },
       { icon: Settings2, label: 'Onboarding-Theme-P3' },
     ],
     note: 'Onboarding-Theme-Note',

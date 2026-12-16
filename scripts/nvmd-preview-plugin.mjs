@@ -176,22 +176,6 @@ const defaultSettings = () => ({
   shortcut: 'Alt+Space',
 });
 
-const backgroundVideos = () => {
-  const cache = readJson('backgrounds/videos.json', { videos: [] });
-  const videos = Array.isArray(cache.videos) ? cache.videos : [];
-  return videos.map((video) => {
-    const id = String(video.id ?? '');
-    const coverPath = join(HOME, 'backgrounds', 'covers', `${id}.jpg`);
-    const safeId = /^[A-Za-z0-9_-]+$/.test(id);
-    const entry = { id, src: video.src };
-    if (video.coverTime !== undefined) entry.coverTime = video.coverTime;
-    if (safeId && pathExists(coverPath)) {
-      entry.cover = `${PREFIX}cover/${id}.jpg`;
-    }
-    return entry;
-  });
-};
-
 /** 只读命令 → 真实数据。参数从 query string 取（前端按 invoke 的 payload 原样带过来） */
 const handlers = {
   read_settings: () => ({
@@ -480,9 +464,6 @@ const handlers = {
     };
   },
 
-  background_video_list: () => backgroundVideos(),
-  background_cover_fill: () => backgroundVideos(),
-
   pnpm_versions: () => readJson('pnpm-versions.json', {}),
   install_tasks: () => [],
   get_data_dir_info: () => ({
@@ -679,18 +660,7 @@ export default function nvmdPreviewPlugin() {
           return;
         }
 
-        if (rest.startsWith('cover/')) {
-          const file = rest.slice('cover/'.length);
-          if (!/^[A-Za-z0-9_-]+\.jpg$/.test(file)) {
-            res.statusCode = 400;
-            res.end('bad cover id');
-            return;
-          }
-          sendFile(req, res, join(HOME, 'backgrounds', 'covers', file));
-          return;
-        }
-
-        // ---- 浏览器预览 ↔ 桌面端外观配置同步（主题配色 / 动态背景 / 飘雪） ----
+        // ---- 浏览器预览 ↔ 桌面端外观配置同步（主题配色 / 面板效果 / 飘雪） ----
         if (rest === 'prefs' || rest.startsWith('prefs/')) {
           if (rest !== 'prefs' && !allowedOrigin(req)) {
             sendJson(res, 403, { error: 'origin not allowed' });

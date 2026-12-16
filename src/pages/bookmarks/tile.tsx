@@ -128,10 +128,9 @@ export const FolderCard: React.FC<FolderCardProps> = ({
         onClick={onOpen}
         title={folder}
         className={cn(
-          'group/card relative grid size-[72px] cursor-pointer place-items-center rounded-2xl',
-          'bg-gradient-to-b from-card to-muted/60 ring-1 ring-border/50 shadow-sm',
+          'group/card relative grid size-[72px] cursor-pointer place-items-center rounded-xl nvmd-bookmark-card',
           'transition-[transform,box-shadow] duration-150 motion-reduce:transition-none',
-          'hover:-translate-y-0.5 hover:ring-border hover:shadow-lg motion-reduce:hover:translate-y-0',
+          'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0',
           'focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
         )}
       >
@@ -219,12 +218,13 @@ export const BookmarkTile: React.FC<TileProps> = ({
         onDragOver={onDragOver}
         onDrop={onDrop}
         className={cn(
-          'relative grid size-[72px] cursor-pointer place-items-center overflow-hidden rounded-2xl',
-          'bg-gradient-to-b from-card to-muted/60 ring-1 ring-border/50 shadow-sm',
+          'relative grid size-[72px] cursor-pointer place-items-center overflow-hidden rounded-xl',
           'transition-[transform,box-shadow] duration-150 motion-reduce:transition-none',
-          'hover:-translate-y-0.5 hover:ring-border hover:shadow-lg motion-reduce:hover:translate-y-0',
+          'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0',
           'focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
-          solid && 'from-transparent to-transparent',
+          solid
+            ? 'shadow-[0_8px_18px_-12px_rgba(15,18,28,0.45)] ring-1 ring-black/10'
+            : 'nvmd-bookmark-card',
           selected
             ? 'ring-2 ring-primary shadow-md'
             : dragging
@@ -235,7 +235,7 @@ export const BookmarkTile: React.FC<TileProps> = ({
         <span
           className={cn(
             'overflow-hidden',
-            solid ? 'size-full rounded-2xl' : 'size-10 rounded-xl',
+            solid ? 'size-full rounded-xl' : 'size-10 rounded-lg',
           )}
         >
           <BookmarkGlyph item={item} />

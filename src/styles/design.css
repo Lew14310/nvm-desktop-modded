@@ -1,0 +1,243 @@
+/* ============================================================
+   v3.2 design tokens
+   Source of truth for the new shell and every page restyled on
+   top of it. Values mirror .workbuddy/design/nvmd-style-draft.html.
+   Semantic shadcn tokens are mapped onto them so existing pages
+   inherit the new palette without touching each component.
+   ============================================================ */
+
+:root {
+  --panel: #f5f6f9;
+  --panel-2: #eceef3;
+  --panel-3: #e7e9ef;
+  --nv-card: #ffffff;
+  --card-hover: #fcfcfd;
+  --line: rgba(18, 20, 28, 0.085);
+  --line-2: rgba(18, 20, 28, 0.16);
+  --ink: #13151b;
+  --ink-2: #4e5463;
+  --ink-3: #6e7587;
+  --ok: #147f59;
+  --warn: #a9700e;
+  --danger: #c13e48;
+
+  /* 面板底色随设置里的「面板透明度」--nvmd-panel-alpha(0-100) 实时加深/变透。
+     即使滑块拉到很高，也保留一层可见的氛围底透过，不至于变成一整块纯色。 */
+  --glass-side: color-mix(
+    in oklab,
+    var(--panel) calc(26% + var(--nvmd-panel-alpha, 0) * 0.36%),
+    transparent
+  );
+  --glass-content: color-mix(
+    in oklab,
+    var(--panel) calc(36% + var(--nvmd-panel-alpha, 0) * 0.34%),
+    transparent
+  );
+  --glass-line: rgba(255, 255, 255, 0.62);
+  --glass-hi: rgba(255, 255, 255, 0.62);
+  --shadow-pop: 0 10px 30px -12px rgba(16, 20, 30, 0.28);
+  --shadow-window:
+    0 38px 90px -28px rgba(12, 16, 28, 0.55),
+    0 14px 34px -14px rgba(12, 16, 28, 0.3);
+  --shadow-card:
+    0 1px 2px rgba(16, 20, 30, 0.05), 0 6px 16px -10px rgba(16, 20, 30, 0.14);
+
+  /* default accent: amber (also the fallback before data-accent is set) */
+  --nv-accent: #b05a14;
+  --nv-accent-strong: #8e4509;
+  --nv-accent-soft: #f7eada;
+  --nv-accent-contrast: #ffffff;
+
+  /* semantic mapping */
+  --background: var(--panel-2);
+  --foreground: var(--ink);
+  --card: var(--nv-card);
+  --card-foreground: var(--ink);
+  --popover: var(--nv-card);
+  --popover-foreground: var(--ink);
+  --primary: var(--nv-accent);
+  --primary-foreground: var(--nv-accent-contrast);
+  --secondary: var(--panel-3);
+  --secondary-foreground: var(--ink);
+  --muted: var(--panel-3);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--nv-accent-soft);
+  --accent-foreground: var(--nv-accent-strong);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line-2);
+  --ring: var(--nv-accent);
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--nv-accent);
+  --sidebar-primary-foreground: var(--nv-accent-contrast);
+  --sidebar-accent: var(--nv-accent-soft);
+  --sidebar-accent-foreground: var(--nv-accent-strong);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--nv-accent);
+}
+
+html.dark,
+html[data-theme='dark'] {
+  --panel: #101319;
+  --panel-2: #0b0d11;
+  --panel-3: #1a1e27;
+  --nv-card: #161a22;
+  --card-hover: #1b2029;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.13);
+  --ink: #f2f4f8;
+  --ink-2: #adb3c1;
+  --ink-3: #868d9e;
+  --ok: #45c39b;
+  --warn: #e0a843;
+  --danger: #f07a84;
+
+  --glass-side: color-mix(
+    in oklab,
+    var(--panel) calc(30% + var(--nvmd-panel-alpha, 0) * 0.36%),
+    transparent
+  );
+  --glass-content: color-mix(
+    in oklab,
+    var(--panel) calc(40% + var(--nvmd-panel-alpha, 0) * 0.34%),
+    transparent
+  );
+  --glass-line: rgba(255, 255, 255, 0.12);
+  --glass-hi: rgba(255, 255, 255, 0.1);
+  --shadow-pop: 0 12px 34px -12px rgba(0, 0, 0, 0.6);
+  --shadow-window:
+    0 40px 100px -30px rgba(0, 0, 0, 0.9), 0 16px 40px -16px rgba(0, 0, 0, 0.7);
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.26), 0 8px 20px -12px rgba(0, 0, 0, 0.46);
+
+  --nv-accent: #e7a55e;
+  --nv-accent-strong: #f2bc82;
+  --nv-accent-soft: rgba(231, 165, 94, 0.14);
+  --nv-accent-contrast: #201509;
+}
+
+/* ---------- accents ---------- */
+html[data-accent='amber'] {
+  --nv-accent: #b05a14;
+  --nv-accent-strong: #8e4509;
+  --nv-accent-soft: #f7eada;
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-accent='amber'],
+html[data-theme='dark'][data-accent='amber'] {
+  --nv-accent: #e7a55e;
+  --nv-accent-strong: #f2bc82;
+  --nv-accent-soft: rgba(231, 165, 94, 0.14);
+  --nv-accent-contrast: #201509;
+}
+
+html[data-accent='indigo'] {
+  --nv-accent: #4a5fd8;
+  --nv-accent-strong: #3546b4;
+  --nv-accent-soft: #e8ebfb;
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-accent='indigo'],
+html[data-theme='dark'][data-accent='indigo'] {
+  --nv-accent: #91a3ff;
+  --nv-accent-strong: #b4c0ff;
+  --nv-accent-soft: rgba(145, 163, 255, 0.15);
+  --nv-accent-contrast: #0b1026;
+}
+
+html[data-accent='emerald'] {
+  --nv-accent: #157f65;
+  --nv-accent-strong: #0e6450;
+  --nv-accent-soft: #e1f3ed;
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-accent='emerald'],
+html[data-theme='dark'][data-accent='emerald'] {
+  --nv-accent: #4cc5a3;
+  --nv-accent-strong: #7adfc2;
+  --nv-accent-soft: rgba(76, 197, 163, 0.14);
+  --nv-accent-contrast: #06231b;
+}
+
+html[data-accent='rose'] {
+  --nv-accent: #c2455a;
+  --nv-accent-strong: #9f3143;
+  --nv-accent-soft: #f9e6ea;
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-accent='rose'],
+html[data-theme='dark'][data-accent='rose'] {
+  --nv-accent: #f08295;
+  --nv-accent-strong: #f7a8b6;
+  --nv-accent-soft: rgba(240, 130, 149, 0.15);
+  --nv-accent-contrast: #2a0b11;
+}
+
+html[data-accent='violet'] {
+  --nv-accent: #7450d0;
+  --nv-accent-strong: #5a38b0;
+  --nv-accent-soft: #eee8fb;
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-accent='violet'],
+html[data-theme='dark'][data-accent='violet'] {
+  --nv-accent: #ad96ff;
+  --nv-accent-strong: #c8b8ff;
+  --nv-accent-soft: rgba(173, 150, 255, 0.15);
+  --nv-accent-contrast: #150c2c;
+}
+
+/* ---------- 配色预设（50 套里除默认 amber 外都走 --nv-palette） ---------- */
+html[data-palette] {
+  --nv-accent: color-mix(in oklab, var(--nv-palette) 88%, #000);
+  --nv-accent-strong: color-mix(in oklab, var(--nv-palette) 72%, #000);
+  --nv-accent-soft: color-mix(in oklab, var(--nv-palette) 13%, #fff);
+  --nv-accent-contrast: #ffffff;
+}
+html.dark[data-palette],
+html[data-theme='dark'][data-palette] {
+  --nv-accent: color-mix(in oklab, var(--nv-palette) 64%, #fff);
+  --nv-accent-strong: color-mix(in oklab, var(--nv-palette) 78%, #fff);
+  --nv-accent-soft: color-mix(in srgb, var(--nv-palette) 20%, transparent);
+  --nv-accent-contrast: #1c1410;
+}
+
+/* 旧引擎降级：无 View Transitions 时短暂颜色过渡 */
+html.theme-fading,
+html.theme-fading *,
+html.theme-fading *::before,
+html.theme-fading *::after {
+  transition:
+    background-color 0.36s ease,
+    color 0.36s ease,
+    border-color 0.36s ease,
+    box-shadow 0.36s ease,
+    fill 0.36s ease,
+    stroke 0.36s ease,
+    outline-color 0.36s ease !important;
+}
+
+@layer base {
+  ::selection {
+    background: color-mix(in srgb, var(--nv-accent) 26%, transparent);
+  }
+
+  :where(button, input, a, [tabindex]):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--nv-accent) 68%, transparent);
+    outline-offset: 2px;
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: var(--panel-3);
+    color: var(--ink-3);
+    box-shadow: 0 1px 0 var(--line);
+    white-space: nowrap;
+  }
+}

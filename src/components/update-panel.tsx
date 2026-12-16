@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Progress } from '@/components/ui';
+import { APP_VERSION } from '@/lib/app-version';
 import { relaunch } from '@/services/cmds';
 
 type Status =
@@ -40,7 +41,9 @@ export function UpdatePanel() {
       .then((value) => {
         if (!cancelled) setVersion(value);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setVersion(APP_VERSION);
+      });
     return () => {
       cancelled = true;
     };

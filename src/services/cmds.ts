@@ -744,35 +744,6 @@ export function bookmarkCacheIcons(entries: { id: string; icon: string }[]) {
 }
 
 /**
- * @description: 在线动态背景视频列表（接口分页已在本端合并）。
- * 结果在本地落盘缓存一周，`force` 为 true 时强制回源。
- * @param {boolean} force 是否跳过缓存
- * @return {Promise<Nvmd.WallpaperVideo[]>}
- */
-export function backgroundVideoList(force = false) {
-  return invoke<Nvmd.WallpaperVideo[]>('background_video_list', { force });
-}
-
-/**
- * @description: 补齐缺失的本地封面缩略图，返回带 cover 路径的最新列表。
- * 每张约 40KB，只在首次进主题页时下载，之后直接读本地文件。
- * @return {Promise<Nvmd.WallpaperVideo[]>}
- */
-export function backgroundCoverFill() {
-  return invoke<Nvmd.WallpaperVideo[]>('background_cover_fill');
-}
-
-/**
- * @description: 下载背景视频到本地缓存，已下载过直接返回缓存路径。
- * @param {string} id 视频 id，用作缓存文件名
- * @param {string} src 视频直链
- * @return {Promise<string>} 本地绝对路径
- */
-export function backgroundVideoDownload(id: string, src: string) {
-  return invoke<string>('background_video_download', { id, src });
-}
-
-/**
  * @description: 最近一次注册全局快捷键的失败原因，null 表示正常。
  * @return {Promise<string | null>}
  */

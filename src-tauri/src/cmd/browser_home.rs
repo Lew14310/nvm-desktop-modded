@@ -522,7 +522,7 @@ async fn serve_local_media(path: PathBuf, range_header: Option<&str>) -> Respons
         return text_resp(500, "seek failed");
     }
     let remaining = if size == 0 { 0 } else { end - start + 1 };
-    // 流式发送：4K 背景视频动辄几十上百 MB，不能整段读进内存再回应
+    // 流式发送：大文件动辄几十上百 MB，不能整段读进内存再回应
     let stream = futures::stream::unfold((file, remaining), |(mut file, mut left)| async move {
         if left == 0 {
             return None;
@@ -581,34 +581,6 @@ async fn handle_file(
         return Ok(text_resp(400, "bad path"));
     }
     Ok(serve_local_media(PathBuf::from(path), range.as_deref()).await)
-}
-
-fn valid_cover_name(name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(".jpg") else {
-        return false;
-    };
-    !stem.is_empty()
-        && stem
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-}
-
-async fn handle_cover(
-    name: String,
-    origin: Option<String>,
-    range: Option<String>,
-) -> Result<Response, warp::Rejection> {
-    if !origin_allowed(origin.as_deref()) {
-        return Ok(text_resp(403, "origin not allowed"));
-    }
-    if !valid_cover_name(&name) {
-        return Ok(text_resp(400, "bad cover id"));
-    }
-    let Ok(home) = nvmd_dirs::nvmd_home_dir() else {
-        return Ok(text_resp(404, "not found"));
-    };
-    let path = home.join("backgrounds").join("covers").join(name);
-    Ok(serve_local_media(path, range.as_deref()).await)
 }
 
 /// 从打包进应用的资源里取文件（与 tauri 协议同一套解析与 index.html 回退）
@@ -713,12 +685,6 @@ fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + C
         .and(warp::header::optional::<String>("origin"))
         .and(range.clone())
         .and_then(handle_file);
-    let cover = warp::path!("__nvmd__" / "cover" / String)
-        .and(warp::get())
-        .and(warp::header::optional::<String>("origin"))
-        .and(range.clone())
-        .and_then(handle_cover);
-
     // 静态文件兜底：未知路径由 asset_resolver 回退到 index.html
     let static_files = warp::get()
         .and(warp::path::tail())
@@ -749,7 +715,6 @@ fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + C
         .or(bridge_events)
         .or(invoke)
         .or(file)
-        .or(cover)
         .or(static_files)
         .with(cors)
 }
@@ -776,7 +741,7 @@ mod tests {
     fn appearance_whitelist_only_keeps_ui_keys() {
         let values = json!({
             "nvmd-ui-theme": "dark",
-            "nvmd.background.mode": "video",
+            "nvmd.background.panelAlpha": "40",
             "nvmd.snow.enabled": "1",
             "nvmd-ui-theme.evil": "x",
             "other": "y",
@@ -789,18 +754,10 @@ mod tests {
             keys,
             vec![
                 "nvmd-ui-theme",
-                "nvmd.background.mode",
+                "nvmd.background.panelAlpha",
                 "nvmd.snow.enabled"
             ]
         );
-    }
-
-    #[test]
-    fn cover_name_matches_dev_rules() {
-        assert!(valid_cover_name("abc_123-X.jpg"));
-        assert!(!valid_cover_name("../x.jpg"));
-        assert!(!valid_cover_name("x.png"));
-        assert!(!valid_cover_name(".jpg"));
     }
 
     #[test]
@@ -839,7 +796,7 @@ mod tests {
             .post(format!("{base}/__nvmd__/prefs/seed"))
             .header("origin", "http://tauri.localhost")
             .header("content-type", "application/json")
-            .body(r#"{"values":{"nvmd-ui-theme":"dark","nvmd.background.mode":"video"}}"#)
+            .body(r#"{"values":{"nvmd-ui-theme":"dark","nvmd.background.panelAlpha":"40"}}"#)
             .send()
             .await
             .unwrap();

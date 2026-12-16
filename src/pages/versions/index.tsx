@@ -1,4 +1,3 @@
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import { useInstallTasks } from '@/components/install-tasks';
 import { isInstallActive } from '@/lib/install-tasks';
 import {
@@ -23,22 +22,22 @@ import {
   ArrowUpRight,
   CircleCheckBig,
   CloudDownload,
-  CloudSync,
   Ellipsis,
   HardDrive,
   Layers,
   LoaderCircle,
   MousePointerClick,
-  Terminal,
+  RefreshCw,
   Trash,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLoaderData } from 'react-router';
+import { Link, useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 import { Modal, type ModalRef } from './modal';
 import { NodeTabs } from './node-tabs';
 
 import { useAppContext } from '@/app-context';
+import { GlobalEnvironment } from '@/components/global-environment';
 import { getCurrent } from '@/services/api';
 import {
   installedList,
@@ -145,6 +144,22 @@ export const Versions: React.FC = () => {
 
   const activeGroup = groups.find((group) => group.major === activeMajor);
   const latestRelease = groups[0]?.latest.version;
+
+  /** 当前版本在版本目录里的条目（拿 LTS 代号用；本地装的旧版本可能查不到） */
+  const currentRelease = useMemo(
+    () => versions.find((item) => item.version === `v${current}`),
+    [versions, current],
+  );
+
+  const separator = directory.includes('\\') ? '\\' : '/';
+  const installDir = directory
+    ? `${directory.replace(/[\\/]+$/, '')}${current ? `${separator}v${current}` : ''}`
+    : '';
+  /** 卡片里按设计稿缩成 ~/.nvmd/versions/v20.x 的短路径，完整路径挂在 title 上 */
+  const displayDir = installDir
+    .replace(/^[A-Za-z]:?[\\/]Users[\\/][^\\/]+[\\/]/, '~/')
+    .replace(/^[\\/]home[\\/][^\\/]+[\\/]/, '~/')
+    .replace(/\\/g, '/');
 
   useEffect(() => {
     const unlisted = getCurrent().listen<string>(
@@ -377,41 +392,106 @@ export const Versions: React.FC = () => {
 
   return (
     <>
-      <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
+      <div className='flex h-full min-h-0 min-w-0 flex-col'>
         <section
           id='version-catalog'
           className='flex min-h-0 flex-1 flex-col overflow-hidden'
         >
-          <header className={PAGE_HEADER_CLASS}>
-            <h2 className='flex min-w-0 items-center gap-1.5 text-sm font-semibold'>
-              <Terminal
-                className='size-3.5 shrink-0 text-muted-foreground'
-                strokeWidth={1.7}
-                aria-hidden='true'
-              />
-              <span className='shrink-0'>{t('Release-Catalog')}</span>
-              <span className='shrink-0 text-[0.6875rem] font-normal text-muted-foreground tabular-nums'>
-                {t('Available-Releases', { count: versions.length })}
-              </span>
-            </h2>
-            <Button
-              variant='ghost'
-              size='sm'
-              className='h-6 shrink-0 gap-1.5 rounded-lg bg-card/80 px-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground'
-              aria-busy={loading}
-              disabled={loading}
-              onClick={onDataUpdate}
-            >
-              {loading ? (
-                <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
-              ) : (
-                <CloudSync className='size-3.5' />
-              )}
-              {t('Data-Update')}
-            </Button>
-          </header>
+          <div className='flex shrink-0 flex-col gap-3'>
+            <NodeTabs
+              className='pt-0'
+              counts={{
+                versions: versions.length,
+                installed: installedVersions.length,
+              }}
+              actions={
+                <>
+                  <GlobalEnvironment />
+                  <Button
+                    variant='ghost'
+                    size='icon-sm'
+                    className='rounded-lg border border-border/60 bg-card/45 backdrop-blur-md'
+                    title={t('Data-Update')}
+                    aria-label={t('Data-Update')}
+                    aria-busy={loading}
+                    disabled={loading}
+                    onClick={onDataUpdate}
+                  >
+                    {loading ? (
+                      <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
+                    ) : (
+                      <RefreshCw className='size-3.5' />
+                    )}
+                  </Button>
+                </>
+              }
+            />
 
-          <NodeTabs />
+            <div className='nvmd-node-hero'>
+              <div className='nvmd-current-card'>
+                <div className='relative flex items-center justify-between gap-2'>
+                  <span className='text-[11px] font-semibold text-muted-foreground'>
+                    {t('Node-Now-Using')}
+                  </span>
+                  <span className='nvmd-status-pill'>
+                    <i aria-hidden='true' />
+                    {t('Node-Active')}
+                  </span>
+                </div>
+                <div className='relative mt-2 flex flex-wrap items-center gap-2'>
+                  <span className='font-mono text-[27px] leading-none font-semibold tracking-[-0.035em] tabular-nums'>
+                    {current ? `v${current}` : '—'}
+                  </span>
+                  {currentRelease?.lts && (
+                    <span className='nvmd-tag-lts'>{currentRelease.lts}</span>
+                  )}
+                </div>
+                <p className='relative mt-2 truncate text-[11px] text-muted-foreground'>
+                  {t('Node-Current-Summary')}{' '}
+                  <code
+                    className='rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground'
+                    title={installDir}
+                  >
+                    {displayDir || '—'}
+                  </code>
+                </p>
+                <div className='relative mt-3 flex flex-wrap items-center gap-2'>
+                  <Link
+                    to='/installed'
+                    className='inline-flex h-7 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90'
+                  >
+                    <MousePointerClick
+                      className='size-3.5'
+                      aria-hidden='true'
+                    />
+                    {t('Node-Switch-Version')}
+                  </Link>
+                </div>
+              </div>
+
+              <div className='nvmd-stat-card'>
+                <div className='flex items-center justify-between gap-2'>
+                  <span className='text-[11px] font-semibold text-muted-foreground'>
+                    {t('Node-Installed-Versions')}
+                  </span>
+                  <span className='nvmd-stat-ico'>
+                    <Layers aria-hidden='true' />
+                  </span>
+                </div>
+                <div className='mt-2 flex items-baseline gap-1'>
+                  <span className='font-mono text-2xl leading-none font-semibold tracking-tight tabular-nums'>
+                    {installedVersions.length}
+                  </span>
+                  <span className='text-[11px] text-muted-foreground'>
+                    {t('Node-Unit-Count')}
+                  </span>
+                </div>
+                <div className='mt-2 text-[11px] text-muted-foreground'>
+                  {t('Available-Releases', { count: versions.length })}
+                </div>
+              </div>
+            </div>
+          </div>
 
           <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
             {groups.length ? (
@@ -431,7 +511,7 @@ export const Versions: React.FC = () => {
                       aria-label={`v${group.major} · ${t('Available-Releases', {
                         count: group.items.length,
                       })}`}
-                      className='group flex min-w-0 flex-col gap-3 rounded-2xl bg-surface-40 p-3.5 text-left transition-colors outline-none hover:bg-surface-60 focus-visible:ring-2 focus-visible:ring-ring'
+                      className='group nvmd-node-card flex min-w-0 flex-col gap-3 p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring'
                     >
                       <div className='flex items-start justify-between gap-2'>
                         <span className='font-mono text-lg leading-none font-semibold tracking-tight'>
@@ -452,20 +532,20 @@ export const Versions: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className='mt-auto space-y-1.5'>
+                      <div className='mt-auto space-y-2 border-t border-border/45 pt-2.5'>
                         <span className='block truncate font-mono text-[0.6875rem] text-muted-foreground'>
                           {group.latest.version}
                         </span>
                         <div className='flex items-center justify-between gap-2 text-[0.6875rem] text-muted-foreground'>
                           <span
-                            className='inline-flex items-center gap-1 tabular-nums'
+                            className='nvmd-node-chip'
                             title={installedLabel}
                           >
                             <HardDrive className='size-3' />
                             {group.installed}
                           </span>
                           <span
-                            className='inline-flex items-center gap-1 tabular-nums'
+                            className='nvmd-node-chip'
                             title={t('Available-Releases', {
                               count: group.items.length,
                             })}

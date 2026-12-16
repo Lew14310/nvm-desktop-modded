@@ -87,8 +87,9 @@ test('catalog groups releases into major cards sorted newest first', async () =>
   const screen = await renderCatalog();
 
   await expect
-    .element(screen.getByRole('heading', { name: 'Release catalog' }))
+    .element(screen.getByRole('tablist', { name: 'All versions' }))
     .toBeVisible();
+  await expect.element(screen.getByText('Installed versions')).toBeVisible();
   await expect.element(screen.getByText('5 releases')).toBeVisible();
 
   const cards = screen

@@ -18,7 +18,6 @@ import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
 import {
   Button,
   Popover,
@@ -913,46 +912,38 @@ const NetlogPage = () => {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2'>
-      <div className={PAGE_HEADER_CLASS}>
-        <div className='flex min-w-0 items-center gap-2'>
-          <h1 className='truncate text-sm font-semibold'>{t('netlog')}</h1>
-          <span className='hidden truncate text-[11px] text-muted-foreground sm:inline'>
-            {t('Netlog-Desc')}
-          </span>
-        </div>
-        <div className='flex shrink-0 items-center gap-1.5'>
-          <button
-            type='button'
-            onClick={() => void copyEntry()}
-            title={t('Netlog-Copy-Entry')}
-            className='flex h-6 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 font-mono text-[10.5px] text-muted-foreground transition-colors hover:bg-muted/70'
-          >
-            <Radar
-              className={cn(
-                'size-3',
-                port ? 'text-primary' : 'text-muted-foreground/50',
-              )}
-              aria-hidden='true'
-            />
-            {port ? `127.0.0.1:${port}/g/` : t('Netlog-Offline')}
-            <Copy className='size-3 opacity-60' aria-hidden='true' />
-          </button>
-          <Button
-            size='xs'
-            variant='ghost'
-            className='h-6 text-muted-foreground'
-            onClick={() => void clearDay()}
-            title={t('Netlog-Clear')}
-          >
-            <Trash2 aria-hidden='true' />
-          </Button>
-        </div>
+      <div className='flex shrink-0 items-center justify-end gap-1.5'>
+        <button
+          type='button'
+          onClick={() => void copyEntry()}
+          title={t('Netlog-Copy-Entry')}
+          className='flex h-6 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 font-mono text-[10.5px] text-muted-foreground transition-colors hover:bg-muted/70'
+        >
+          <Radar
+            className={cn(
+              'size-3',
+              port ? 'text-primary' : 'text-muted-foreground/50',
+            )}
+            aria-hidden='true'
+          />
+          {port ? `127.0.0.1:${port}/g/` : t('Netlog-Offline')}
+          <Copy className='size-3 opacity-60' aria-hidden='true' />
+        </button>
+        <Button
+          size='xs'
+          variant='ghost'
+          className='h-6 text-muted-foreground'
+          onClick={() => void clearDay()}
+          title={t('Netlog-Clear')}
+        >
+          <Trash2 aria-hidden='true' />
+        </Button>
       </div>
 
       <div className='flex min-h-0 flex-1 gap-2'>
         {/* 左栏：项目（选中时展开地址）在上、日期在下 */}
         <aside className='flex min-h-0 w-44 shrink-0 flex-col gap-2 lg:w-52'>
-          <div className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
+          <div className='nvmd-panel-card flex min-h-0 flex-1 flex-col overflow-hidden'>
             <div className='flex h-7 shrink-0 items-center justify-between border-b border-border/40 px-2'>
               <span className='text-[10px] font-medium text-muted-foreground'>
                 {t('Netlog-Projects')}
@@ -1137,30 +1128,9 @@ const NetlogPage = () => {
               )}
             </nav>
           </div>
-
-          <div className='flex max-h-44 min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
-            <span className='flex h-7 shrink-0 items-center border-b border-border/40 px-2 text-[10px] font-medium text-muted-foreground'>
-              {t('Netlog-Days')}
-            </span>
-            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1'>
-              {days.map((key) => (
-                <button
-                  key={key}
-                  type='button'
-                  onClick={() => setDay(key)}
-                  className={cn(
-                    'flex w-full items-center rounded-md px-1.5 py-1 text-left text-[11.5px] transition-colors hover:bg-background/60',
-                    day === key && 'bg-background font-medium shadow-sm',
-                  )}
-                >
-                  <span className='truncate'>{dayLabel(key)}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
         </aside>
 
-        <section className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/50 bg-card/50'>
+        <section className='nvmd-panel-card flex min-h-0 flex-1 flex-col overflow-hidden'>
           {/* 一行装下日期、方法筛选和搜索，窄窗口自动换行，不再各占一行 */}
           <div className='flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/40 px-2 py-1.5'>
             <Popover
@@ -1337,7 +1307,7 @@ const NetlogPage = () => {
                 return (
                   <div
                     key={group.key}
-                    className='overflow-hidden rounded-lg border border-border/50 bg-background/50'
+                    className='nvmd-panel-card overflow-hidden'
                   >
                     <button
                       type='button'

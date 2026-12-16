@@ -6,7 +6,7 @@
    read as flat grey — plus a rim highlight and a soft shadow for legibility.
 
    `backdrop-filter` can only blur what the webview itself paints (CSS cannot
-   sample the desktop), so over the bare wallpaper these read as tinted glass,
+   sample the desktop), so these read as tinted glass,
    while page content scrolling underneath is still frosted. */
 
 .glass-panel {
@@ -40,64 +40,11 @@
     0 18px 48px -26px rgb(0 0 0 / 0.65);
 }
 
-/* Dynamic video background: thin the panels over the video so its motion
-   shows through, while the blur keeps text legible. Both alphas are tunable
-   from the theme drawer and land as CSS variables on :root. */
+/* 面板 / 卡片透明度与模糊度：主题页调整后以 CSS 变量落在 :root。 */
 :root {
   --nvmd-panel-alpha: 0;
   --nvmd-card-alpha: 40;
   --nvmd-blur: 0;
-}
-
-.nvmd-video-bg .glass-panel {
-  --glass-tint: color-mix(
-    in oklab,
-    var(--card) calc(var(--nvmd-panel-alpha) * 1%),
-    transparent
-  );
-  --glass-hue: color-mix(in oklab, var(--chart-1) 9%, var(--glass-tint));
-  -webkit-backdrop-filter: blur(calc(var(--nvmd-blur) * 1px)) saturate(1.6);
-  backdrop-filter: blur(calc(var(--nvmd-blur) * 1px)) saturate(1.6);
-}
-
-/* 视频背景：卡片改成半透明玻璃，透出底层光晕；hover 略加深保留层次。
-   用属性选择器覆盖 Tailwind 的 bg-surface-* 与 hover:bg-surface-* 变体。 */
-.nvmd-video-bg [class*='bg-surface-'] {
-  background-color: color-mix(
-    in oklab,
-    var(--popover) calc(var(--nvmd-card-alpha) * 1%),
-    transparent
-  ) !important;
-}
-.nvmd-video-bg [class*='bg-surface-']:hover {
-  background-color: color-mix(
-    in oklab,
-    var(--popover) calc(var(--nvmd-card-alpha) * 1% + 14%),
-    transparent
-  ) !important;
-}
-
-/* 关掉动态背景：面板不铺任何底色，窗口是 transparent 的，桌面直接透出来。
-   卡片仍保留半透明，否则内容会散在桌面上完全读不清。 */
-.nvmd-clear-bg .glass-panel {
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.nvmd-clear-bg [class*='bg-surface-'] {
-  background-color: color-mix(
-    in oklab,
-    var(--popover) calc(var(--nvmd-card-alpha) * 1%),
-    transparent
-  ) !important;
-}
-.nvmd-clear-bg [class*='bg-surface-']:hover {
-  background-color: color-mix(
-    in oklab,
-    var(--popover) calc(var(--nvmd-card-alpha) * 1% + 14%),
-    transparent
-  ) !important;
 }
 
 /* A 70% sheet is unreadable when the engine ignores backdrop filters and the
@@ -110,15 +57,12 @@
   }
 }
 
-/* 快捷键唤起时顶部那条「搜索系统软件」。它已经挪进 .nvmd-video-bg 的
-   圆角容器内部，玻璃质感直接复用 .glass-panel——自己再铺一层底色就会和
-   下面的面板割裂成两块。这里只补一条分隔线。高度 38px 与后端一致。 */
+/* 快捷键唤起时顶部那条「搜索系统软件」。玻璃质感直接复用面板样式，
+   这里只补一条分隔线。高度 38px 与后端一致。 */
 .nvmd-launcher {
   border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
 }
-.nvmd-launcher:focus-within {
-  border-bottom-color: color-mix(in oklab, var(--primary) 50%, transparent);
-}
+
 .nvmd-launcher-icon {
   color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
 }
@@ -172,7 +116,7 @@
 }
 
 /* 快捷键唤起时压在搜索栏上方的「常用软件」快捷条。
-   比搜索栏轻一层：单条半透明药丸，不铺整块玻璃，背景视频还能看见。
+   比搜索栏轻一层：单条半透明药丸，不铺整块玻璃。
    30 + 3 的间隙 + 搜索栏 38 = 后端 LAUNCHER_HEIGHT 的 71。 */
 .nvmd-favs {
   display: flex;
@@ -270,7 +214,7 @@ html[data-nvmd-preview='true'] .nvmd-home main.glass-panel {
   border-width: 1px;
   border-radius: 22px;
   overflow: hidden;
-  /* 48% 打底 + 面板透明度，压住视频亮斑又保留通透；模糊度同理带 18px 底 */
+  /* 48% 打底 + 面板透明度，保留通透又不糊字；模糊度同理带 18px 底 */
   --glass-tint: color-mix(
     in oklab,
     var(--card) calc(48% + var(--nvmd-panel-alpha) * 0.52%),
@@ -340,26 +284,6 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-favs {
   gap: 6px;
 }
 /* 搜索栏：收窄成胶囊，底色和模糊沿用 .glass-panel（受面板透明度控制），补一圈高光 */
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher {
-  width: 100%;
-  max-width: 720px;
-  height: 46px !important;
-  border-radius: 9999px;
-  padding-inline: 46px;
-  --glass-tint: color-mix(
-    in oklab,
-    var(--card) calc(48% + var(--nvmd-panel-alpha) * 0.52%),
-    transparent
-  );
-  --glass-hue: color-mix(in oklab, var(--chart-1) 6%, var(--glass-tint));
-  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px))
-    saturate(1.15);
-  backdrop-filter: blur(calc(18px + var(--nvmd-blur) * 1px)) saturate(1.15);
-  border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.12),
-    0 12px 30px -18px rgb(0 0 0 / 0.55);
-}
 html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-icon {
   left: 18px;
   width: 18px;
@@ -381,36 +305,6 @@ html[data-nvmd-preview='true'] .nvmd-home .nvmd-launcher-results {
   max-width: 720px;
   margin-inline: auto;
   border-radius: 16px;
-}
-
-/* 导航页：主卡片只做一层玻璃，收藏面板不再套第二层深色底，避免叠成一块黑板 */
-html[data-nvmd-preview='true'] body {
-  background: var(--background);
-}
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-panel {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-/* 磁贴网格：卡片内收窄到 8 列左右，图标不挤成一排小方块 */
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-grid > .grid {
-  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
-  gap: 20px 12px;
-}
-
-/* 收藏搜索栏与页头上方系统搜索栏同宽（720）居中，两条搜索框左右边界对齐 */
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-header {
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding-top: 0;
-}
-
-/* 底部固定导航条：和卡片内容同宽，上方留出与网格的间隙 */
-html[data-nvmd-preview='true'] .nvmd-home .nvmd-bookmarks-dock {
-  width: 100%;
-  margin: 14px auto 0;
 }
 
 /* 左侧导航：贴页面最左、按内容高度垂直居中，悬停展开仍保持居中 */

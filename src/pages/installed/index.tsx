@@ -26,7 +26,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 
-import { PAGE_HEADER_CLASS } from '@/components/page-header';
+import { GlobalEnvironment } from '@/components/global-environment';
 import { useAppContext } from '@/app-context';
 import { getCurrent } from '@/services/api';
 import {
@@ -250,8 +250,8 @@ export const Component: React.FC = () => {
         key={version}
         className={
           isCurrent
-            ? 'group flex min-w-0 flex-col gap-3 rounded-2xl bg-primary/8 p-3.5 ring-1 ring-primary/15 ring-inset transition-colors hover:bg-primary/12'
-            : 'group flex min-w-0 flex-col gap-3 rounded-2xl bg-surface-40 p-3.5 transition-colors hover:bg-surface-60'
+            ? 'nvmd-node-card is-current group flex min-w-0 flex-col gap-3 p-3.5'
+            : 'nvmd-node-card group flex min-w-0 flex-col gap-3 p-3.5'
         }
       >
         <div className='flex items-start justify-between gap-2'>
@@ -367,31 +367,31 @@ export const Component: React.FC = () => {
         id='installed-catalog'
         className='flex min-h-0 flex-1 flex-col overflow-hidden'
       >
-        <header className={PAGE_HEADER_CLASS}>
-          <h2 className='text-sm font-semibold'>{t('Installed-Catalog')}</h2>
-          <div className='flex items-center gap-2'>
-            <span className='text-xs text-muted-foreground tabular-nums'>
-              {t('Installed-Count', { count: installed.length })}
-            </span>
-            <Button
-              variant='ghost'
-              size='icon-xs'
-              title={t('Page-Reload')}
-              aria-label={t('Page-Reload')}
-              aria-busy={loading}
-              disabled={loading}
-              onClick={onPageReload}
-            >
-              {loading ? (
-                <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
-              ) : (
-                <RefreshCw className='size-3.5' />
-              )}
-            </Button>
-          </div>
-        </header>
-
-        <NodeTabs />
+        <NodeTabs
+          className='pt-0'
+          counts={{ installed: installed.length }}
+          actions={
+            <>
+              <GlobalEnvironment />
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                className='rounded-lg border border-border/60 bg-card/45 backdrop-blur-md'
+                title={t('Page-Reload')}
+                aria-label={t('Page-Reload')}
+                aria-busy={loading}
+                disabled={loading}
+                onClick={onPageReload}
+              >
+                {loading ? (
+                  <LoaderCircle className='size-3.5 animate-spin motion-reduce:animate-none' />
+                ) : (
+                  <RefreshCw className='size-3.5' />
+                )}
+              </Button>
+            </>
+          }
+        />
 
         <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-10'>
           {installed.length ? (

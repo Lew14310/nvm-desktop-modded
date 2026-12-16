@@ -1,11 +1,20 @@
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { createHtmlPlugin } from 'vite-plugin-html';
 
 import nvmdPreview from './scripts/nvmd-preview-plugin.mjs';
+
+const appVersion = (
+  JSON.parse(
+    readFileSync(new URL('./package.json', import.meta.url), 'utf-8'),
+  ) as {
+    version: string;
+  }
+).version;
 
 // https://vitejs.dev/config/
 export default defineConfig(async ({ mode }) => ({
@@ -57,5 +66,6 @@ export default defineConfig(async ({ mode }) => ({
   define: {
     OS_ARCH: `"${process.arch}"`,
     OS_PLATFORM: `"${process.platform}"`,
+    __APP_VERSION__: JSON.stringify(appVersion),
   },
 }));
