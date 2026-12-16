@@ -4,7 +4,6 @@ import { Bot, Check, Copy } from 'lucide-react';
 
 import { Button } from '@/components/ui';
 import { CodeSnippet } from '@/components/code-snippet';
-import { PageHeader } from '@/components/page-header';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { getExePath } from '@/services/cmds';
 import { SettingTabs } from './setting-tabs';
@@ -58,11 +57,6 @@ function McpPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={Bot}
-        title={t('MCP-Section')}
-        description={t('MCP-Desc-Short')}
-      />
       <SettingTabs />
       <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
         <section className='space-y-4 rounded-xl bg-surface-35 p-4'>

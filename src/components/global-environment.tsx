@@ -4,6 +4,23 @@ import { useLocation } from 'react-router';
 
 import { vCurrent } from '@/services/cmds';
 
+// 子页切换时组件会重挂：缓存上次的版本号直接显示，避免先掉回「—」再跳回来
+let cachedCurrent = '';
+let currentPending: Promise<string> | null = null;
+
+function loadCurrent() {
+  if (currentPending) return currentPending;
+  currentPending = vCurrent()
+    .then((version) => {
+      cachedCurrent = version;
+      return version;
+    })
+    .finally(() => {
+      currentPending = null;
+    });
+  return currentPending;
+}
+
 /**
  * Plain-text runtime summary pinned to the right of the workspace tabs.
  * No icon or surface: at this width the chrome was louder than the value.
@@ -11,11 +28,11 @@ import { vCurrent } from '@/services/cmds';
 export function GlobalEnvironment() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const [current, setCurrent] = useState('');
+  const [current, setCurrent] = useState(cachedCurrent);
 
   useEffect(() => {
     let alive = true;
-    vCurrent()
+    loadCurrent()
       .then((version) => {
         if (alive) setCurrent(version);
       })

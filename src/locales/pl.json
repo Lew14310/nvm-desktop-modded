@@ -665,6 +665,8 @@
   "bookmark": "Zakładki",
   "Bookmark-Loading": "Ładowanie…",
   "Bookmark-Search-Placeholder": "Szukaj lub wpisz adres",
+  "Bookmark-History": "Historia wyszukiwania",
+  "Bookmark-History-Clear": "Wyczyść historię",
   "Bookmark-Open-Failed": "Nie udało się otworzyć linku",
   "Bookmark-Url": "Link",
   "Bookmark-Name": "Nazwa",

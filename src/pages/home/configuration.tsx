@@ -15,14 +15,12 @@ import {
   Palette,
   RefreshCw,
   Settings2,
-  Share2Icon,
   SquareArrowRightEnter,
   SquareArrowRightExit,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { PageShell } from '@/components/page-shell';
 import { SettingTabs } from './setting-tabs';
 import { cn } from '@/lib/utils';
 import { useAppContext } from '@/app-context';
@@ -329,20 +327,16 @@ function ImportSection() {
 
 /** 配置导入导出：原来是一个下拉菜单 + 两个对话框，现在合成一个页面。 */
 function ConfigurationPage() {
-  const { t } = useTranslation();
-
   return (
-    <PageShell
-      icon={Share2Icon}
-      title={t('Configuration')}
-      description={t('Configuration-export-tip')}
-      tabs={<SettingTabs />}
-    >
-      <div className='space-y-4'>
-        <ExportSection />
-        <ImportSection />
+    <div className='flex h-full min-h-0 flex-col gap-2.5'>
+      <SettingTabs />
+      <div className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2'>
+        <div className='space-y-4'>
+          <ExportSection />
+          <ImportSection />
+        </div>
       </div>
-    </PageShell>
+    </div>
   );
 }
 

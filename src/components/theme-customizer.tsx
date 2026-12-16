@@ -31,7 +31,7 @@ import {
 import { applyWindowSize } from '@/services/cmds';
 import { PageHeader } from '@/components/page-header';
 import { DEFAULT_PALETTE_ID, PALETTES } from '@/lib/palettes';
-import { NavPosition, Themes } from '@/types';
+import { Themes } from '@/types';
 import { cn } from '@/lib/utils';
 
 const SNOW_SHAPES: { value: SnowShape; label: string }[] = [
@@ -294,33 +294,6 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
           <legend className='text-xs font-medium'>
             {t('Settings-Window')}
           </legend>
-          <div className='grid grid-cols-4 gap-1.5'>
-            {[
-              { value: NavPosition.Left, label: t('Nav-Left') },
-              { value: NavPosition.Right, label: t('Nav-Right') },
-              { value: NavPosition.Top, label: t('Nav-Top') },
-              { value: NavPosition.Bottom, label: t('Nav-Bottom') },
-            ].map(({ value, label }) => {
-              const isActive =
-                (settings.nav_position ?? NavPosition.Left) === value;
-              return (
-                <button
-                  key={value}
-                  type='button'
-                  aria-pressed={isActive}
-                  onClick={() => applySetting({ nav_position: value })}
-                  className={cn(
-                    selectionClassName,
-                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
-                    isActive &&
-                      'border-primary/50 bg-primary/10 font-medium text-primary',
-                  )}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
           <div className='grid grid-cols-2 gap-1.5'>
             <SizeInput
               id='theme-window-width'

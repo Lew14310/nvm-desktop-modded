@@ -665,6 +665,8 @@
   "bookmark": "收藏夹",
   "Bookmark-Loading": "加载中…",
   "Bookmark-Search-Placeholder": "输入搜索内容",
+  "Bookmark-History": "搜索历史",
+  "Bookmark-History-Clear": "关闭历史",
   "Bookmark-Open-Failed": "打开失败，请检查默认浏览器",
   "Bookmark-Url": "链接",
   "Bookmark-Name": "名称",

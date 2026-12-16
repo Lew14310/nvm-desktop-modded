@@ -1,9 +1,15 @@
-import { X } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHandle,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 import { leafName } from './tile';
@@ -17,7 +23,7 @@ type Props = {
 };
 
 /**
- * 点开文件夹后的放大视图：标题 + 玻璃面板 + 磁贴网格。
+ * 点开文件夹后的右侧抽屉：和 Node 分组抽屉同一套组件与外观。
  * 网格内容由收藏页传进来（编辑、删除、勾选这些状态都留在那边），
  * 这里只负责铺版和底部翻页点。
  */
@@ -31,6 +37,22 @@ export const FolderView: React.FC<Props> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(0);
+
+  // 关闭时先让抽屉播完退出动画，再通知父级卸载
+  const [open, setOpen] = useState(true);
+  const closeTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+
+  const requestClose = () => {
+    setOpen(false);
+    if (closeTimer.current) return;
+    closeTimer.current = window.setTimeout(() => onClose(), 320);
+  };
 
   // 一屏放不下时用点表示页数，滚动位置换算成当前页
   useEffect(() => {
@@ -56,63 +78,56 @@ export const FolderView: React.FC<Props> = ({
     };
   }, [count]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const jumpTo = (index: number) => {
     const host = scrollRef.current;
     if (!host) return;
     host.scrollTo({ top: index * host.clientHeight, behavior: 'smooth' });
   };
 
-  // 挂到 body：内容区外层有 backdrop-filter，会把它变成 fixed 的包含块，
-  // 直接渲染的话浮层盖不住顶部导航
-  return createPortal(
-    <div
-      className='fixed inset-0 z-50 flex flex-col bg-background/70 px-6 pt-6 pb-4 backdrop-blur-xl'
-      role='dialog'
-      aria-modal='true'
-      aria-label={leafName(folder)}
+  return (
+    <Drawer
+      direction='right'
+      handleOnly
+      open={open}
+      onOpenChange={(openState) => {
+        if (!openState) requestClose();
+      }}
     >
-      <header className='mx-auto flex w-full max-w-5xl shrink-0 items-start justify-between gap-3 pb-4'>
-        <div className='min-w-0'>
-          <h2 className='truncate text-lg font-semibold text-foreground'>
-            {leafName(folder)}
-          </h2>
-          <p className='mt-0.5 truncate text-[11px] text-muted-foreground'>
-            {folder}
-            <span className='ml-2 tabular-nums'>{count}</span>
-          </p>
-        </div>
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon-sm'
-          className='shrink-0 rounded-full text-muted-foreground'
-          aria-label={t('Close')}
-          onClick={onClose}
-        >
-          <X className='size-4' aria-hidden='true' />
-        </Button>
-      </header>
+      <DrawerContent className='gap-0' aria-label={leafName(folder)}>
+        <DrawerHandle aria-label={t('Drawer-Drag')} />
+        <DrawerHeader className='shrink-0 gap-3 rounded-t-2xl bg-surface-40 bg-linear-to-br from-primary/8 to-transparent p-5 sm:p-6'>
+          <span className='grid size-10 place-items-center rounded-xl bg-background text-primary shadow-xs'>
+            <FolderOpen className='size-5' aria-hidden='true' />
+          </span>
+          <div className='flex min-w-0 items-start gap-3'>
+            <div className='min-w-0 flex-1 space-y-1.5'>
+              <DrawerTitle className='truncate text-xl font-semibold tracking-tight'>
+                {leafName(folder)}
+              </DrawerTitle>
+              <DrawerDescription
+                className='truncate text-xs leading-relaxed'
+                title={folder}
+              >
+                {folder}
+              </DrawerDescription>
+            </div>
+            <span className='mt-0.5 grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums'>
+              {count > 99 ? '99+' : count}
+            </span>
+          </div>
+        </DrawerHeader>
 
-      <div className='mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col rounded-2xl border border-border/50 bg-card/50 p-4 shadow-xs backdrop-blur-md'>
         <div
           ref={scrollRef}
-          className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
+          className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 sm:py-6'
         >
-          <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6 pb-1'>
+          <div className='grid grid-cols-[repeat(auto-fill,4.5rem)] gap-x-2.5 gap-y-4 pb-1'>
             {children}
           </div>
         </div>
 
         {pages > 1 && (
-          <div className='flex shrink-0 items-center justify-center gap-1.5 pt-3'>
+          <div className='flex shrink-0 items-center justify-center gap-1.5 pb-4'>
             {Array.from({ length: pages }, (_, index) => (
               <button
                 key={index}
@@ -130,8 +145,7 @@ export const FolderView: React.FC<Props> = ({
             ))}
           </div>
         )}
-      </div>
-    </div>,
-    document.body,
+      </DrawerContent>
+    </Drawer>
   );
 };

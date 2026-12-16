@@ -2,6 +2,7 @@ import { open } from '@tauri-apps/plugin-shell';
 import {
   Check,
   ChevronDown,
+  Clock,
   Download,
   Folder,
   LayoutGrid,
@@ -54,6 +55,7 @@ import {
   type SearchEngine,
 } from './engines';
 import { FolderView } from './folder-view';
+import { loadHistory, rememberHistory, saveHistory } from './history';
 import { ImportDialog } from './import-dialog';
 import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
 
@@ -75,6 +77,23 @@ export const Component: React.FC = () => {
   const [items, setItems] = useState<Nvmd.Bookmark[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [history, setHistory] = useState<string[]>(loadHistory);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  // 点击搜索栏外部才收起历史；不再依赖 blur，避免聚焦态下再点输入框不重新展开
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (searchRef.current?.contains(event.target as Node)) return;
+      setHistoryOpen(false);
+      setHistoryIndex(-1);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () =>
+      document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [historyOpen]);
 
   const [engines, setEngines] = useState<SearchEngine[]>(loadEngines);
   const [engineId, setEngineId] = useState(() => {
@@ -235,19 +254,35 @@ export const Component: React.FC = () => {
   const launch = async (url: string) => {
     try {
       await open(url);
+      return true;
     } catch {
       toast.error(t('Bookmark-Open-Failed'));
+      return false;
     }
   };
 
-  const runSearch = () => {
-    const keyword = query.trim();
+  const rememberSearch = (keyword: string) => {
+    setHistory((prev) => {
+      const next = rememberHistory(prev, keyword);
+      saveHistory(next);
+      return next;
+    });
+  };
+
+  const runSearch = async (keywordOverride?: string) => {
+    const keyword = (keywordOverride ?? query).trim();
     if (!keyword) return;
-    void launch(
+    const ok = await launch(
       looksLikeUrl(keyword)
         ? withScheme(keyword)
         : searchUrl(activeEngine, keyword),
     );
+    if (!ok) return;
+    rememberSearch(keyword);
+    // 搜索已经交给浏览器，输入框回到空白，方便接着搜下一个
+    setQuery('');
+    setHistoryOpen(false);
+    setHistoryIndex(-1);
   };
 
   /* ---------- grid drag & drop ---------- */
@@ -465,10 +500,17 @@ export const Component: React.FC = () => {
             className='flex w-full items-center'
             onSubmit={(event) => {
               event.preventDefault();
-              runSearch();
+              void runSearch(
+                historyOpen && historyIndex >= 0
+                  ? history[historyIndex]
+                  : undefined,
+              );
             }}
           >
-            <div className='nvmd-bookmark-search relative w-full'>
+            <div
+              ref={searchRef}
+              className='nvmd-bookmark-search relative w-full'
+            >
               {/* 引擎切换浮在输入框左侧内部，点一下下拉切换 */}
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -477,6 +519,10 @@ export const Component: React.FC = () => {
                       type='button'
                       title={t('Bookmark-Engine-Title')}
                       className='nvmd-bookmark-engine'
+                      onMouseDown={() => {
+                        setHistoryOpen(false);
+                        setHistoryIndex(-1);
+                      }}
                     >
                       <span className='nvmd-bookmark-engine-name'>
                         {activeEngine?.name}
@@ -530,7 +576,28 @@ export const Component: React.FC = () => {
 
               <Input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setHistoryIndex(-1);
+                }}
+                onPointerDown={() => setHistoryOpen(true)}
+                onFocus={() => setHistoryOpen(true)}
+                onClick={() => setHistoryOpen(true)}
+                onKeyDown={(event) => {
+                  if (!historyOpen || !history.length) return;
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setHistoryIndex((prev) =>
+                      Math.min(prev + 1, history.length - 1),
+                    );
+                  } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setHistoryIndex((prev) => Math.max(prev - 1, -1));
+                  } else if (event.key === 'Escape') {
+                    setHistoryOpen(false);
+                    setHistoryIndex(-1);
+                  }
+                }}
                 placeholder={t('Bookmark-Search-Placeholder')}
                 aria-label={t('Bookmark-Search-Placeholder')}
                 className='nvmd-bookmark-search-input'
@@ -544,6 +611,49 @@ export const Component: React.FC = () => {
                 >
                   <X className='size-3.5' aria-hidden='true' />
                 </button>
+              )}
+
+              {historyOpen && history.length > 0 && (
+                <div
+                  role='listbox'
+                  aria-label={t('Bookmark-History')}
+                  className='nvmd-bookmark-history'
+                  onMouseDown={(event) => event.preventDefault()}
+                >
+                  <div className='nvmd-bookmark-history-list scrollbar-hidden'>
+                    {history.map((item, index) => (
+                      <button
+                        key={item}
+                        type='button'
+                        role='option'
+                        aria-selected={historyIndex === index}
+                        onClick={() => void runSearch(item)}
+                        className={cn(
+                          'nvmd-bookmark-history-item',
+                          historyIndex === index && 'is-active',
+                        )}
+                      >
+                        <Clock
+                          className='size-3.5 shrink-0'
+                          aria-hidden='true'
+                        />
+                        <span className='truncate'>{item}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className='nvmd-bookmark-history-foot'>
+                    <button
+                      type='button'
+                      className='nvmd-bookmark-history-clear'
+                      onClick={() => {
+                        setHistoryOpen(false);
+                        setHistoryIndex(-1);
+                      }}
+                    >
+                      {t('Bookmark-History-Clear')}
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </form>
@@ -597,7 +707,7 @@ export const Component: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className='mb-3 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
+                <div className='mb-1.5 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
                   <div className='flex min-w-0 items-center gap-2'>
                     <span className='truncate text-sm font-semibold text-foreground'>
                       {t('Bookmark-All')}
@@ -711,7 +821,7 @@ export const Component: React.FC = () => {
                   className='nvmd-bookmarks-grid scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
                 >
                   {shown.length ? (
-                    <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-4 gap-y-6'>
+                    <div className='grid grid-cols-[repeat(auto-fill,4.5rem)] gap-x-2.5 gap-y-4 pt-2'>
                       {searching || view === 'flat' ? (
                         <>
                           {shown.map(renderTile)}

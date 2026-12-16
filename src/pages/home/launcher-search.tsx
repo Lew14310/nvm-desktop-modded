@@ -1,5 +1,4 @@
 import type { LucideIcon } from 'lucide-react';
-import { Search } from 'lucide-react';
 import {
   useEffect,
   useImperativeHandle,
@@ -48,7 +47,6 @@ type LauncherSearchProps = {
   ref?: Ref<LauncherSearchHandle>;
   favorites: Nvmd.LauncherHit[];
   pages: PalettePage[];
-  shortcutText: string;
   onOpenHit: (hit: Nvmd.LauncherHit) => void;
   onOpenPage: (path: string) => void;
 };
@@ -62,7 +60,6 @@ export function LauncherSearch({
   ref,
   favorites,
   pages,
-  shortcutText,
   onOpenHit,
   onOpenPage,
 }: LauncherSearchProps) {
@@ -335,10 +332,10 @@ export function LauncherSearch({
 
   return (
     <div ref={rootRef} className='nvmd-search-box'>
-      <Search aria-hidden='true' />
       <input
         ref={inputRef}
         type='text'
+        style={{ textAlign: 'center' }}
         autoFocus
         className='nvmd-search-input'
         value={query}
@@ -369,7 +366,6 @@ export function LauncherSearch({
           setTick((n) => n + 1);
         }}
       />
-      <kbd className='nvmd-search-kbd'>{shortcutText}</kbd>
 
       {showDrop && (
         <div className='nvmd-search-drop'>

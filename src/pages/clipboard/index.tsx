@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Copy,
   NotebookPen,
   Star,
@@ -255,17 +254,7 @@ export const Component: React.FC = () => {
     <div className='flex h-full min-h-0 gap-3 overflow-hidden'>
       {/* 左栏：按日期切换，只列有记录的日期 */}
       <aside className='nvmd-panel-card flex min-h-0 w-40 shrink-0 flex-col'>
-        <div className='flex h-10 items-center gap-1.5 px-3'>
-          <ClipboardList
-            className='size-4 shrink-0 text-muted-foreground'
-            aria-hidden='true'
-          />
-          <span className='truncate text-xs font-semibold'>
-            {t('clipboard')}
-          </span>
-        </div>
-
-        <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 pb-2'>
+        <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 pt-1.5 pb-2'>
           {days.map(({ key, count }) => (
             <button
               key={key}

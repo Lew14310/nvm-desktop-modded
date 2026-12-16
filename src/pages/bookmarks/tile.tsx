@@ -149,7 +149,7 @@ export const FolderCard: React.FC<FolderCardProps> = ({
             </span>
           ))}
         </span>
-        <span className='absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-foreground/70 px-1 text-[9px] leading-none font-medium text-background tabular-nums'>
+        <span className='absolute -top-1.5 -right-1.5 z-10 grid h-[18px] min-w-[18px] place-items-center rounded-full border border-background/85 bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums shadow-[0_2px_6px_-2px_rgba(15,18,28,0.45)]'>
           {items.length > 99 ? '99+' : items.length}
         </span>
       </button>

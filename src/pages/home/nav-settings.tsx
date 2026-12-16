@@ -1,7 +1,6 @@
-import { ArrowDown, ArrowUp, EyeOff, ListOrdered, Pin } from 'lucide-react';
+import { ArrowDown, ArrowUp, EyeOff, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { PageHeader } from '@/components/page-header';
 import { Button, Switch } from '@/components/ui';
 import { moveKey, resolveHidden, resolveNav } from '@/lib/nav-order';
 import { cn } from '@/lib/utils';
@@ -63,11 +62,6 @@ function NavSettingsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={ListOrdered}
-        title={t('Nav-Config')}
-        description={t('Nav-Desc')}
-      />
       <SettingTabs />
       <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
         <section className='space-y-3 rounded-xl bg-surface-35 p-4'>

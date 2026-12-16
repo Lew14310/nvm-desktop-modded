@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.7.0';
+export const VERSION = 'v3.7.1';
 
 export const copy = {
   zh: {
@@ -135,6 +135,38 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.7.1',
+          date: '2026-12-16',
+          summary:
+            '打磨外壳与交互细节：页面切换接入主题同款随机遮罩动效，文件夹抽屉支持拖动关闭，请求监听与剪贴板布局更紧凑，并修复搜索下拉遮挡与 NODE 分段条计数闪烁。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '页面切换复用主题切换的 15 种随机遮罩转场，从侧栏切换页面不再叠旧入场动画',
+                '收藏夹文件夹抽屉把手支持拖动关闭：向右跟随指针、向左果冻拉伸，松手后飞出关闭，轻点不关闭',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '请求监听布局收紧：地址复制与清空入口移入左侧项目面板底部，去掉顶部空行，空态改为居中卡片',
+                '侧栏品牌区与顶部启动栏统一为 46px 高并由贯通横线相连；窗口变窄时侧栏收为图标列，鼠标移入或聚焦时浮出展开',
+                '设置页去掉导航位置选项与各二级页旧页头，仅保留紧凑标签栏；剪贴板左栏去掉顶部标题条',
+                '启动栏搜索框去掉放大镜与快捷键提示，输入内容居中显示',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '收藏夹搜索历史关闭后再次点击输入框不自动展开的问题',
+                '启动栏搜索下拉被收藏夹页头等页面浮层遮挡的层级问题',
+                'NODE 分段标签切页时计数角标与右侧当前环境版本先消失再出现的一闪一闪问题，改用模块级缓存即时显示',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.0',
           date: '2026-12-16',
@@ -664,6 +696,38 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.7.1',
+          date: '2026-12-16',
+          summary:
+            'Shell and interaction polish: page switches now share the randomized theme mask transition, folder drawers can be dragged closed, Request Inspector and Clipboard are tighter, and the search dropdown layering and NODE tab count flicker are fixed.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Page switches reuse the 15 randomized theme mask transitions; sidebar navigation no longer stacks the old enter animation',
+                'Bookmark folder drawer handle can be dragged to close: follows the pointer to the right, stretches like jelly to the left, flies out on release, and ignores a plain tap',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Request Inspector tightened: address copy and clear actions moved to the bottom of the left projects panel, top row removed, empty states centered cards',
+                'Sidebar brand row and top launcher share a 46px height connected by a full-width rule; on narrow windows the sidebar collapses to icons and floats open on hover or focus',
+                'Settings drops the nav position option and secondary pages drop their old headers, keeping only the compact tab row; Clipboard drops the sidebar title row',
+                'Launcher search box drops the search icon and shortcut hint, centering the input text',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Bookmark search history no longer fails to reopen after being dismissed and clicking the input again',
+                'Launcher search dropdown is no longer covered by the bookmarks header or other page layers',
+                'NODE tab counts and the current environment version no longer disappear and reappear when switching tabs — they now render instantly from a module-level cache',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.0',
           date: '2026-12-16',

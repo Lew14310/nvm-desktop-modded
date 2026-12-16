@@ -1,14 +1,12 @@
 import { useAppContext } from '@/app-context';
 import { Button } from '@/components/ui';
 import { CodeSnippet } from '@/components/code-snippet';
-import { PageHeader } from '@/components/page-header';
 import { SettingTabs } from './setting-tabs';
 import { resetOnboarding } from '@/lib/onboarding';
 import {
   ArrowUpRight,
   CheckCheck,
   CloudDownload,
-  Info,
   Layers,
   Sparkles,
   Terminal,
@@ -45,11 +43,6 @@ function Tip() {
   const { t } = useTranslation();
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={Info}
-        title={t('Tip')}
-        description={t('Guide-Description')}
-      />
       <SettingTabs />
       <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain'>
         <GuideSection title={t('Guide-Install')} icon={CloudDownload}>

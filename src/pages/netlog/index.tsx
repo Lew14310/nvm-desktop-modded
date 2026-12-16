@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FolderTree,
   Plus,
   Radar,
   RefreshCw,
@@ -912,40 +913,12 @@ const NetlogPage = () => {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2'>
-      <div className='flex shrink-0 items-center justify-end gap-1.5'>
-        <button
-          type='button'
-          onClick={() => void copyEntry()}
-          title={t('Netlog-Copy-Entry')}
-          className='flex h-6 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 font-mono text-[10.5px] text-muted-foreground transition-colors hover:bg-muted/70'
-        >
-          <Radar
-            className={cn(
-              'size-3',
-              port ? 'text-primary' : 'text-muted-foreground/50',
-            )}
-            aria-hidden='true'
-          />
-          {port ? `127.0.0.1:${port}/g/` : t('Netlog-Offline')}
-          <Copy className='size-3 opacity-60' aria-hidden='true' />
-        </button>
-        <Button
-          size='xs'
-          variant='ghost'
-          className='h-6 text-muted-foreground'
-          onClick={() => void clearDay()}
-          title={t('Netlog-Clear')}
-        >
-          <Trash2 aria-hidden='true' />
-        </Button>
-      </div>
-
       <div className='flex min-h-0 flex-1 gap-2'>
-        {/* 左栏：项目（选中时展开地址）在上、日期在下 */}
-        <aside className='flex min-h-0 w-44 shrink-0 flex-col gap-2 lg:w-52'>
+        {/* 左栏：项目（选中时展开地址）在上、本机入口与清空固定在底部 */}
+        <aside className='flex min-h-0 w-48 shrink-0 flex-col gap-2 lg:w-56'>
           <div className='nvmd-panel-card flex min-h-0 flex-1 flex-col overflow-hidden'>
-            <div className='flex h-7 shrink-0 items-center justify-between border-b border-border/40 px-2'>
-              <span className='text-[10px] font-medium text-muted-foreground'>
+            <div className='flex h-8 shrink-0 items-center justify-between border-b border-border/40 px-2.5'>
+              <span className='text-[10px] font-semibold tracking-wide text-muted-foreground'>
                 {t('Netlog-Projects')}
               </span>
               <button
@@ -1008,11 +981,16 @@ const NetlogPage = () => {
               </div>
             )}
 
-            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1'>
+            <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5'>
               {projects.length === 0 && !creating ? (
-                <span className='block px-1.5 py-1 text-[10.5px] text-muted-foreground'>
-                  {t('Netlog-Project-Empty')}
-                </span>
+                <div className='flex flex-col items-center gap-2 px-2 py-6 text-center'>
+                  <span className='grid size-8 place-items-center rounded-xl border border-dashed border-border/70 bg-background/40 text-muted-foreground/70'>
+                    <FolderTree className='size-3.5' aria-hidden='true' />
+                  </span>
+                  <span className='text-[10.5px] leading-4 text-muted-foreground'>
+                    {t('Netlog-Project-Empty')}
+                  </span>
+                </div>
               ) : (
                 projects.map((project) => {
                   const current = active?.id === project.id;
@@ -1020,8 +998,9 @@ const NetlogPage = () => {
                     <div key={project.id}>
                       <div
                         className={cn(
-                          'group flex items-center rounded-md transition-colors hover:bg-background/60',
-                          current && 'bg-background shadow-sm',
+                          'group flex items-center rounded-lg pr-0.5 transition-colors hover:bg-background/55',
+                          current &&
+                            'bg-primary/8 ring-1 ring-primary/15 ring-inset',
                         )}
                       >
                         <button
@@ -1032,7 +1011,10 @@ const NetlogPage = () => {
                             setDraft('');
                           }}
                           title={project.name}
-                          className='min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[11.5px]'
+                          className={cn(
+                            'min-w-0 flex-1 truncate px-2 py-1.5 text-left text-[11.5px]',
+                            current && 'font-medium text-foreground',
+                          )}
                         >
                           {project.name}
                         </button>
@@ -1040,7 +1022,7 @@ const NetlogPage = () => {
                           type='button'
                           onClick={() => void removeProject(project.id)}
                           title={t('Netlog-Delete-Project')}
-                          className='mr-0.5 grid size-4 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground'
+                          className='mr-0.5 grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground'
                         >
                           <X className='size-3' aria-hidden='true' />
                         </button>
@@ -1127,12 +1109,47 @@ const NetlogPage = () => {
                 })
               )}
             </nav>
+
+            {/* 本机入口与清空固定收在左栏底部，不再单独占顶部一行 */}
+            <div className='flex shrink-0 items-center gap-1 border-t border-border/40 bg-background/25 p-1.5'>
+              <button
+                type='button'
+                onClick={() => void copyEntry()}
+                title={t('Netlog-Copy-Entry')}
+                className='flex h-6 min-w-0 flex-1 items-center gap-1 rounded-md border border-border/50 bg-background/55 px-1.5 font-mono text-[9.5px] text-muted-foreground transition-colors hover:border-border hover:bg-background hover:text-foreground'
+              >
+                <Radar
+                  className={cn(
+                    'size-3 shrink-0',
+                    port ? 'text-primary' : 'text-muted-foreground/50',
+                  )}
+                  aria-hidden='true'
+                />
+                <span className='min-w-0 flex-1 truncate text-left'>
+                  {port ? `127.0.0.1:${port}/g/` : t('Netlog-Offline')}
+                </span>
+                <Copy
+                  className='size-3 shrink-0 opacity-60'
+                  aria-hidden='true'
+                />
+              </button>
+              <Button
+                size='icon-xs'
+                variant='ghost'
+                className='size-6 shrink-0 text-muted-foreground hover:text-destructive'
+                onClick={() => void clearDay()}
+                title={t('Netlog-Clear')}
+                aria-label={t('Netlog-Clear')}
+              >
+                <Trash2 className='size-3.5' aria-hidden='true' />
+              </Button>
+            </div>
           </div>
         </aside>
 
         <section className='nvmd-panel-card flex min-h-0 flex-1 flex-col overflow-hidden'>
           {/* 一行装下日期、方法筛选和搜索，窄窗口自动换行，不再各占一行 */}
-          <div className='flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/40 px-2 py-1.5'>
+          <div className='flex min-h-8 shrink-0 flex-wrap items-center gap-1.5 border-b border-border/40 px-2.5 py-1'>
             <Popover
               open={calOpen}
               onOpenChange={(open) => {
@@ -1278,16 +1295,26 @@ const NetlogPage = () => {
 
           <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2'>
             {loading ? null : !active ? (
-              <div className='grid h-full place-items-center px-6 text-center text-[11.5px] text-muted-foreground'>
-                {t('Netlog-No-Project-Hint')}
+              <div className='grid h-full place-items-center px-6 text-center'>
+                <div className='flex max-w-[16rem] flex-col items-center gap-2 text-muted-foreground'>
+                  <span className='grid size-9 place-items-center rounded-xl border border-dashed border-border/70 bg-background/40'>
+                    <FolderTree className='size-4' aria-hidden='true' />
+                  </span>
+                  <p className='text-[11px] leading-5'>
+                    {t('Netlog-No-Project-Hint')}
+                  </p>
+                </div>
               </div>
             ) : active.bases.length === 0 ? (
               <div className='grid h-full place-items-center px-6'>
-                <div className='max-w-sm space-y-1.5 text-center'>
-                  <p className='text-[11.5px] text-muted-foreground'>
+                <div className='flex max-w-[17rem] flex-col items-center gap-2 text-center'>
+                  <span className='grid size-9 place-items-center rounded-xl border border-dashed border-border/70 bg-background/40 text-muted-foreground'>
+                    <Plus className='size-4' aria-hidden='true' />
+                  </span>
+                  <p className='text-[11.5px] font-medium text-foreground/85'>
                     {t('Netlog-No-Target')}
                   </p>
-                  <p className='text-[10.5px] leading-5 text-muted-foreground/70'>
+                  <p className='text-[10.5px] leading-5 text-muted-foreground/75'>
                     {t('Netlog-Hint')}
                     <code className='ml-1 rounded-sm bg-muted/60 px-1 font-mono'>
                       {port
@@ -1298,8 +1325,13 @@ const NetlogPage = () => {
                 </div>
               </div>
             ) : groups.length === 0 ? (
-              <div className='grid h-full place-items-center px-6 text-center text-[11.5px] text-muted-foreground'>
-                {t('Netlog-Empty')}
+              <div className='grid h-full place-items-center px-6 text-center'>
+                <div className='flex flex-col items-center gap-2 text-muted-foreground'>
+                  <span className='grid size-9 place-items-center rounded-xl border border-dashed border-border/70 bg-background/40'>
+                    <Radar className='size-4' aria-hidden='true' />
+                  </span>
+                  <p className='text-[11px]'>{t('Netlog-Empty')}</p>
+                </div>
               </div>
             ) : (
               groups.map((group) => {

@@ -1,9 +1,8 @@
-import { Keyboard, Pin, PinOff, Sparkles, Star, X } from 'lucide-react';
+import { Keyboard, Pin, PinOff, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { PageHeader } from '@/components/page-header';
 import { Button, Switch } from '@/components/ui';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
 import { cn } from '@/lib/utils';
@@ -115,11 +114,6 @@ function LauncherSettingsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <PageHeader
-        icon={Star}
-        title={t('Launcher-Config')}
-        description={t('Launcher-Desc-Short')}
-      />
       <SettingTabs />
       <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
         <section className='space-y-3 rounded-xl bg-surface-35 p-4'>

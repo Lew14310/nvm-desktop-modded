@@ -26,6 +26,46 @@ export type NodeTabKey = (typeof NODE_TABS)[number]['key'];
 
 type NodeTabCounts = Partial<Record<NodeTabKey, number>>;
 
+/**
+ * 模块级缓存：各 Node 子页各自挂一份 NodeTabs，切页重挂时先用上次的计数
+ * 直接渲染，避免角标「消失 → 重新出现」闪一下；后台再刷新最新值。
+ */
+let cachedCounts: NodeTabCounts = {};
+let inflight: Promise<NodeTabCounts> | null = null;
+
+function loadCounts() {
+  if (inflight) return inflight;
+  const count = (value: unknown) =>
+    Array.isArray(value) ? value.length : undefined;
+  inflight = Promise.allSettled([
+    versionList(),
+    installedList(),
+    projectList(),
+    groupList(),
+  ])
+    .then(([versions, installed, projects, groups]) => {
+      const next: NodeTabCounts = { ...cachedCounts };
+      const take = (key: NodeTabKey, result: PromiseSettledResult<unknown>) => {
+        if (result.status !== 'fulfilled') return; // 单项失败保留旧值
+        const value = count(result.value);
+        if (value !== undefined) next[key] = value;
+      };
+      take('versions', versions);
+      take('installed', installed);
+      take('projects', projects);
+      take('groups', groups);
+      cachedCounts = next;
+      return cachedCounts;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
+}
+
+const sameCounts = (a: NodeTabCounts, b: NodeTabCounts) =>
+  (Object.keys(b) as NodeTabKey[]).every((key) => a[key] === b[key]);
+
 type NodeTabsProps = {
   /** 当前页实时维护的数量；其余分页由组件自己拉取，切页也不会丢角标 */
   counts?: NodeTabCounts;
@@ -41,29 +81,16 @@ type NodeTabsProps = {
 export function NodeTabs({ counts, actions, className }: NodeTabsProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const [autoCounts, setAutoCounts] = useState<NodeTabCounts>({});
+  const [autoCounts, setAutoCounts] = useState<NodeTabCounts>(cachedCounts);
 
   useEffect(() => {
     let alive = true;
-    const count = (value: unknown) =>
-      Array.isArray(value) ? value.length : undefined;
-    void Promise.allSettled([
-      versionList(),
-      installedList(),
-      projectList(),
-      groupList(),
-    ]).then(([versions, installed, projects, groups]) => {
-      if (!alive) return;
-      setAutoCounts({
-        versions:
-          versions.status === 'fulfilled' ? count(versions.value) : undefined,
-        installed:
-          installed.status === 'fulfilled' ? count(installed.value) : undefined,
-        projects:
-          projects.status === 'fulfilled' ? count(projects.value) : undefined,
-        groups: groups.status === 'fulfilled' ? count(groups.value) : undefined,
-      });
-    });
+    void loadCounts()
+      .then((next) => {
+        if (!alive) return;
+        setAutoCounts((prev) => (sameCounts(prev, next) ? prev : next));
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
