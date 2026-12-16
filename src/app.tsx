@@ -44,12 +44,12 @@ export default function App({
           <RouterProvider router={router} />
         </InstallTasksProvider>
       </TooltipProvider>
-      {/* 提示固定在左侧导航栏底部，3 秒自动消失 */}
+      {/* 提示：底部居中胶囊，1.8 秒自动消失（见设计稿 .toast） */}
       <Toaster
-        position='bottom-left'
-        richColors
-        duration={3000}
-        offset={16}
+        position='bottom-center'
+        duration={1800}
+        visibleToasts={1}
+        offset={22}
         gap={8}
       />
     </AppProvider>

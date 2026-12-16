@@ -138,11 +138,173 @@
   background-color: #b9b9b9;
 }
 
-/* 提示框：贴左侧导航栏底部，宽度收窄，长文案自动换行不铺到正文上 */
-[data-sonner-toast].nvmd-toast {
-  --width: 13rem;
-  width: 13rem;
-  font-size: 0.75rem;
+/* 消息提示：按设计稿 .toast 做底部居中胶囊（反色底、小字号、轻投影） */
+ol[data-sonner-toaster] {
+  /* sonner 会把宽度写成内联 --width，这里用 !important 覆盖成自适应上限 */
+  --width: min(560px, calc(100vw - 32px)) !important;
+  width: var(--width);
+  font-family: var(--font-sans);
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast {
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 12px;
+  font-weight: 550;
   line-height: 1.35;
-  border-radius: 0.625rem;
+  text-align: center;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+  --y: translateY(0);
+  transition: none;
+  will-change: transform, opacity;
+}
+
+/* 进场：从下方轻弹上来并淡入；退场：淡出并轻微下沉收小。
+   不依赖 sonner 的 --y 过渡，避免属性切换时机导致看不到动画。 */
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast[data-mounted='true'] {
+  --y: translateY(0);
+  opacity: 1;
+  animation: nvmd-toast-in 0.4s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast[data-removed='true'] {
+  animation: nvmd-toast-out 0.19s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes nvmd-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.86);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nvmd-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(14px) scale(0.9);
+  }
+}
+
+/* 设计稿的胶囊不带图标；状态靠文案表达 */
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-icon] {
+  display: none;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-content] {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-title] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+/* 带说明或操作按钮的提示（如更新提示、改数据目录）：圆角卡片形态的胶囊 */
+ol[data-sonner-toaster]
+  li[data-sonner-toast].nvmd-toast:has([data-description]) {
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  text-align: left;
+}
+
+ol[data-sonner-toaster]
+  li[data-sonner-toast].nvmd-toast:has([data-description])
+  [data-content] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+ol[data-sonner-toaster]
+  li[data-sonner-toast].nvmd-toast:has([data-description])
+  [data-title] {
+  font-weight: 600;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-description] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  opacity: 0.7;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast:has([data-button]) {
+  gap: 12px;
+  padding-right: 10px;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-button] {
+  flex-shrink: 0;
+  height: 26px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast [data-button]:hover {
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+ol[data-sonner-toaster]
+  li[data-sonner-toast].nvmd-toast
+  [data-button]:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--panel) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ol[data-sonner-toaster] li[data-sonner-toast].nvmd-toast {
+    --y: none;
+    transition: none;
+  }
+
+  /* sonner 自带 `animation: none !important` 会直接把进出场动画干掉，
+     这里用更高优先级 + !important 保留我们自己的短位移动画 */
+  ol[data-sonner-toaster]
+    li[data-sonner-toast].nvmd-toast[data-mounted='true'] {
+    animation: nvmd-toast-in 0.32s cubic-bezier(0.22, 1.25, 0.36, 1) both !important;
+  }
+
+  ol[data-sonner-toaster]
+    li[data-sonner-toast].nvmd-toast[data-removed='true'] {
+    animation: nvmd-toast-out 0.17s cubic-bezier(0.4, 0, 1, 1) both !important;
+  }
 }

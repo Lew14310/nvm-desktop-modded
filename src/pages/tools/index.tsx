@@ -1,13 +1,3 @@
-import {
-  CalendarClock,
-  Code2,
-  Dices,
-  FileCode2,
-  FileJson2,
-  QrCode,
-  Regex,
-  Send,
-} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -22,14 +12,14 @@ import { QrCodeTool } from './qr-code';
 import { RegexTool } from './regexp';
 
 const TOOLS = [
-  { id: 'mock', label: 'Tools-Tab-Mock', icon: Dices },
-  { id: 'diff', label: 'Tools-Tab-Diff', icon: FileJson2 },
-  { id: 'regex', label: 'Tools-Tab-Regex', icon: Regex },
-  { id: 'codec', label: 'Tools-Tab-Codec', icon: Code2 },
-  { id: 'time', label: 'Tools-Tab-Time', icon: CalendarClock },
-  { id: 'markdown', label: 'Tools-Tab-Markdown', icon: FileCode2 },
-  { id: 'post', label: 'Tools-Tab-Post', icon: Send },
-  { id: 'qr', label: 'Tools-Tab-Qr', icon: QrCode },
+  { id: 'mock', label: 'Tools-Tab-Mock' },
+  { id: 'diff', label: 'Tools-Tab-Diff' },
+  { id: 'regex', label: 'Tools-Tab-Regex' },
+  { id: 'codec', label: 'Tools-Tab-Codec' },
+  { id: 'time', label: 'Tools-Tab-Time' },
+  { id: 'markdown', label: 'Tools-Tab-Markdown' },
+  { id: 'post', label: 'Tools-Tab-Post' },
+  { id: 'qr', label: 'Tools-Tab-Qr' },
 ] as const;
 
 type ToolId = (typeof TOOLS)[number]['id'];
@@ -45,32 +35,24 @@ function ToolsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <div
-        role='tablist'
-        aria-label={t('Tools')}
-        className='scrollbar-hidden flex shrink-0 items-center gap-1 overflow-x-auto'
-      >
-        {TOOLS.map(({ id, label, icon: Icon }) => {
-          const selected = active === id;
-          return (
-            <button
-              key={id}
-              type='button'
-              role='tab'
-              aria-selected={selected}
-              onClick={() => setActive(id)}
-              className={cn(
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors',
-                selected
-                  ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )}
-            >
-              <Icon className='size-4' strokeWidth={1.7} aria-hidden='true' />
-              {t(label)}
-            </button>
-          );
-        })}
+      <div className='nvmd-seg-scroll shrink-0'>
+        <div role='tablist' aria-label={t('Tools')} className='nvmd-seg-tabs'>
+          {TOOLS.map(({ id, label }) => {
+            const selected = active === id;
+            return (
+              <button
+                key={id}
+                type='button'
+                role='tab'
+                aria-selected={selected}
+                onClick={() => setActive(id)}
+                className={cn('nvmd-seg-tab', selected && 'on')}
+              >
+                {t(label)}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div

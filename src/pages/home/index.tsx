@@ -14,9 +14,7 @@ import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
 import { resolveHidden, resolveNav } from '@/lib/nav-order';
 import {
   animateThemeIcon,
-  consumePageSwitchMask,
   isDarkTheme,
-  runPageSwitch,
   runThemeSwitch,
 } from '@/lib/theme-transition';
 import { APP_VERSION } from '@/lib/app-version';
@@ -165,8 +163,6 @@ const Home: React.FC = () => {
       primedRef.current = true;
       return;
     }
-    // 已走主题同款遮罩转场：新页面直接完整呈现，不再叠 3D 入场
-    if (consumePageSwitchMask()) return;
     let dir = Math.floor(Math.random() * 8);
     if (dir === lastDirRef.current) {
       dir = (dir + 1 + Math.floor(Math.random() * 7)) % 8;
@@ -476,13 +472,8 @@ const Home: React.FC = () => {
         title={label}
         aria-current={selected ? 'page' : undefined}
         className={cn('nvmd-nav-item', selected && 'active')}
-        onClick={(event) => {
-          if (!item.path || item.path === pathname) return;
-          const target = item.path;
-          runPageSwitch({
-            trigger: event.currentTarget,
-            mutate: () => navigate(target, { flushSync: true }),
-          });
+        onClick={() => {
+          if (item.path) navigate(item.path);
         }}
       >
         <Icon strokeWidth={1.7} aria-hidden='true' />

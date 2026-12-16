@@ -1,5 +1,7 @@
 /** 搜索历史：只记最近搜过的关键词，存本地，不上传 */
-const HISTORY_KEY = 'nvmd-bookmark-history';
+import { HISTORY_CHANGE_EVENT, HISTORY_KEY } from '@/lib/appearance-prefs';
+
+export { HISTORY_CHANGE_EVENT, HISTORY_KEY };
 export const HISTORY_LIMIT = 12;
 
 export const loadHistory = (): string[] => {

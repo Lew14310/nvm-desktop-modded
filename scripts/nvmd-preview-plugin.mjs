@@ -23,6 +23,7 @@ const APPEARANCE_EVENT = '__nvmd_prefs__';
 const isAppearanceKey = (key) =>
   key === 'nvmd-ui-theme' ||
   key === 'nvmd.ui.updatedAt' ||
+  key === 'nvmd-bookmark-history' ||
   key.startsWith('nvmd.background.') ||
   key.startsWith('nvmd.snow.');
 

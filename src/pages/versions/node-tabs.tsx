@@ -99,35 +99,36 @@ export function NodeTabs({ counts, actions, className }: NodeTabsProps) {
   const mergedCounts: NodeTabCounts = { ...autoCounts, ...counts };
 
   return (
-    <div
-      className={cn(
-        'flex shrink-0 flex-wrap items-center gap-2 pt-2.5',
-        className,
-      )}
-    >
-      <div role='tablist' aria-label={t('Versions')} className='nvmd-seg-tabs'>
-        {NODE_TABS.map(({ key, label, path }) => {
-          const selected = pathname === path;
-          const value = mergedCounts[key];
-          return (
-            <Link
-              key={key}
-              to={path}
-              role='tab'
-              aria-selected={selected}
-              aria-current={selected ? 'page' : undefined}
-              aria-label={t(label)}
-              className={cn('nvmd-seg-tab', selected && 'on')}
-            >
-              {t(label)}
-              {typeof value === 'number' && (
-                <span className='nvmd-seg-count'>{value}</span>
-              )}
-            </Link>
-          );
-        })}
+    <div className={cn('flex shrink-0 items-center gap-2 pt-2.5', className)}>
+      <div className='nvmd-seg-scroll flex-1'>
+        <div
+          role='tablist'
+          aria-label={t('Versions')}
+          className='nvmd-seg-tabs'
+        >
+          {NODE_TABS.map(({ key, label, path }) => {
+            const selected = pathname === path;
+            const value = mergedCounts[key];
+            return (
+              <Link
+                key={key}
+                to={path}
+                role='tab'
+                aria-selected={selected}
+                aria-current={selected ? 'page' : undefined}
+                aria-label={t(label)}
+                className={cn('nvmd-seg-tab', selected && 'on')}
+              >
+                {t(label)}
+                {typeof value === 'number' && (
+                  <span className='nvmd-seg-count'>{value}</span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
       </div>
-      <div className='ml-auto flex shrink-0 items-center gap-2'>
+      <div className='flex shrink-0 items-center gap-2'>
         {actions ?? <GlobalEnvironment />}
       </div>
     </div>

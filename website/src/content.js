@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.7.1';
+export const VERSION = 'v3.7.2';
 
 export const copy = {
   zh: {
@@ -135,6 +135,35 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.7.2',
+          date: '2026-12-16',
+          summary:
+            '消息提示按设计稿重做为底部居中的反色胶囊并补齐进出场动画，各主页面小标签统一为 NODE 分段胶囊并支持窄屏横向滚动，收藏夹搜索历史与桌面端实时同步；页面切换恢复旧版 3D 入场动画。',
+          groups: [
+            {
+              tag: '优化',
+              items: [
+                '消息提示改为底部居中反色胶囊，无图标、每次一条，进场回弹、退场下沉淡出，系统关闭动效时仍保留淡入淡出',
+                '版本 / JDK / 命令大全 / 妙妙小工具 / 设置的二级标签统一为 NODE 同款分段胶囊，去图标、计数常显，窄屏可横向滚动',
+                '收藏夹搜索历史接入桌面端与外部浏览器的实时同步通道，任一端修改另一端立即刷新',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '窄屏下点完导航后侧栏仍保持展开遮挡内容的问题',
+                '系统启用「减少动态效果」时消息提示没有进出场动画的问题',
+              ],
+            },
+            {
+              tag: '变更',
+              items: [
+                '页面切换恢复旧版随机 8 向 3D 入场动画，主题切换遮罩动效不变',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.1',
           date: '2026-12-16',
@@ -696,6 +725,35 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.7.2',
+          date: '2026-12-16',
+          summary:
+            'Toasts redesigned as a bottom-centered inverted pill with enter and exit motion, page tab rows now share the NODE segmented pill style and scroll horizontally on narrow windows, and bookmark search history syncs live with the desktop app; page switches return to the previous 3D enter animation.',
+          groups: [
+            {
+              tag: 'Improved',
+              items: [
+                'Toasts redesigned as a bottom-centered inverted pill with no icons, one at a time, with spring enter and sink-fade exit — and fade preserved even when reduced motion is on',
+                'Versions / JDK / Commands / Tools / Settings tab rows now share the NODE segmented pill style with counts always shown and horizontal scrolling on narrow windows',
+                'Bookmark search history joins the live sync channel between the desktop app and external browsers',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Sidebar staying expanded and covering content after clicking a nav item on narrow windows',
+                'Toasts showing no enter or exit animation when reduced motion is enabled',
+              ],
+            },
+            {
+              tag: 'Changed',
+              items: [
+                'Page switches return to the previous randomized 8-direction 3D enter animation; theme mask transitions stay unchanged',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.1',
           date: '2026-12-16',

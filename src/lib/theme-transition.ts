@@ -239,51 +239,6 @@ export function runThemeSwitch(target: ThemeSwitchTarget) {
   return result;
 }
 
-/* 页面切换：与主题切换同一套 15 种随机遮罩动效，从点击的导航项展开新页面。
-   与主题切换分开标记，页面 effect 看到它就不再叠旧 3D 入场，避免新页面截图是透明态。 */
-let pageSwitchPending = false;
-export function consumePageSwitchMask() {
-  if (!pageSwitchPending) return false;
-  pageSwitchPending = false;
-  return true;
-}
-
-export type PageSwitchTarget = {
-  trigger?: RectProvider | Element | null;
-  mutate: () => void;
-};
-
-export function runPageSwitch({ trigger, mutate }: PageSwitchTarget) {
-  // 不支持 View Transitions 时退回旧页面入场动画
-  if (!supportsViewTransition(document)) {
-    mutate();
-    return null;
-  }
-  const anim = drawThemeAnimation(true);
-  const triggerEl =
-    trigger instanceof Element ? trigger : (trigger ?? getLastThemeTrigger());
-  pageSwitchPending = true;
-  // 兜底清标记：避免以后非遮罩跳转也被跳过入场动画
-  window.setTimeout(() => {
-    pageSwitchPending = false;
-  }, 1200);
-  const result = runThemeTransition({
-    doc: document,
-    trigger: triggerEl,
-    nextIsDark: true,
-    options: {
-      ...anim.options,
-      duration: randInt(50, 66) * 10,
-      reverse: false,
-      easing: 'cubic-bezier(.32,0,.2,1)',
-    },
-    domUpdate: mutate,
-    force: true,
-  });
-  if (!result.animated) pageSwitchPending = false;
-  return result;
-}
-
 /** 强调色切换：始终正向展开，时长更短 */
 export function runAccentSwitch(target: ThemeSwitchTarget) {
   return runMaskSwitch({

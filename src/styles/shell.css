@@ -908,7 +908,7 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 
   .nvmd-sidebar:hover,
-  .nvmd-sidebar:focus-within {
+  .nvmd-sidebar:has(:focus-visible) {
     width: 224px;
     border-radius: 0 16px 16px 0;
     box-shadow:
@@ -931,12 +931,12 @@ html[data-theme='dark'] .nvmd-only-light {
   .nvmd-sidebar:hover .nvmd-nav-count,
   .nvmd-sidebar:hover .nvmd-nav-pill,
   .nvmd-sidebar:hover .nvmd-update-text,
-  .nvmd-sidebar:focus-within .nvmd-brand-text,
-  .nvmd-sidebar:focus-within .nvmd-nav-label,
-  .nvmd-sidebar:focus-within .nvmd-nav-name,
-  .nvmd-sidebar:focus-within .nvmd-nav-count,
-  .nvmd-sidebar:focus-within .nvmd-nav-pill,
-  .nvmd-sidebar:focus-within .nvmd-update-text {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-brand-text,
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-label,
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-name,
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-count,
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-pill,
+  .nvmd-sidebar:has(:focus-visible) .nvmd-update-text {
     display: block;
   }
 
@@ -946,7 +946,7 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 
   .nvmd-sidebar:hover .nvmd-brand-row,
-  .nvmd-sidebar:focus-within .nvmd-brand-row {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-brand-row {
     padding: 0 18px;
     justify-content: flex-start;
   }
@@ -961,13 +961,13 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 
   .nvmd-sidebar:hover .nvmd-nav-item,
-  .nvmd-sidebar:focus-within .nvmd-nav-item {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-item {
     justify-content: flex-start;
     padding: 0 9px;
   }
 
   .nvmd-sidebar:hover .nvmd-nav-item.active::before,
-  .nvmd-sidebar:focus-within .nvmd-nav-item.active::before {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-nav-item.active::before {
     left: 0;
   }
 
@@ -977,7 +977,7 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 
   .nvmd-sidebar:hover .nvmd-update-card,
-  .nvmd-sidebar:focus-within .nvmd-update-card {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-update-card {
     justify-content: flex-start;
     padding: 8px 9px;
   }
@@ -987,7 +987,7 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 
   .nvmd-sidebar:hover .nvmd-update-dot,
-  .nvmd-sidebar:focus-within .nvmd-update-dot {
+  .nvmd-sidebar:has(:focus-visible) .nvmd-update-dot {
     margin-left: 2px;
   }
 
@@ -1425,8 +1425,24 @@ html[data-theme='dark'] .nvmd-bookmarks-dock {
 }
 
 /* ---------- node page: segmented tabs + hero cards + toolbar ---------- */
+/* 页面窄时小 tab 头横向滚动，不折行、不被右侧操作挤掉 */
+.nvmd-seg-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nvmd-seg-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 .nvmd-seg-tabs {
   display: inline-flex;
+  width: max-content;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -1449,6 +1465,7 @@ html[data-theme='dark'] .nvmd-seg-tabs {
 
 .nvmd-seg-tab {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 5px;
   height: 28px;

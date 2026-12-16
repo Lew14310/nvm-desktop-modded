@@ -225,6 +225,7 @@ fn sanitize_appearance(values: &Value) -> Map<String, Value> {
     for (key, value) in obj {
         let allowed = key == "nvmd-ui-theme"
             || key == "nvmd.ui.updatedAt"
+            || key == "nvmd-bookmark-history"
             || key.starts_with("nvmd.background.")
             || key.starts_with("nvmd.snow.");
         if !allowed {

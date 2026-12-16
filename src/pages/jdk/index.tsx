@@ -389,33 +389,30 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-col gap-2.5'>
-      <div className='flex shrink-0 flex-wrap items-center gap-2'>
-        <div role='tablist' aria-label='JDK' className='nvmd-seg-tabs'>
-          {JDK_TABS.map(({ key, label, icon: Icon }) => {
-            const selected = tab === key;
-            return (
-              <button
-                key={key}
-                type='button'
-                role='tab'
-                aria-selected={selected}
-                aria-current={selected ? 'page' : undefined}
-                onClick={() => setTab(key)}
-                className={cn('nvmd-seg-tab', selected && 'on')}
-              >
-                <Icon
-                  className='size-3.5'
-                  strokeWidth={1.7}
-                  aria-hidden='true'
-                />
-                {t(label)}
-                <span className='nvmd-seg-count'>{tabCounts[key]}</span>
-              </button>
-            );
-          })}
+      <div className='flex shrink-0 items-center gap-2'>
+        <div className='nvmd-seg-scroll flex-1'>
+          <div role='tablist' aria-label='JDK' className='nvmd-seg-tabs'>
+            {JDK_TABS.map(({ key, label }) => {
+              const selected = tab === key;
+              return (
+                <button
+                  key={key}
+                  type='button'
+                  role='tab'
+                  aria-selected={selected}
+                  aria-current={selected ? 'page' : undefined}
+                  onClick={() => setTab(key)}
+                  className={cn('nvmd-seg-tab', selected && 'on')}
+                >
+                  {t(label)}
+                  <span className='nvmd-seg-count'>{tabCounts[key]}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className='ml-auto flex shrink-0 items-center gap-1.5'>
+        <div className='flex shrink-0 items-center gap-1.5'>
           <Button
             variant='ghost'
             size='sm'

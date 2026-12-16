@@ -148,40 +148,33 @@ function CommandsPage() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
-      <div className='flex shrink-0 flex-wrap items-center gap-2'>
-        <div
-          role='tablist'
-          aria-label={t('commands')}
-          className='scrollbar-hidden flex min-w-0 flex-1 items-center gap-1 overflow-x-auto'
-        >
-          {tabs.map(({ id, label, hint, count }) => {
-            const selected = tab === id;
-            // 搜索时隐藏零命中的工具，省得在空标签间来回点
-            if (q && count === 0) return null;
-            return (
-              <button
-                key={id}
-                type='button'
-                role='tab'
-                aria-selected={selected}
-                title={hint || undefined}
-                onClick={() => setTab(id)}
-                className={cn(
-                  'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors',
-                  selected
-                    ? 'bg-muted text-foreground shadow-sm ring-1 ring-border/60 ring-inset'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                )}
-              >
-                {label}
-                {q && (
-                  <span className='rounded-sm bg-background/70 px-1 font-mono text-[10px] text-muted-foreground'>
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+      <div className='flex shrink-0 items-center gap-2'>
+        <div className='nvmd-seg-scroll flex-1'>
+          <div
+            role='tablist'
+            aria-label={t('commands')}
+            className='nvmd-seg-tabs'
+          >
+            {tabs.map(({ id, label, hint, count }) => {
+              const selected = tab === id;
+              // 搜索时隐藏零命中的工具，省得在空标签间来回点
+              if (q && count === 0) return null;
+              return (
+                <button
+                  key={id}
+                  type='button'
+                  role='tab'
+                  aria-selected={selected}
+                  title={hint || undefined}
+                  onClick={() => setTab(id)}
+                  className={cn('nvmd-seg-tab', selected && 'on')}
+                >
+                  {label}
+                  <span className='nvmd-seg-count'>{count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className='relative w-52 shrink-0'>
           <Search

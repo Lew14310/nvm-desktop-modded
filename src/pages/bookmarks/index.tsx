@@ -55,7 +55,12 @@ import {
   type SearchEngine,
 } from './engines';
 import { FolderView } from './folder-view';
-import { loadHistory, rememberHistory, saveHistory } from './history';
+import {
+  HISTORY_CHANGE_EVENT,
+  loadHistory,
+  rememberHistory,
+  saveHistory,
+} from './history';
 import { ImportDialog } from './import-dialog';
 import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
 
@@ -81,6 +86,17 @@ export const Component: React.FC = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  // 外部浏览器预览 / 其他窗口改了历史后即时刷新，不用重开页面
+  useEffect(() => {
+    const reload = () => setHistory(loadHistory());
+    window.addEventListener(HISTORY_CHANGE_EVENT, reload);
+    window.addEventListener('storage', reload);
+    return () => {
+      window.removeEventListener(HISTORY_CHANGE_EVENT, reload);
+      window.removeEventListener('storage', reload);
+    };
+  }, []);
 
   // 点击搜索栏外部才收起历史；不再依赖 blur，避免聚焦态下再点输入框不重新展开
   useEffect(() => {

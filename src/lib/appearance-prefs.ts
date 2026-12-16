@@ -8,6 +8,10 @@
  */
 export const APPEARANCE_EVENT = '__nvmd_prefs__';
 
+/** 收藏夹搜索历史与外观配置共走同一条同步通道，外部浏览器与桌面端实时一致 */
+export const HISTORY_KEY = 'nvmd-bookmark-history';
+export const HISTORY_CHANGE_EVENT = 'nvmd-bookmark-history-change';
+
 const APPEARANCE_KEYS = [
   'nvmd-ui-theme',
   'nvmd.ui.updatedAt',
@@ -21,6 +25,7 @@ const APPEARANCE_KEYS = [
   'nvmd.snow.text',
   'nvmd.snow.tone',
   'nvmd.snow.drift',
+  HISTORY_KEY,
 ] as const;
 
 const KEY_SET = new Set<string>(APPEARANCE_KEYS);
@@ -73,6 +78,9 @@ export function applyAppearance(values: AppearanceValues) {
   }
   if (changed.some((key) => key.startsWith('nvmd.snow.'))) {
     window.dispatchEvent(new Event('nvmd-snow-change'));
+  }
+  if (changed.includes(HISTORY_KEY)) {
+    window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
   }
 }
 

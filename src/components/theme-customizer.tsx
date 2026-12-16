@@ -224,7 +224,7 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
     <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
       {tabs ? (
         <div className='flex shrink-0 items-center gap-2'>
-          {tabs}
+          <div className='min-w-0 flex-1'>{tabs}</div>
           <div className='ml-auto shrink-0'>{resetButton}</div>
         </div>
       ) : (
