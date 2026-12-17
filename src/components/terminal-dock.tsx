@@ -15,9 +15,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type SetStateAction,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -41,6 +43,8 @@ type TerminalTab = TerminalRequest & {
 
 type TerminalDockContextValue = {
   openTerminal: (request: TerminalRequest) => void;
+  /** 锁定终端到某个项目（网页版 IDE 用）：只显示该项目终端，不能切到本地或其它项目；传 null 解除 */
+  lockProject: (path: string | null) => void;
 };
 
 const TerminalDockContext = createContext<TerminalDockContextValue | null>(
@@ -62,6 +66,11 @@ type TerminalDockStateValue = TerminalDockContextValue & {
   /** 首次展开前保持 false，避免终端面板在后台空跑 shell */
   opened: boolean;
   homePath: string | null;
+  /** 非空时终端只显示该项目的终端标签（其它标签与本地标签隐藏、不可切换） */
+  lockedProjectPath: string | null;
+  /** 终端正文高度（不含 40px 工具栏），网页 IDE 浮层据此给底部让位 */
+  termHeight: number;
+  setTermHeight: Dispatch<SetStateAction<number>>;
   selectTab: (id: string) => void;
   closeTab: (id: string) => void;
   openLocalTerminal: () => void;
@@ -72,6 +81,19 @@ type TerminalDockStateValue = TerminalDockContextValue & {
 const TerminalDockStateContext = createContext<TerminalDockStateValue | null>(
   null,
 );
+
+/**
+ * 只读终端停靠区的布局状态：给需要避让底部终端的浮层（网页版 IDE）用。
+ * 不在 Provider 内时按「终端收起」处理，不会抛错。
+ */
+export function useTerminalDockLayout() {
+  const state = useContext(TerminalDockStateContext);
+  return {
+    collapsed: state?.collapsed ?? true,
+    termHeight: state?.termHeight ?? 0,
+    setCollapsed: state?.setCollapsed,
+  };
+}
 
 const DEFAULT_TAB_ID = 'local-default';
 
@@ -138,6 +160,25 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsedState] = useState(true);
   const [opened, setOpened] = useState(false);
   const [homePath, setHomePath] = useState<string | null>(null);
+  const [lockedProjectPath, setLockedProjectPath] = useState<string | null>(
+    null,
+  );
+  const lockProject = useCallback((path: string | null) => {
+    setLockedProjectPath(path);
+  }, []);
+  // 终端正文高度（不含 40px 工具栏），放在 Provider 里：网页 IDE 浮层也要读它让位
+  const [termHeight, setTermHeight] = useState(readTermHeight);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        TERM_HEIGHT_KEY,
+        String(Math.round(termHeight)),
+      );
+    } catch {
+      /* 忽略持久化失败 */
+    }
+  }, [termHeight]);
   const setCollapsed = useCallback((next: boolean) => {
     if (!next) setOpened(true);
     setCollapsedState(next);
@@ -284,16 +325,23 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     [updateTabs],
   );
 
-  const value = useMemo(() => ({ openTerminal }), [openTerminal]);
+  const value = useMemo(
+    () => ({ openTerminal, lockProject }),
+    [openTerminal, lockProject],
+  );
   const state = useMemo(
     () => ({
       openTerminal,
+      lockProject,
       openLocalTerminal,
       tabs,
       activeId,
       collapsed,
       opened,
       homePath,
+      lockedProjectPath,
+      termHeight,
+      setTermHeight,
       selectTab: setActiveId,
       closeTab,
       setCollapsed,
@@ -301,12 +349,15 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     }),
     [
       openTerminal,
+      lockProject,
       openLocalTerminal,
       tabs,
       activeId,
       collapsed,
       opened,
       homePath,
+      lockedProjectPath,
+      termHeight,
       closeTab,
       setCollapsed,
       registerRunner,
@@ -337,6 +388,9 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
     collapsed,
     opened,
     homePath,
+    lockedProjectPath,
+    termHeight,
+    setTermHeight,
     selectTab,
     closeTab,
     openTerminal,
@@ -345,7 +399,14 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
     registerRunner,
   } = state;
 
-  const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
+  // 锁定项目时只显示该项目的终端标签：其它终端仍挂在后台继续跑，只是隐藏且不可切换
+  const lockedKey = lockedProjectPath ? `project:${lockedProjectPath}` : null;
+  const visibleTabs = lockedKey
+    ? tabs.filter((tab) => tab.key === lockedKey)
+    : tabs;
+  const visibleActiveId = lockedKey ? lockedKey : activeId;
+  const activeTab =
+    visibleTabs.find((tab) => tab.id === visibleActiveId) ?? null;
   const activePath = activeTab?.path ?? '';
   /** 本地终端（默认终端）：左侧列出所有项目；项目终端则列出该项目 scripts */
   const isLocal = !!activeTab && activeTab.path === homePath;
@@ -356,9 +417,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
     items: Nvmd.ProjectScript[];
   } | null>(null);
 
-  // 终端高度（不含 40px 工具栏）可拖动顶部横杠调整，最低 200px
+  // 终端高度可拖动顶部横杠调整，最低 200px（状态存在 Provider，见上）
   const dockRef = useRef<HTMLDivElement>(null);
-  const [termHeight, setTermHeight] = useState(readTermHeight);
   const [resizing, setResizing] = useState(false);
   const heightRef = useRef(termHeight);
   const dragRef = useRef<{
@@ -369,14 +429,6 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
 
   useEffect(() => {
     heightRef.current = termHeight;
-    try {
-      window.localStorage.setItem(
-        TERM_HEIGHT_KEY,
-        String(Math.round(termHeight)),
-      );
-    } catch {
-      /* 忽略持久化失败 */
-    }
   }, [termHeight]);
 
   const maxTermHeight = useCallback(() => {
@@ -462,6 +514,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
   }, [isLocal, activePath]);
 
   if (!tabs.length) return null;
+  // 锁定项目但对应的项目终端还没建好时先不渲染，避免露出一排空工具栏
+  if (lockedKey && !visibleTabs.length) return null;
 
   const scripts =
     !isLocal && scriptData?.path === activePath ? scriptData.items : [];
@@ -529,11 +583,11 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
             role='tablist'
             aria-label={t('Project-Terminal')}
           >
-            {tabs.map((tab) => {
+            {visibleTabs.map((tab) => {
               const label = tab.lastScript
                 ? `${tab.name} · ${tab.lastScript}`
                 : tab.name;
-              const selected = tab.id === activeId;
+              const selected = tab.id === visibleActiveId;
               const tone = toneFor(tab.path);
               return (
                 <div
@@ -569,7 +623,7 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                       {tab.lastScript}
                     </span>
                   )}
-                  {!tab.persistent && (
+                  {!tab.persistent && !lockedKey && (
                     <button
                       type='button'
                       className='nvmd-terminal-tab-close'
@@ -586,15 +640,18 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                 </div>
               );
             })}
-            <button
-              type='button'
-              className='nvmd-terminal-new'
-              title={t('Project-Terminal-New')}
-              aria-label={t('Project-Terminal-New')}
-              onClick={openLocalTerminal}
-            >
-              <Plus className='size-3.5' />
-            </button>
+            {/* 锁定项目（网页版 IDE）时不允许新建终端，避免切到本地或其它项目 */}
+            {!lockedKey && (
+              <button
+                type='button'
+                className='nvmd-terminal-new'
+                title={t('Project-Terminal-New')}
+                aria-label={t('Project-Terminal-New')}
+                onClick={openLocalTerminal}
+              >
+                <Plus className='size-3.5' />
+              </button>
+            )}
           </div>
           <div className='nvmd-terminal-toolbar-actions'>
             <button
@@ -717,8 +774,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                   path={tab.path}
                   name={tab.name}
                   script={tab.script}
-                  active={tab.id === activeId}
-                  focused={!collapsed && tab.id === activeId}
+                  active={tab.id === visibleActiveId}
+                  focused={!collapsed && tab.id === visibleActiveId}
                   closable={!tab.persistent}
                   onClose={() => closeTab(tab.id)}
                   onRunnerChange={(run) => registerRunner(tab.id, run)}
@@ -741,8 +798,10 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
           <span className='nvmd-terminal-fab-label'>
             {t('Project-Terminal')}
           </span>
-          {tabs.length > 1 && (
-            <span className='nvmd-terminal-fab-count'>{tabs.length}</span>
+          {visibleTabs.length > 1 && (
+            <span className='nvmd-terminal-fab-count'>
+              {visibleTabs.length}
+            </span>
           )}
         </button>
       )}

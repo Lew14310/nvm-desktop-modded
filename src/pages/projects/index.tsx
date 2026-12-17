@@ -44,6 +44,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import dayjs from 'dayjs';
 import {
   Check,
+  Code2,
   Copy,
   Folder,
   FolderPlus,
@@ -58,6 +59,7 @@ import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 
 import { getCurrent } from '@/services/api';
+import { openWebIdePage } from '@/services/web-ide-window';
 import { useAppContext } from '@/app-context';
 import {
   addProjects,
@@ -108,6 +110,7 @@ function ProjectCard({
   onRename,
   onOpenDir,
   onOpenVSCode,
+  onOpenWebIde,
   onOpenWebStorm,
   onOpenTerminal,
   onRemove,
@@ -120,6 +123,7 @@ function ProjectCard({
   onRename: (alias: string) => void;
   onOpenDir: () => void;
   onOpenVSCode: () => void;
+  onOpenWebIde: () => void;
   onOpenWebStorm: () => void;
   onOpenTerminal: (script?: string) => void;
   onRemove: () => Promise<void>;
@@ -319,6 +323,16 @@ function ProjectCard({
         >
           <VsCodeLogo className='size-3.5' />
         </Button>
+        <Button
+          variant='ghost'
+          size='icon-xs'
+          title={t('WebIde-Open')}
+          aria-label={t('WebIde-Open')}
+          className='size-6 shrink-0 text-muted-foreground hover:bg-background/70'
+          onClick={onOpenWebIde}
+        >
+          <Code2 className='size-3.5' />
+        </Button>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -412,6 +426,17 @@ function ProjectCard({
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
+        <Button
+          size='xs'
+          variant='ghost'
+          title={t('Project-Develop')}
+          aria-label={`${t('Project-Develop')} · ${name}`}
+          className={workspaceStyles.terminalAction}
+          onClick={onOpenWebIde}
+        >
+          <Code2 />
+          {t('Project-Develop')}
+        </Button>
       </div>
     </article>
   );
@@ -432,6 +457,12 @@ export const Component: React.FC = () => {
   const { settings } = useAppContext();
   const { directory } = settings;
   const { openTerminal: openTerminalTab } = useTerminalDock();
+  // 网页版 IDE 在独立页面打开（浏览器新标签页 / 桌面端新窗口），不顶掉当前项目列表
+  const openWebIde = (project: Nvmd.Project) => {
+    void openWebIdePage(displayName(project)).catch((error) => {
+      toast.error(`${t('WebIde-Open-Failed')}: ${String(error)}`);
+    });
+  };
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -786,6 +817,7 @@ export const Component: React.FC = () => {
                       onRename={(alias) => onRename(project.path, alias)}
                       onOpenDir={() => onOpenDir(project.path)}
                       onOpenVSCode={() => onOpenVSCode(project.path)}
+                      onOpenWebIde={() => openWebIde(project)}
                       onOpenWebStorm={() => onOpenWebStorm(project.path)}
                       onOpenTerminal={(script) => openTerminal(project, script)}
                       onRemove={() => onRemove(project)}

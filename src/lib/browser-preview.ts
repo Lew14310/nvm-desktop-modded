@@ -116,6 +116,7 @@ const LOCAL_ONLY = new Set([
   'plugin:window|set_theme',
   'plugin:updater|check',
   'panel_mode',
+  'plugin:app|version',
 ]);
 
 /** 桌面窗口/进程相关命令：浏览器里没有对应对象，吞掉而不是去动真实的桌面窗口 */
@@ -184,6 +185,86 @@ async function fetchLive(
   });
   if (!response.ok) return undefined;
   return response.json() as Promise<unknown>;
+}
+
+/** 网页 IDE 的文件命令：直接走 dev 中间件读写本机磁盘，不依赖桌面端窗口桥是否在线 */
+const WEB_IDE_MUTATIONS = new Set([
+  'web_ide_write',
+  'web_ide_create',
+  'web_ide_mkdir',
+  'web_ide_rename',
+  'web_ide_delete',
+  'web_ide_copy',
+  'web_ide_restore',
+  'web_ide_purge',
+  'web_ide_git_commit',
+  'web_ide_git_discard',
+  'web_ide_git_push',
+  'web_ide_git_pull',
+  'web_ide_git_checkout',
+  'web_ide_git_branch_create',
+]);
+
+async function webIdeDevRequest(command: string, payload: unknown) {
+  const fields = (payload ?? {}) as Record<string, unknown>;
+  if (WEB_IDE_MUTATIONS.has(command)) {
+    const response = await fetch(`/__nvmd__/${command}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    });
+    const body = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      result?: unknown;
+    } | null;
+    if (!response.ok) {
+      throw typeof body?.error === 'string' ? body.error : 'write failed';
+    }
+    return body?.result ?? null;
+  }
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === 'string') search.set(key, value);
+    else if (typeof value === 'number' || typeof value === 'boolean') {
+      search.set(key, String(value));
+    }
+  }
+  const response = await fetch(`/__nvmd__/${command}?${search.toString()}`, {
+    cache: 'no-store',
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = (body as { error?: unknown } | null)?.error;
+    throw typeof error === 'string'
+      ? error
+      : `request failed (${response.status})`;
+  }
+  return body;
+}
+
+/**
+ * 浏览器预览里直接保存设置到 ~/.nvmd/setting.json；写成功返回 true。
+ * args 是 mockIPC 收到的调用参数，形状同 Tauri invoke：`{ payload: 设置对象 }`。
+ */
+async function saveSettingsViaDev(args: unknown) {
+  const patch = (args ?? {}) as Record<string, unknown>;
+  const settingsPatch = (patch.payload ?? args) as Record<
+    string,
+    unknown
+  > | null;
+  if (!settingsPatch || typeof settingsPatch !== 'object') return false;
+  try {
+    const response = await fetch('/__nvmd__/update_settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settingsPatch),
+    });
+    if (!response.ok) return false;
+    Object.assign(settings, settingsPatch);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function installBrowserPreview() {
@@ -283,6 +364,10 @@ export async function installBrowserPreview() {
       }
       if (SILENT.has(command)) return null;
 
+      if (command.startsWith('web_ide_')) {
+        return webIdeDevRequest(command, payload);
+      }
+
       const result = await bridgeInvoke(command, payload);
       if (result.online) {
         if (result.ok) return result.data;
@@ -302,6 +387,13 @@ export async function installBrowserPreview() {
           // 落到本地默认值
         }
         return readOnly[command]();
+      }
+      // 设置保存（语言 / 主题等）：桌面端没跑就直写 dev 中间件里的 ~/.nvmd/setting.json
+      if (
+        command === 'update_settings' &&
+        (await saveSettingsViaDev(payload))
+      ) {
+        return null;
       }
       throw `浏览器预览需要桌面应用在运行：请先打开 NVM Desktop 并保持运行，再刷新重试（${command}）`;
     },

@@ -56,19 +56,105 @@ async function requestJson(path: string, body: unknown) {
   }
 }
 
-function openEventStream(id: string, onEvent: (event: PtyEvent) => void) {
-  const source = new EventSource(
-    `${HTTP_BASE}/events?id=${encodeURIComponent(id)}`,
-  );
-  source.onmessage = (message) => {
-    try {
-      const event = JSON.parse(message.data) as PtyEvent;
-      if (event && typeof event.type === 'string') onEvent(event);
-    } catch {
-      // 心跳或非 JSON 帧忽略
-    }
+// 浏览器里同源 HTTP/1.1 最多 6 条连接：每个终端各开一条 SSE 会很快把连接池占满，
+// 其它请求（网页 IDE 读目录 / 读文件）只能无限排队。所以全页共用一个事件流，按 id 分发。
+let sharedStream: EventSource | null = null;
+let sharedStreamReady: Promise<void> | null = null;
+const ptyListeners = new Map<string, Set<(event: PtyEvent) => void>>();
+
+function subscribePty(id: string, onEvent: (event: PtyEvent) => void) {
+  let listeners = ptyListeners.get(id);
+  if (!listeners) {
+    listeners = new Set();
+    ptyListeners.set(id, listeners);
+  }
+  listeners.add(onEvent);
+  return () => {
+    const current = ptyListeners.get(id);
+    if (!current) return;
+    current.delete(onEvent);
+    if (!current.size) ptyListeners.delete(id);
   };
-  return source;
+}
+
+function dispatchPtyFrame(raw: string) {
+  let frame: { id?: unknown; event?: unknown };
+  try {
+    frame = JSON.parse(raw) as { id?: unknown; event?: unknown };
+  } catch {
+    // 心跳或非 JSON 帧忽略
+    return;
+  }
+  if (typeof frame?.id !== 'string') return;
+  const event = frame.event as PtyEvent | null;
+  if (!event || typeof event.type !== 'string') return;
+  const listeners = ptyListeners.get(frame.id);
+  if (!listeners) return;
+  for (const listener of listeners) {
+    try {
+      listener(event);
+    } catch {
+      // 单个终端的回调出错不影响其它终端
+    }
+  }
+}
+
+function ensureEventStream(): Promise<void> {
+  if (typeof EventSource === 'undefined') {
+    return Promise.reject(new Error('terminal backend unavailable'));
+  }
+  if (sharedStreamReady) return sharedStreamReady;
+  let source: EventSource;
+  try {
+    source = new EventSource(`${HTTP_BASE}/events`);
+  } catch {
+    return Promise.reject(new Error('terminal backend unavailable'));
+  }
+  const ready = new Promise<void>((resolve, reject) => {
+    let connected = false;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      source.close();
+      reject(new Error('terminal stream timeout'));
+    }, 4000);
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      source.close();
+      reject(error);
+    };
+    source.onopen = () => {
+      if (settled) return;
+      settled = true;
+      connected = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    source.onerror = () => {
+      // 首次连接失败要报错；连上之后的断线由 EventSource 自动重连
+      if (!connected) {
+        fail(new Error('terminal backend unavailable'));
+        return;
+      }
+      if (sharedStream === source) {
+        sharedStream = null;
+        sharedStreamReady = null;
+      }
+    };
+    source.onmessage = (message) => {
+      if (typeof message.data === 'string') dispatchPtyFrame(message.data);
+    };
+  });
+  sharedStream = source;
+  sharedStreamReady = ready;
+  void ready.catch(() => {
+    if (sharedStream === source) sharedStream = null;
+    if (sharedStreamReady === ready) sharedStreamReady = null;
+  });
+  return ready;
 }
 
 export async function ptyHome(): Promise<string> {
@@ -99,33 +185,17 @@ export async function ptySpawn(options: PtySpawnOptions): Promise<PtySession> {
     };
   }
 
-  // 浏览器模式先建立事件流再触发执行，避免漏掉命令开头的输出
-  const source = openEventStream(id, onEvent);
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('terminal stream timeout'));
-    }, 4000);
-    source.onopen = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    source.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error('terminal backend unavailable'));
-    };
-  }).catch((error: unknown) => {
-    source.close();
-    throw error;
-  });
-
+  // 浏览器模式：订阅共享事件流里的本会话事件，先等事件流就绪再触发执行，避免漏掉命令开头的输出
+  const unsubscribe = subscribePty(id, onEvent);
   try {
+    await ensureEventStream();
     const info = await requestJson('spawn', { id, cwd, cols, rows, script });
     return {
       manager: typeof info?.manager === 'string' ? info.manager : undefined,
-      close: () => source.close(),
+      close: unsubscribe,
     };
   } catch (error) {
-    source.close();
+    unsubscribe();
     throw error;
   }
 }

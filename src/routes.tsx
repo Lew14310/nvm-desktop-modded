@@ -114,13 +114,32 @@ const routes: RouteObject[] = [
         lazy: () => import('./pages/home/setting'),
         errorElement: <ErrorBoundary />,
       },
+      // 网页版 IDE：地址栏里就是 /项目名（中文名直接进路径），页面铺满整个窗口
+      {
+        path: ':projectName',
+        id: 'web-ide',
+        lazy: () => import('./pages/web-ide'),
+        errorElement: <ErrorBoundary />,
+      },
     ],
   },
 ];
 
+/**
+ * 初始路由：浏览器地址栏已经带着 /项目名（或其他页面路径）时按它进入，
+ * 刷新 / 直接贴地址都能落在同一个页面；根路径仍默认落在收藏夹。
+ */
+function initialEntry(): string {
+  if (typeof window === 'undefined') return '/bookmarks';
+  const { pathname } = window.location;
+  if (!pathname || pathname === '/' || pathname === '/index.html') {
+    return '/bookmarks';
+  }
+  return pathname;
+}
+
 const router = createMemoryRouter(routes, {
-  // 默认落在收藏夹
-  initialEntries: ['/bookmarks'],
+  initialEntries: [initialEntry()],
 });
 
 export { router };

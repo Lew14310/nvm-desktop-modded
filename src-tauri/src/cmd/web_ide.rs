@@ -1,0 +1,1339 @@
+// 网页版 IDE（Monaco）的文件访问：列目录 / 读文本 / 写文本 / 新建 / 新建目录 / 重命名 / 删除（移入回收站，可撤销）/
+// 复制 / 属性 / 搜索 / Git 状态 / 在系统文件管理器与终端中打开。
+// 目录按需逐层展开，避免一上来递归整棵项目树把前端卡住；体量大或纯产物的
+// 目录在列表里默认隐藏（可在界面上切到显示），JSON 能看懂的文件全部保留。
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+
+use super::{CmdResult, StringifyErr};
+use crate::utils::dirs as nvmd_dirs;
+
+/// 单个文件可打开的上限：再大就不是「看一眼改一行」的场景，交给本地编辑器
+const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// 列表里直接隐藏的目录：依赖缓存与构建产物，展开没有意义
+const HIDDEN_DIRS: &[&str] = &[
+    "node_modules",
+    ".git",
+    ".svn",
+    ".hg",
+    "target",
+    "dist",
+    "build",
+    "out",
+    ".next",
+    ".nuxt",
+    ".output",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    ".parcel-cache",
+    ".pnpm-store",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".gradle",
+    "coverage",
+];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    /// 修改时间（unix 毫秒），排序 / 展示用，读不到就是 0
+    pub mtime: u64,
+}
+
+fn mtime_ms(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+#[tauri::command]
+pub fn web_ide_list(dir: String, show_ignored: Option<bool>) -> CmdResult<Vec<IdeEntry>> {
+    let show_ignored = show_ignored.unwrap_or(false);
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&dir).stringify_err()? {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        // 符号链接按目标判定类型：指向目录的链接也当目录，展开后继续走这里
+        let is_dir = match fs::metadata(&path) {
+            Ok(meta) => meta.is_dir(),
+            Err(_) => false,
+        };
+        if is_dir {
+            if !show_ignored && HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        entries.push(IdeEntry {
+            name,
+            path: path.to_string_lossy().to_string(),
+            is_dir,
+            mtime: mtime_ms(&path),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(entries)
+}
+
+#[tauri::command]
+pub fn web_ide_read(path: String) -> CmdResult<String> {
+    let file = Path::new(&path);
+    let meta = fs::metadata(file).stringify_err()?;
+    if !meta.is_file() {
+        return Err("not a regular file".into());
+    }
+    if meta.len() > MAX_FILE_BYTES {
+        return Err("file is larger than 2 MB, open it in a local editor".into());
+    }
+    let bytes = fs::read(file).stringify_err()?;
+    // 头 8KB 里出现 NUL 就当二进制，不往 Monaco 里塞乱码
+    if bytes.iter().take(8192).any(|byte| *byte == 0) {
+        return Err("binary files are not editable here".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "file is not valid UTF-8 text".to_string())
+}
+
+#[tauri::command]
+pub fn web_ide_write(path: String, content: String) -> CmdResult<()> {
+    fs::write(path, content).stringify_err()
+}
+
+/// 新建文本文件：已存在时报错不覆盖；名称里带子目录（如 `.devcontainer/devcontainer.json`）时自动建父目录
+#[tauri::command]
+pub fn web_ide_create(path: String, content: String) -> CmdResult<()> {
+    let file = Path::new(&path);
+    if file.symlink_metadata().is_ok() {
+        return Err("already exists".into());
+    }
+    if let Some(parent) = file.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).stringify_err()?;
+        }
+    }
+    let mut handle = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
+        .stringify_err()?;
+    if !content.is_empty() {
+        handle.write_all(content.as_bytes()).stringify_err()?;
+    }
+    Ok(())
+}
+
+/// 新建目录（可一次建多层）
+#[tauri::command]
+pub fn web_ide_mkdir(path: String) -> CmdResult<()> {
+    let dir = Path::new(&path);
+    if dir.symlink_metadata().is_ok() {
+        return Err("already exists".into());
+    }
+    fs::create_dir_all(dir).stringify_err()
+}
+
+/// 重命名 / 移动文件或目录：目标已存在时报错不覆盖
+#[tauri::command]
+pub fn web_ide_rename(from: String, to: String) -> CmdResult<()> {
+    let source = Path::new(&from);
+    let target = Path::new(&to);
+    if from == to {
+        return Ok(());
+    }
+    if source.symlink_metadata().is_err() {
+        return Err("source does not exist".into());
+    }
+    if target.symlink_metadata().is_ok() {
+        return Err("target already exists".into());
+    }
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).stringify_err()?;
+        }
+    }
+    fs::rename(source, target).stringify_err()
+}
+
+// ---- 回收站（删除可撤销）：删除 = 移动到 ~/.nvmd/ide-trash/<token>，恢复 = 移回原路径 ----
+
+const TRASH_TTL_MS: u64 = 24 * 60 * 60 * 1000;
+
+#[derive(Serialize, Deserialize)]
+struct TrashMeta {
+    path: String,
+    name: String,
+    at: u64,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn trash_root() -> CmdResult<PathBuf> {
+    Ok(nvmd_dirs::nvmd_home_dir().stringify_err()?.join("ide-trash"))
+}
+
+fn safe_token(token: &str) -> bool {
+    !token.is_empty()
+        && token
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+}
+
+fn copy_recursive(from: &Path, to: &Path) -> std::io::Result<()> {
+    let meta = fs::symlink_metadata(from)?;
+    if meta.file_type().is_symlink() {
+        #[cfg(unix)]
+        {
+            let link = fs::read_link(from)?;
+            std::os::unix::fs::symlink(&link, to)?;
+            return Ok(());
+        }
+        #[cfg(not(unix))]
+        {
+            if from.is_dir() {
+                fs::create_dir_all(to)?;
+            } else {
+                fs::copy(from, to)?;
+            }
+            return Ok(());
+        }
+    }
+    if meta.is_dir() {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_recursive(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    fs::copy(from, to).map(|_| ())
+}
+
+/// 移动路径：同分区直接 rename；跨分区（如 Windows 不同盘）退回复制 + 删除源
+fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    if let Some(parent) = to.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    copy_recursive(from, to)?;
+    let meta = fs::symlink_metadata(from)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(from)
+    } else {
+        fs::remove_file(from)
+    }
+}
+
+/// 顺手清理超过保留时长的回收站条目；失败忽略，不影响本次删除
+fn cleanup_trash(root: &Path) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let now = now_ms();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_str::<TrashMeta>(&raw) else {
+            continue;
+        };
+        if now.saturating_sub(meta.at) <= TRASH_TTL_MS {
+            continue;
+        }
+        if let Some(token) = path.file_stem().and_then(|stem| stem.to_str()) {
+            let _ = fs::remove_dir_all(root.join(token));
+        }
+        let _ = fs::remove_file(&path);
+    }
+}
+
+/// 删除文件或目录：移入网页 IDE 的回收站并返回 token，可配合 web_ide_restore 撤销
+#[tauri::command]
+pub fn web_ide_delete(path: String) -> CmdResult<String> {
+    let target = Path::new(&path);
+    fs::symlink_metadata(target).stringify_err()?;
+    let name = target
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "invalid path".to_string())?;
+    let root = trash_root()?;
+    fs::create_dir_all(&root).stringify_err()?;
+    cleanup_trash(&root);
+    let millis = now_ms();
+    let mut token = format!("t{millis}");
+    let mut suffix = 1u32;
+    while root.join(&token).exists() {
+        suffix += 1;
+        token = format!("t{millis}-{suffix}");
+    }
+    let entry_dir = root.join(&token);
+    fs::create_dir_all(&entry_dir).stringify_err()?;
+    move_path(target, &entry_dir.join(&name)).stringify_err()?;
+    let meta_json = serde_json::to_string(&TrashMeta {
+        path,
+        name,
+        at: millis,
+    })
+    .stringify_err()?;
+    fs::write(root.join(format!("{token}.json")), meta_json).stringify_err()?;
+    Ok(token)
+}
+
+/// 从回收站恢复到原路径（原位置已被占用时报错不覆盖）
+#[tauri::command]
+pub fn web_ide_restore(token: String) -> CmdResult<String> {
+    if !safe_token(&token) {
+        return Err("invalid token".into());
+    }
+    let root = trash_root()?;
+    let meta_path = root.join(format!("{token}.json"));
+    let raw = fs::read_to_string(&meta_path).map_err(|_| "trash entry not found".to_string())?;
+    let meta: TrashMeta = serde_json::from_str(&raw).stringify_err()?;
+    let stored = root.join(&token).join(&meta.name);
+    if stored.symlink_metadata().is_err() {
+        let _ = fs::remove_file(&meta_path);
+        return Err("trash entry is empty".into());
+    }
+    let target = Path::new(&meta.path);
+    if target.symlink_metadata().is_ok() {
+        return Err("target already exists".into());
+    }
+    move_path(&stored, target).stringify_err()?;
+    let _ = fs::remove_dir_all(root.join(&token));
+    let _ = fs::remove_file(&meta_path);
+    Ok(meta.path)
+}
+
+/// 彻底清除回收站里的某一条（不影响原路径）
+#[tauri::command]
+pub fn web_ide_purge(token: String) -> CmdResult<()> {
+    if !safe_token(&token) {
+        return Ok(());
+    }
+    let root = trash_root()?;
+    let _ = fs::remove_dir_all(root.join(&token));
+    let _ = fs::remove_file(root.join(format!("{token}.json")));
+    Ok(())
+}
+
+fn unique_dest(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if fs::symlink_metadata(&first).is_err() {
+        return first;
+    }
+    let path = Path::new(name);
+    let stem = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or(name);
+    let extension = path.extension().and_then(|value| value.to_str());
+    let mut index = 2u64;
+    loop {
+        let next = match extension {
+            Some(ext) => format!("{stem} ({index}).{ext}"),
+            None => format!("{name} ({index})"),
+        };
+        let candidate = dir.join(next);
+        if fs::symlink_metadata(&candidate).is_err() {
+            return candidate;
+        }
+        index += 1;
+    }
+}
+
+/// 复制文件或目录到目标目录：同名已存在时自动加 ` (2)` 之类的后缀，不覆盖；返回实际落盘路径
+#[tauri::command]
+pub fn web_ide_copy(from: String, to_dir: String, new_name: Option<String>) -> CmdResult<String> {
+    let source = Path::new(&from);
+    let source_meta = fs::symlink_metadata(source).stringify_err()?;
+    let dest_dir = Path::new(&to_dir);
+    let dest_meta = fs::metadata(dest_dir).stringify_err()?;
+    if !dest_meta.is_dir() {
+        return Err("target is not a folder".into());
+    }
+    let base = match new_name {
+        Some(name) => {
+            let trimmed = name.trim();
+            if trimmed.is_empty()
+                || trimmed == "."
+                || trimmed == ".."
+                || trimmed.contains('/')
+                || trimmed.contains('\\')
+            {
+                return Err("invalid name".into());
+            }
+            trimmed.to_string()
+        }
+        None => source
+            .file_name()
+            .map(|value| value.to_string_lossy().to_string())
+            .ok_or_else(|| "invalid source".to_string())?,
+    };
+    if source_meta.is_dir() {
+        let canon_source = fs::canonicalize(source).stringify_err()?;
+        let canon_dest = fs::canonicalize(dest_dir).stringify_err()?;
+        if canon_dest == canon_source || canon_dest.starts_with(&canon_source) {
+            return Err("cannot copy a folder into itself".into());
+        }
+    }
+    let target = unique_dest(dest_dir, &base);
+    copy_recursive(source, &target).stringify_err()?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+// ---- 属性 / 搜索 / Git 状态 / 系统文件管理器与终端 ----
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeStat {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    /// 文件字节数；目录为 0
+    pub size: u64,
+    pub mtime: u64,
+}
+
+#[tauri::command]
+pub fn web_ide_stat(path: String) -> CmdResult<IdeStat> {
+    let target = Path::new(&path);
+    let meta = fs::metadata(target).stringify_err()?;
+    let is_dir = meta.is_dir();
+    Ok(IdeStat {
+        name: target
+            .file_name()
+            .map(|value| value.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        path: path.clone(),
+        is_dir,
+        size: if is_dir { 0 } else { meta.len() },
+        mtime: mtime_ms(target),
+    })
+}
+
+const MAX_SEARCH_HITS: usize = 200;
+const MAX_SEARCH_FILES: usize = 20_000;
+const MAX_SEARCH_BYTES: u64 = 512 * 1024;
+const MAX_SEARCH_LINE_HITS: usize = 5;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeSearchHit {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub mtime: u64,
+    /// 内容命中时是 1 起始的行号，纯文件名命中为 None
+    pub line: Option<u32>,
+    /// 内容命中的那一行预览（截到 140 字符）
+    pub preview: Option<String>,
+}
+
+fn search_walk(
+    dir: &Path,
+    needle: &str,
+    search_content: bool,
+    hits: &mut Vec<IdeSearchHit>,
+    visited: &mut usize,
+) {
+    if hits.len() >= MAX_SEARCH_HITS || *visited >= MAX_SEARCH_FILES {
+        return;
+    }
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<(String, PathBuf, bool)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        if is_dir {
+            if HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        items.push((name, path, is_dir));
+    }
+    items.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    for (name, path, is_dir) in items {
+        if hits.len() >= MAX_SEARCH_HITS || *visited >= MAX_SEARCH_FILES {
+            return;
+        }
+        *visited += 1;
+        if name.to_lowercase().contains(needle) {
+            hits.push(IdeSearchHit {
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+                is_dir,
+                mtime: mtime_ms(&path),
+                line: None,
+                preview: None,
+            });
+        }
+        if is_dir {
+            search_walk(&path, needle, search_content, hits, visited);
+            continue;
+        }
+        if !search_content {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_SEARCH_BYTES {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        if bytes.iter().take(4096).any(|byte| *byte == 0) {
+            continue;
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let mut in_file = 0usize;
+        for (index, line) in text.lines().enumerate() {
+            if in_file >= MAX_SEARCH_LINE_HITS || hits.len() >= MAX_SEARCH_HITS {
+                break;
+            }
+            if !line.to_lowercase().contains(needle) {
+                continue;
+            }
+            let preview: String = line.trim().chars().take(140).collect();
+            hits.push(IdeSearchHit {
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+                is_dir: false,
+                mtime: mtime_ms(&path),
+                line: Some((index + 1) as u32),
+                preview: Some(preview),
+            });
+            in_file += 1;
+        }
+    }
+}
+
+/// 按文件名（以及可选的文件内容）在工作区里递归搜索，跳过依赖与构建产物目录
+#[tauri::command]
+pub fn web_ide_search(
+    root: String,
+    query: String,
+    content: Option<bool>,
+) -> CmdResult<Vec<IdeSearchHit>> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let root_path = Path::new(&root);
+    if !root_path.is_dir() {
+        return Err("root is not a folder".into());
+    }
+    let mut hits = Vec::new();
+    let mut visited = 0usize;
+    search_walk(
+        root_path,
+        &needle,
+        content.unwrap_or(true),
+        &mut hits,
+        &mut visited,
+    );
+    Ok(hits)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitEntry {
+    pub path: String,
+    /// 单字母状态：U 未跟踪 / A 新增 / M 修改 / D 删除 / R 重命名 / C 冲突
+    pub status: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitStatus {
+    pub available: bool,
+    pub branch: String,
+    pub entries: Vec<IdeGitEntry>,
+}
+
+#[allow(unused_mut)]
+fn git_command(root: &str, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        // 绝不让 git 在后台等账号密码输入（否则前端会一直转圈）
+        .env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    command
+}
+
+fn join_root_path(root: &str, rel: &str) -> String {
+    let sep = if root.contains('\\') && !root.contains('/') {
+        '\\'
+    } else {
+        '/'
+    };
+    let trimmed = root.trim_end_matches(['/', '\\']);
+    let rel = rel.replace('/', &sep.to_string());
+    format!("{trimmed}{sep}{rel}")
+}
+
+fn git_status_letter(x: char, y: char) -> Option<char> {
+    if x == '!' {
+        return None;
+    }
+    if x == '?' {
+        return Some('U');
+    }
+    if x == 'U' || y == 'U' || (x == 'A' && y == 'A') || (x == 'D' && y == 'D') {
+        return Some('C');
+    }
+    if x == 'R' || y == 'R' || x == 'C' || y == 'C' {
+        return Some('R');
+    }
+    if x == 'A' || y == 'A' {
+        return Some('A');
+    }
+    if x == 'D' || y == 'D' {
+        return Some('D');
+    }
+    Some('M')
+}
+
+/// 项目根目录的 Git 变更清单（`git status --porcelain -z -uall`）；不是仓库就返回 available=false
+#[tauri::command]
+pub fn web_ide_git_status(root: String) -> CmdResult<IdeGitStatus> {
+    let empty = IdeGitStatus {
+        available: false,
+        branch: String::new(),
+        entries: Vec::new(),
+    };
+    let Ok(output) = git_command(&root, &["status", "--porcelain=v1", "-z", "-uall"]).output() else {
+        return Ok(empty);
+    };
+    if !output.status.success() {
+        return Ok(empty);
+    }
+    let branch = git_command(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .unwrap_or_default();
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut entries = Vec::new();
+    let mut records = raw.split('\0');
+    while let Some(record) = records.next() {
+        let bytes = record.as_bytes();
+        if bytes.len() < 4 {
+            continue;
+        }
+        let x = bytes[0] as char;
+        let y = bytes[1] as char;
+        let Some(status) = git_status_letter(x, y) else {
+            continue;
+        };
+        entries.push(IdeGitEntry {
+            path: join_root_path(&root, &record[3..]),
+            status: status.to_string(),
+        });
+        if x == 'R' || y == 'R' || x == 'C' || y == 'C' {
+            // 重命名 / 复制记录后面还跟着原路径，跳过
+            records.next();
+        }
+    }
+    Ok(IdeGitStatus {
+        available: true,
+        branch,
+        entries,
+    })
+}
+
+/// 前端传来的绝对路径换成相对仓库根目录的路径（统一 `/` 分隔，禁止跳出项目）
+fn rel_in_root(root: &str, path: &str) -> Result<String, String> {
+    let normalized_root = root.trim_end_matches(['/', '\\']).replace('\\', "/");
+    let normalized_path = path.replace('\\', "/");
+    if normalized_path == normalized_root {
+        return Err("path is the project root".into());
+    }
+    let prefix = format!("{normalized_root}/");
+    let rel = normalized_path
+        .strip_prefix(&prefix)
+        .ok_or_else(|| "path outside project".to_string())?;
+    if rel.is_empty()
+        || rel
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+    {
+        return Err("invalid path".into());
+    }
+    Ok(rel.to_string())
+}
+
+fn git_stdout_trim(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+fn git_error_text(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        return stderr;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !stdout.is_empty() {
+        return stdout;
+    }
+    format!("git exited with {}", output.status)
+}
+
+/// 执行一条 git 命令：成功返回 stdout（trim 后），失败把 git 的 stderr 原样带回给前端展示
+fn git_run_ok(root: &str, args: &[&str]) -> Result<String, String> {
+    let output = git_command(root, args)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(git_stdout_trim(&output))
+    } else {
+        Err(git_error_text(&output))
+    }
+}
+
+/// 需要联网的 git（push / pull）：禁用交互式凭据提示与编辑器，避免进程卡住
+fn git_network(root: &str, args: &[&str]) -> Result<String, String> {
+    let output = git_command(root, args)
+        .env("GIT_EDITOR", "true")
+        .env("GCM_INTERACTIVE", "never")
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(git_error_text(&output));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    Ok(if stdout.is_empty() { stderr } else { stdout })
+}
+
+/// 未跟踪 / 首次提交前的文件：`git diff HEAD` 看不到，按整份新增拼一份 unified diff
+fn synth_new_file_diff(rel: &str, abs_path: &str) -> String {
+    let path = Path::new(abs_path);
+    let Ok(metadata) = fs::metadata(path) else {
+        return String::new();
+    };
+    if !metadata.is_file() {
+        return String::new();
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return format!("diff --git a/{rel} b/{rel}\n(new file is larger than 2 MB)\n");
+    }
+    let Ok(bytes) = fs::read(path) else {
+        return String::new();
+    };
+    if bytes.iter().take(4096).any(|byte| *byte == 0) {
+        return format!("diff --git a/{rel} b/{rel}\nBinary file\n");
+    }
+    let content = String::from_utf8_lossy(&bytes).to_string();
+    let trimmed = content.strip_suffix('\n').unwrap_or(&content);
+    let lines: Vec<&str> = if content.is_empty() {
+        Vec::new()
+    } else {
+        trimmed.split('\n').collect()
+    };
+    let mut diff = format!(
+        "diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{} @@\n",
+        lines.len()
+    );
+    for line in lines {
+        diff.push('+');
+        diff.push_str(line);
+        diff.push('\n');
+    }
+    diff
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitCommitResult {
+    pub hash: String,
+    pub summary: String,
+    pub push_error: Option<String>,
+}
+
+/// 提交勾选的文件：只把选中路径 `git add` 并随本次提交写进索引/提交
+/// （其余已暂存内容不会被一起带上，语义同 `git commit -- <paths>`）；
+/// `amend` 修正上一次提交，`push` 提交成功后接着 `git push`（推送失败不算提交失败，放在 pushError 里返回）
+#[tauri::command]
+pub fn web_ide_git_commit(
+    root: String,
+    message: String,
+    paths: Vec<String>,
+    amend: Option<bool>,
+    push: Option<bool>,
+) -> CmdResult<IdeGitCommitResult> {
+    let message = message.trim().to_string();
+    if message.is_empty() {
+        return Err("commit message is empty".into());
+    }
+    let amend = amend.unwrap_or(false);
+    let mut rels = Vec::new();
+    for path in &paths {
+        rels.push(rel_in_root(&root, path)?);
+    }
+    if rels.is_empty() && !amend {
+        return Err("no files selected".into());
+    }
+    if !rels.is_empty() {
+        let mut args: Vec<&str> = vec!["add", "-A", "--"];
+        for rel in &rels {
+            args.push(rel);
+        }
+        git_run_ok(&root, &args).map_err(|error| format!("git add failed: {error}"))?;
+    }
+    let mut args: Vec<String> = vec!["commit".into(), "-m".into(), message];
+    if amend {
+        args.push("--amend".into());
+    }
+    if !rels.is_empty() {
+        args.push("--".into());
+        for rel in &rels {
+            args.push(rel.clone());
+        }
+    }
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    git_run_ok(&root, &arg_refs).map_err(|error| format!("git commit failed: {error}"))?;
+    let hash = git_run_ok(&root, &["rev-parse", "--short", "HEAD"]).unwrap_or_default();
+    let summary = git_run_ok(&root, &["log", "-1", "--pretty=%s"]).unwrap_or_default();
+    let mut push_error = None;
+    if push.unwrap_or(false) {
+        if let Err(error) = git_network(&root, &["push"]) {
+            push_error = Some(error);
+        }
+    }
+    Ok(IdeGitCommitResult {
+        hash,
+        summary,
+        push_error,
+    })
+}
+
+/// 单个文件的工作区差异（相对 HEAD，已暂存 + 未暂存的修改合在一起；未跟踪文件按整份新增展示）
+#[tauri::command]
+pub fn web_ide_git_diff(root: String, path: String) -> CmdResult<String> {
+    let rel = rel_in_root(&root, &path)?;
+    let output = git_command(&root, &["diff", "HEAD", "--", &rel])
+        .output()
+        .stringify_err()?;
+    let text = String::from_utf8_lossy(&output.stdout).to_string();
+    if output.status.success() && !text.trim().is_empty() {
+        return Ok(text);
+    }
+    // HEAD 还不存在（仓库里一次提交都没有）或文件未跟踪：退回按整份新增生成
+    let status = git_command(
+        &root,
+        &["status", "--porcelain=v1", "-z", "-uall", "--", &rel],
+    )
+    .output()
+    .ok()
+    .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
+    .unwrap_or_default();
+    if status.starts_with("??") || status.starts_with("A ") {
+        return Ok(synth_new_file_diff(&rel, &path));
+    }
+    Ok(text)
+}
+
+/// 丢弃选中文件的未提交更改：未跟踪文件直接删除；已暂存的新文件取消暂存并删除；其余还原到 HEAD
+#[tauri::command]
+pub fn web_ide_git_discard(root: String, paths: Vec<String>) -> CmdResult<()> {
+    let mut rels = Vec::new();
+    for path in &paths {
+        rels.push((rel_in_root(&root, path)?, path.clone()));
+    }
+    let output = git_command(&root, &["status", "--porcelain=v1", "-z", "-uall"])
+        .output()
+        .stringify_err()?;
+    if !output.status.success() {
+        return Err(format!("git status failed: {}", git_error_text(&output)).into());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut codes: std::collections::HashMap<String, (char, char)> =
+        std::collections::HashMap::new();
+    let mut records = raw.split('\0');
+    while let Some(record) = records.next() {
+        let bytes = record.as_bytes();
+        if bytes.len() < 4 {
+            continue;
+        }
+        let x = bytes[0] as char;
+        let y = bytes[1] as char;
+        codes.insert(record[3..].to_string(), (x, y));
+        if x == 'R' || y == 'R' || x == 'C' || y == 'C' {
+            records.next();
+        }
+    }
+    let mut failures: Vec<String> = Vec::new();
+    for (rel, abs) in rels {
+        let Some(&(x, y)) = codes.get(&rel) else {
+            continue;
+        };
+        if x == '?' && y == '?' {
+            let target = Path::new(&abs);
+            let removed = if target.is_dir() {
+                fs::remove_dir_all(target)
+            } else {
+                fs::remove_file(target)
+            };
+            if let Err(error) = removed {
+                failures.push(format!("{rel}: {error}"));
+            }
+            continue;
+        }
+        if x == 'A' {
+            let _ = git_command(
+                &root,
+                &["rm", "-f", "--cached", "--ignore-unmatch", "--", &rel],
+            )
+            .output();
+            let target = Path::new(&abs);
+            if target.exists() {
+                if let Err(error) = fs::remove_file(target) {
+                    failures.push(format!("{rel}: {error}"));
+                }
+            }
+            continue;
+        }
+        if let Err(error) = git_run_ok(&root, &["checkout", "HEAD", "--", &rel]) {
+            failures.push(format!("{rel}: {error}"));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; ").into())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitCommit {
+    pub hash: String,
+    pub short_hash: String,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+}
+
+/// 提交历史（`path` 给定时只看该文件的历史）
+#[tauri::command]
+pub fn web_ide_git_log(
+    root: String,
+    limit: Option<u32>,
+    path: Option<String>,
+) -> CmdResult<Vec<IdeGitCommit>> {
+    let max = limit.unwrap_or(30).clamp(1, 200).to_string();
+    let rel = match path {
+        Some(value) if !value.trim().is_empty() => Some(rel_in_root(&root, value.trim())?),
+        _ => None,
+    };
+    let mut args: Vec<&str> = vec![
+        "log",
+        "-n",
+        &max,
+        "--pretty=format:%H%x1f%h%x1f%an%x1f%ar%x1f%s%x1e",
+    ];
+    if let Some(rel) = &rel {
+        args.push("--");
+        args.push(rel);
+    }
+    let Ok(output) = git_command(&root, &args).output() else {
+        return Ok(Vec::new());
+    };
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let commits = raw
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let record = record.trim();
+            if record.is_empty() {
+                return None;
+            }
+            let fields: Vec<&str> = record.split('\u{1f}').collect();
+            if fields.len() < 5 {
+                return None;
+            }
+            Some(IdeGitCommit {
+                hash: fields[0].to_string(),
+                short_hash: fields[1].to_string(),
+                author: fields[2].to_string(),
+                date: fields[3].to_string(),
+                subject: fields[4].to_string(),
+            })
+        })
+        .collect();
+    Ok(commits)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitBranches {
+    pub current: String,
+    pub branches: Vec<String>,
+}
+
+#[tauri::command]
+pub fn web_ide_git_branches(root: String) -> CmdResult<IdeGitBranches> {
+    let current = git_command(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| git_stdout_trim(&out))
+        .unwrap_or_default();
+    let branches = git_command(&root, &["branch", "--format=%(refname:short)"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|line| line.trim().to_string())
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    Ok(IdeGitBranches { current, branches })
+}
+
+fn validate_branch_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("branch name is empty".into());
+    }
+    if name.starts_with('-')
+        || name.chars().any(char::is_whitespace)
+        || name.contains("..")
+        || name.contains('~')
+        || name.contains('^')
+        || name.contains(':')
+    {
+        return Err("invalid branch name".into());
+    }
+    Ok(name.to_string())
+}
+
+#[tauri::command]
+pub fn web_ide_git_checkout(root: String, branch: String) -> CmdResult<()> {
+    let branch = validate_branch_name(&branch)?;
+    git_run_ok(&root, &["checkout", &branch]).map(|_| ())
+}
+
+#[tauri::command]
+pub fn web_ide_git_branch_create(
+    root: String,
+    name: String,
+    checkout: Option<bool>,
+) -> CmdResult<()> {
+    let name = validate_branch_name(&name)?;
+    if checkout.unwrap_or(true) {
+        git_run_ok(&root, &["checkout", "-b", &name]).map(|_| ())
+    } else {
+        git_run_ok(&root, &["branch", &name]).map(|_| ())
+    }
+}
+
+#[tauri::command]
+pub fn web_ide_git_push(root: String) -> CmdResult<String> {
+    git_network(&root, &["push"])
+}
+
+#[tauri::command]
+pub fn web_ide_git_pull(root: String) -> CmdResult<String> {
+    git_network(&root, &["pull", "--no-edit"])
+}
+
+/// 在系统文件管理器中显示（macOS 访达里选中、Windows 资源管理器选中）
+#[tauri::command]
+pub fn web_ide_reveal(path: String) -> CmdResult<()> {
+    let target = Path::new(&path);
+    if target.symlink_metadata().is_err() {
+        return Err("path does not exist".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-R", &path])
+            .spawn()
+            .stringify_err()?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(format!("/select,{path}"))
+            .spawn()
+            .stringify_err()?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let dir = if target.is_dir() {
+            target.to_path_buf()
+        } else {
+            target
+                .parent()
+                .map(|value| value.to_path_buf())
+                .unwrap_or_else(|| PathBuf::from("."))
+        };
+        Command::new("xdg-open").arg(dir).spawn().stringify_err()?;
+    }
+    Ok(())
+}
+
+/// 在系统终端里打开某个目录
+#[tauri::command]
+pub fn web_ide_open_terminal(dir: String) -> CmdResult<()> {
+    crate::core::project::open_terminal(dir, None).stringify_err()
+}
+
+// ---- 第三方依赖类型声明：给 TS worker 做 import 补全用 ----
+
+/// 单个包最多读取的类型文件数 / 总字节数：防止超大类型把 worker 拖垮
+const MAX_TYPE_FILES: usize = 1500;
+const MAX_TYPE_BYTES: usize = 4500 * 1024;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdePackage {
+    pub name: String,
+    pub dir: String,
+    /// package.json 里的 types / typings 字段（相对包目录），没有就是 None
+    pub types: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeTypeFile {
+    /// 相对包目录的路径（统一用 `/` 分隔）
+    pub path: String,
+    pub content: String,
+}
+
+/// 列出项目 package.json 里 dependencies 声明的包（devDependencies 不读，太大且用不上）
+#[tauri::command]
+pub fn web_ide_packages(root: String) -> CmdResult<Vec<IdePackage>> {
+    let root_path = Path::new(&root);
+    let manifest = root_path.join("package.json");
+    let Ok(text) = fs::read_to_string(&manifest) else {
+        return Ok(Vec::new());
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Ok(Vec::new());
+    };
+    let Some(deps) = json.get("dependencies").and_then(|value| value.as_object()) else {
+        return Ok(Vec::new());
+    };
+    let mut names: Vec<&String> = deps.keys().collect();
+    names.sort();
+    let mut packages = Vec::new();
+    for name in names {
+        // 可见包名带 scope（@scope/name），join 会按路径分隔符拆开
+        let dir = root_path.join("node_modules").join(name);
+        let package_json = dir.join("package.json");
+        let Ok(pkg_text) = fs::read_to_string(&package_json) else {
+            continue;
+        };
+        let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&pkg_text) else {
+            continue;
+        };
+        let types = pkg
+            .get("types")
+            .or_else(|| pkg.get("typings"))
+            .and_then(|value| value.as_str())
+            .map(|value| value.trim_start_matches("./").to_string());
+        packages.push(IdePackage {
+            name: name.clone(),
+            dir: dir.to_string_lossy().to_string(),
+            types,
+        });
+    }
+    Ok(packages)
+}
+
+/// 从声明文件里抠出所有相对路径引用（`from './x'`、`import('./x')` 等）
+fn relative_specifiers(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let quote = bytes[i];
+        if quote == b'"' || quote == b'\'' {
+            let start = i + 1;
+            let mut j = start;
+            while j < bytes.len() && bytes[j] != quote && bytes[j] != b'\n' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == quote {
+                let spec = &text[start..j];
+                if spec.starts_with("./") || spec.starts_with("../") {
+                    out.push(spec.to_string());
+                }
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn normalize_rel(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+fn resolve_relative(current_rel: &str, spec: &str) -> Option<String> {
+    let base = match current_rel.rfind('/') {
+        Some(index) => &current_rel[..index],
+        None => "",
+    };
+    let joined = normalize_rel(&format!("{base}/{spec}"));
+    if joined.is_empty() {
+        return None;
+    }
+    Some(joined)
+}
+
+/// 以入口声明文件为起点做闭包遍历：只收集真正被引用的 `.d.ts`，
+/// 避免把同包里无用的副本（如 element-plus 的 lib/ 与 es/ 各一份）也塞进 worker。
+#[tauri::command]
+pub fn web_ide_package_types(dir: String, types: String) -> CmdResult<Vec<IdeTypeFile>> {
+    let root = Path::new(&dir);
+    let mut files: Vec<IdeTypeFile> = Vec::new();
+    let mut total = 0usize;
+    if let Ok(pkg_text) = fs::read_to_string(root.join("package.json")) {
+        total += pkg_text.len();
+        files.push(IdeTypeFile {
+            path: "package.json".to_string(),
+            content: pkg_text,
+        });
+    }
+
+    let types = types.trim().trim_start_matches("./").to_string();
+    let entry = if !types.is_empty() {
+        types
+    } else if root.join("index.d.ts").is_file() {
+        "index.d.ts".to_string()
+    } else {
+        return Ok(files);
+    };
+
+    let mut seen: Vec<String> = Vec::new();
+    let mut queue: Vec<String> = vec![entry];
+    while let Some(rel) = queue.pop() {
+        if seen.iter().any(|item| item == &rel) {
+            continue;
+        }
+        if seen.len() >= MAX_TYPE_FILES || total >= MAX_TYPE_BYTES {
+            break;
+        }
+        let full = root.join(&rel);
+        let Ok(meta) = fs::metadata(&full) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > 2 * 1024 * 1024 {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&full) else {
+            continue;
+        };
+        if total + content.len() > MAX_TYPE_BYTES {
+            continue;
+        }
+        seen.push(rel.clone());
+        total += content.len();
+        for spec in relative_specifiers(&content) {
+            let Some(base) = resolve_relative(&rel, &spec) else {
+                continue;
+            };
+            let mut candidates = vec![
+                base.clone(),
+                format!("{base}.d.ts"),
+                format!("{base}.d.mts"),
+                format!("{base}.d.cts"),
+                format!("{base}/index.d.ts"),
+            ];
+            // 声明文件里按 ESM 习惯写成 `.js` / `.mjs` / `.cjs`，要映射回同名 `.d.ts`
+            for (ext, repl) in [(".js", ".d.ts"), (".mjs", ".d.mts"), (".cjs", ".d.cts")] {
+                if let Some(stem) = base.strip_suffix(ext) {
+                    candidates.push(format!("{stem}{repl}"));
+                    if repl != ".d.ts" {
+                        candidates.push(format!("{stem}.d.ts"));
+                    }
+                }
+            }
+            for candidate in candidates {
+                if root.join(&candidate).is_file() {
+                    queue.push(candidate);
+                    break;
+                }
+            }
+        }
+        files.push(IdeTypeFile { path: rel, content });
+    }
+    Ok(files)
+}

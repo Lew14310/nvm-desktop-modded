@@ -22,6 +22,7 @@ pub mod pty;
 pub mod pty_web;
 pub mod setting;
 pub mod tools;
+pub mod web_ide;
 
 pub trait StringifyErr<T> {
     fn stringify_err(self) -> CmdResult<T>;

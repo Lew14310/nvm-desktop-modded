@@ -763,6 +763,285 @@ export function httpRequest(spec: HttpRequestSpec) {
   return invoke<HttpRequestResult>('http_request', { spec });
 }
 
+export interface WebIdeEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  mtime: number;
+}
+
+/**
+ * @description: 网页版 IDE 展开一层目录（默认隐藏 node_modules / target 等大目录，showIgnored 时一并列出）
+ */
+export function webIdeList(dir: string, showIgnored = false) {
+  return invoke<WebIdeEntry[]>('web_ide_list', { dir, showIgnored });
+}
+
+/**
+ * @description: 网页版 IDE 读取文本文件（后端限制 2MB 内、非二进制、UTF-8）
+ */
+export function webIdeRead(path: string) {
+  return invoke<string>('web_ide_read', { path });
+}
+
+/**
+ * @description: 网页版 IDE 保存文本文件（整份覆盖写回）
+ */
+export function webIdeWrite(path: string, content: string) {
+  return invoke<void>('web_ide_write', { path, content });
+}
+
+/**
+ * @description: 网页版 IDE 新建文本文件（已存在会报错；名称带子目录时自动建父目录）
+ */
+export function webIdeCreate(path: string, content: string) {
+  return invoke<void>('web_ide_create', { path, content });
+}
+
+/**
+ * @description: 网页版 IDE 新建目录（可建多层）
+ */
+export function webIdeMkdir(path: string) {
+  return invoke<void>('web_ide_mkdir', { path });
+}
+
+/**
+ * @description: 网页版 IDE 重命名 / 移动文件或目录（目标已存在会报错）
+ */
+export function webIdeRename(from: string, to: string) {
+  return invoke<void>('web_ide_rename', { from, to });
+}
+
+/**
+ * @description: 网页版 IDE 删除文件或目录（目录连同内容一起删；移入 IDE 回收站并返回 token，可用 webIdeRestore 撤销）
+ */
+export function webIdeDelete(path: string) {
+  return invoke<string>('web_ide_delete', { path });
+}
+
+/**
+ * @description: 从回收站恢复（token 来自 webIdeDelete），返回恢复后的原路径
+ */
+export function webIdeRestore(token: string) {
+  return invoke<string>('web_ide_restore', { token });
+}
+
+/**
+ * @description: 彻底清除回收站里的某一条
+ */
+export function webIdePurge(token: string) {
+  return invoke<void>('web_ide_purge', { token });
+}
+
+/**
+ * @description: 复制文件/目录到目标目录（同名自动加后缀不覆盖；newName 用于「创建副本」），返回实际创建路径
+ */
+export function webIdeCopy(from: string, toDir: string, newName?: string) {
+  return invoke<string>('web_ide_copy', { from, toDir, newName });
+}
+
+/** 文件 / 目录属性 */
+export interface WebIdeStat {
+  name: string;
+  path: string;
+  isDir: boolean;
+  /** 文件字节数；目录为 0 */
+  size: number;
+  mtime: number;
+}
+
+/**
+ * @description: 读取文件或目录的属性（大小、修改时间）
+ */
+export function webIdeStat(path: string) {
+  return invoke<WebIdeStat>('web_ide_stat', { path });
+}
+
+/** 工作区搜索命中：文件/目录名命中或文件内容某一行命中 */
+export interface WebIdeSearchHit {
+  name: string;
+  path: string;
+  isDir: boolean;
+  mtime: number;
+  /** 内容命中时是 1 起始行号；纯文件名命中为 null */
+  line: number | null;
+  /** 内容命中行的预览文本 */
+  preview: string | null;
+}
+
+/**
+ * @description: 递归搜索文件名（content=true 时同时搜文件内容），跳过依赖与构建产物目录
+ */
+export function webIdeSearch(root: string, query: string, content = true) {
+  return invoke<WebIdeSearchHit[]>('web_ide_search', { root, query, content });
+}
+
+export interface WebIdeGitEntry {
+  path: string;
+  /** 单字母状态：U 未跟踪 / A 新增 / M 修改 / D 删除 / R 重命名 / C 冲突 */
+  status: string;
+}
+
+export interface WebIdeGitStatus {
+  available: boolean;
+  branch: string;
+  entries: WebIdeGitEntry[];
+}
+
+/**
+ * @description: 项目根目录的 Git 变更清单（不是仓库时 available=false）
+ */
+export function webIdeGitStatus(root: string) {
+  return invoke<WebIdeGitStatus>('web_ide_git_status', { root });
+}
+
+export interface WebIdeGitCommitResult {
+  /** 新提交的短 hash */
+  hash: string;
+  /** 新提交的标题（提交信息首行） */
+  summary: string;
+  /** 提交成功后推送失败时的错误文本；没推送或推送成功为 null */
+  pushError: string | null;
+}
+
+/**
+ * @description: 提交勾选的文件（只提交选中路径，其余已暂存内容不受影响）；amend 修正上次提交；push 提交成功后接着推送
+ */
+export function webIdeGitCommit(
+  root: string,
+  message: string,
+  paths: string[],
+  amend = false,
+  push = false,
+) {
+  return invoke<WebIdeGitCommitResult>('web_ide_git_commit', {
+    root,
+    message,
+    paths,
+    amend,
+    push,
+  });
+}
+
+/**
+ * @description: 单个文件的未提交差异（unified diff 文本；未跟踪文件按整份新增返回）
+ */
+export function webIdeGitDiff(root: string, path: string) {
+  return invoke<string>('web_ide_git_diff', { root, path });
+}
+
+/**
+ * @description: 丢弃选中文件的未提交更改（未跟踪文件会被删除，不可撤销）
+ */
+export function webIdeGitDiscard(root: string, paths: string[]) {
+  return invoke<void>('web_ide_git_discard', { root, paths });
+}
+
+export interface WebIdeGitCommit {
+  hash: string;
+  shortHash: string;
+  author: string;
+  /** git 的相对时间（如 "2 hours ago"） */
+  date: string;
+  subject: string;
+}
+
+/**
+ * @description: 提交历史（path 给定时只看该文件的历史）
+ */
+export function webIdeGitLog(root: string, limit = 30, path?: string) {
+  return invoke<WebIdeGitCommit[]>('web_ide_git_log', { root, limit, path });
+}
+
+export interface WebIdeGitBranches {
+  current: string;
+  branches: string[];
+}
+
+/**
+ * @description: 本地分支列表与当前分支
+ */
+export function webIdeGitBranches(root: string) {
+  return invoke<WebIdeGitBranches>('web_ide_git_branches', { root });
+}
+
+/**
+ * @description: 切换分支
+ */
+export function webIdeGitCheckout(root: string, branch: string) {
+  return invoke<void>('web_ide_git_checkout', { root, branch });
+}
+
+/**
+ * @description: 新建分支（默认并切换过去）
+ */
+export function webIdeGitBranchCreate(
+  root: string,
+  name: string,
+  checkout = true,
+) {
+  return invoke<void>('web_ide_git_branch_create', { root, name, checkout });
+}
+
+/**
+ * @description: git push（无上游 / 无凭据时把 git 的错误文本抛回来）
+ */
+export function webIdeGitPush(root: string) {
+  return invoke<string>('web_ide_git_push', { root });
+}
+
+/**
+ * @description: git pull --no-edit
+ */
+export function webIdeGitPull(root: string) {
+  return invoke<string>('web_ide_git_pull', { root });
+}
+
+/**
+ * @description: 在系统文件管理器中显示文件或目录
+ */
+export function webIdeReveal(path: string) {
+  return invoke<void>('web_ide_reveal', { path });
+}
+
+/**
+ * @description: 在系统终端中打开目录
+ */
+export function webIdeOpenTerminal(dir: string) {
+  return invoke<void>('web_ide_open_terminal', { dir });
+}
+
+/** 项目 package.json dependencies 里声明、且 node_modules 里存在的包 */
+export interface WebIdePackage {
+  name: string;
+  dir: string;
+  /** package.json 的 types / typings 字段（相对包目录），没有为 null */
+  types: string | null;
+}
+
+/** 某个包里的 `.d.ts` 文件内容（path 相对包目录） */
+export interface WebIdeTypeFile {
+  path: string;
+  content: string;
+}
+
+/**
+ * @description: 网页版 IDE 列出项目的第三方依赖包（只读 dependencies）
+ */
+export function webIdePackages(root: string) {
+  return invoke<WebIdePackage[]>('web_ide_packages', { root });
+}
+
+/**
+ * @description: 网页版 IDE 读取一个依赖包的类型声明文件（有大小与数量上限）
+ */
+export function webIdePackageTypes(dir: string, types?: string | null) {
+  return invoke<WebIdeTypeFile[]>('web_ide_package_types', {
+    dir,
+    types: types ?? '',
+  });
+}
+
 /**
  * @description: 剪贴板历史（新 → 旧，后端按自然日限制条数）
  */

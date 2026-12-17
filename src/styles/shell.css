@@ -1860,7 +1860,8 @@ html[data-theme='dark'] .nvmd-node-chip {
   will-change: height, opacity, transform;
 }
 
-/* 整圈渐变流光描边，顶部和两角更亮 */
+/* 整圈渐变流光描边：三段同色周期的斜向渐变铺 300% 宽，靠位移动画让它无缝循环，
+   青绿→天蓝→紫的光带沿边框缓慢游走 */
 .nvmd-terminal-dock::before {
   content: '';
   position: absolute;
@@ -1869,13 +1870,22 @@ html[data-theme='dark'] .nvmd-node-chip {
   padding: 1px;
   border-radius: inherit;
   background: linear-gradient(
-    135deg,
-    rgba(52, 211, 153, 0.55),
-    rgba(56, 189, 248, 0.22) 26%,
-    rgba(255, 255, 255, 0.04) 50%,
-    rgba(167, 139, 250, 0.28) 76%,
-    rgba(52, 211, 153, 0.32)
+    115deg,
+    rgba(52, 211, 153, 0.58),
+    rgba(56, 189, 248, 0.26) 8%,
+    rgba(255, 255, 255, 0.05) 16%,
+    rgba(167, 139, 250, 0.32) 25%,
+    rgba(52, 211, 153, 0.58) 33.33%,
+    rgba(56, 189, 248, 0.26) 41.33%,
+    rgba(255, 255, 255, 0.05) 49.33%,
+    rgba(167, 139, 250, 0.32) 58.33%,
+    rgba(52, 211, 153, 0.58) 66.67%,
+    rgba(56, 189, 248, 0.26) 74.67%,
+    rgba(255, 255, 255, 0.05) 82.67%,
+    rgba(167, 139, 250, 0.32) 91.67%,
+    rgba(52, 211, 153, 0.58) 100%
   );
+  background-size: 300% 300%;
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -1886,6 +1896,17 @@ html[data-theme='dark'] .nvmd-node-chip {
   mask-composite: exclude;
   opacity: 0.9;
   pointer-events: none;
+  animation: nvmd-terminal-flow 9s linear infinite;
+  will-change: background-position;
+}
+
+@keyframes nvmd-terminal-flow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
 }
 
 .nvmd-terminal-dock.is-collapsed {
@@ -2810,6 +2831,10 @@ html[data-theme='dark'] .nvmd-node-chip {
   }
 
   .nvmd-terminal-suggest {
+    animation: none;
+  }
+
+  .nvmd-terminal-dock::before {
     animation: none;
   }
 }

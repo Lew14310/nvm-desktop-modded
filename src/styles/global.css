@@ -12,6 +12,7 @@
 @import './panel-motion.css';
 @import './transitions.css';
 @import './shell.css';
+@import './web-ide.css';
 
 @custom-variant dark (&:is(.dark *));
 

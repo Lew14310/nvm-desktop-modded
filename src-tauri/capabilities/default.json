@@ -3,7 +3,8 @@
 	"identifier": "default",
 	"description": "Capability for the main window",
 	"windows": [
-		"main"
+		"main",
+		"web-ide-*"
 	],
 	"permissions": [
 		"dialog:allow-open",
@@ -11,6 +12,7 @@
 		"core:event:default",
 		"core:window:default",
 		"core:window:allow-create",
+		"core:webview:allow-create-webview-window",
     "core:window:allow-center",
     "core:window:allow-request-user-attention",
     "core:window:allow-set-resizable",

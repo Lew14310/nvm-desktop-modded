@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Moon, Sun, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { useAppContext } from '@/app-context';
@@ -125,6 +125,9 @@ const Home: React.FC = () => {
   const { pathname } = useLocation();
   const { settings, updateSetting } = useAppContext();
   const navigate = useNavigate();
+  // 网页版 IDE 是独立路由（/:项目名，id 为 web-ide）：隐藏侧栏与启动栏，让页面铺满
+  const matches = useMatches();
+  const isWebIde = matches.some((match) => match.id === 'web-ide');
   const activeNav = activeNavKey(pathname);
 
   // 启动后落到设置里的默认菜单：路由的 initialEntries 写死 /bookmarks，
@@ -133,6 +136,8 @@ const Home: React.FC = () => {
   useEffect(() => {
     if (bootNavRef.current) return;
     bootNavRef.current = true;
+    // 网页 IDE 是直达页面（new tab 打开的 /项目名），不要被默认菜单兜底跳走
+    if (isWebIde) return;
     const key = settings.default_nav?.trim();
     if (!key) return;
     const visible = resolveNav(
@@ -145,6 +150,7 @@ const Home: React.FC = () => {
       navigate(target.path, { replace: true });
     }
   }, [
+    isWebIde,
     navigate,
     pathname,
     settings.default_nav,
@@ -284,6 +290,8 @@ const Home: React.FC = () => {
 
   // 面板内快捷键：只在这个 webview 有焦点时才收事件
   useEffect(() => {
+    // 网页 IDE 页面自己设置标题（项目名），启动器快捷键也不在编辑器里抢键
+    if (isWebIde) return;
     document.title = '首页';
     if (!hotkeysOn) return;
     const map = new Map<string, string>();
@@ -301,10 +309,12 @@ const Home: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [hotkeysOn, favorites, openFavorite]);
+  }, [hotkeysOn, favorites, openFavorite, isWebIde]);
 
   // 全局快捷键：Ctrl/⌘+K、Alt+Space 聚焦搜索框；不在输入时直接打字也把首字送进搜索框
   useEffect(() => {
+    // 网页 IDE 页面里键盘归编辑器：不能让单键输入被拿去聚焦搜索框
+    if (isWebIde) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
       const target = event.target as HTMLElement | null;
@@ -313,7 +323,10 @@ const Home: React.FC = () => {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable);
+          target.isContentEditable ||
+          // Monaco 新版用 EditContext 接管输入，事件目标是普通 div（不是 textarea）
+          'editContext' in target ||
+          !!target.closest?.('.monaco-editor'));
       const mod = event.ctrlKey || event.metaKey;
 
       if (
@@ -339,7 +352,7 @@ const Home: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusSearch]);
+  }, [focusSearch, isWebIde]);
 
   useEffect(() => {
     const prime = window.setTimeout(() => {
@@ -485,7 +498,12 @@ const Home: React.FC = () => {
   };
 
   return (
-    <div className='nvmd-home relative h-dvh w-full overflow-hidden'>
+    <div
+      className={cn(
+        'nvmd-home relative h-dvh w-full overflow-hidden',
+        isWebIde && 'is-web-ide-open',
+      )}
+    >
       <div className='nvmd-app'>
         <aside className='nvmd-sidebar' data-tauri-drag-region>
           <div className='nvmd-brand-row' data-tauri-drag-region>
@@ -618,8 +636,8 @@ const Home: React.FC = () => {
       </div>
 
       <Snow />
-      {/* 引导常驻挂载：首次启动自动弹，「提示」页点重播也靠它 */}
-      <Onboarding />
+      {/* 引导常驻挂载：首次启动自动弹，「提示」页点重播也靠它；网页 IDE 是独立页面不弹 */}
+      {!isWebIde && <Onboarding />}
     </div>
   );
 };

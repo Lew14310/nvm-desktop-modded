@@ -7,14 +7,26 @@
 // 只在 dev server 生效，不进生产包。
 import { execFileSync, spawn } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
+  writeFileSync,
   createReadStream,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve as resolvePath } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  resolve as resolvePath,
+  sep,
+} from 'node:path';
 
 const PREFIX = '/__nvmd__/';
 /** 与 src/lib/appearance-prefs.ts 的 APPEARANCE_EVENT 一致 */
@@ -489,7 +501,882 @@ const handlers = {
     default: join(homedir(), '.nvmd'),
   }),
   shortcut_status: () => null,
+
+  // 网页 IDE：浏览器预览直接读本机项目文件，不依赖桌面端窗口桥（窗口挂起时也不会卡住）
+  web_ide_list: (params) => {
+    const dir = params.get('dir') ?? '';
+    const showIgnored = params.get('showIgnored') === 'true';
+    if (!dir || !isAbsolute(dir)) throw new Error('bad dir');
+    const entries = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (!showIgnored && HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      entries.push({
+        name,
+        path: full,
+        isDir,
+        mtime: Math.round(stats.mtimeMs),
+      });
+    }
+    entries.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    return entries;
+  },
+
+  web_ide_read: (params) => {
+    const file = params.get('path') ?? '';
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    const stats = statSync(file);
+    if (!stats.isFile()) throw new Error('not a regular file');
+    if (stats.size > 2 * 1024 * 1024) {
+      throw new Error('file is larger than 2 MB, open it in a local editor');
+    }
+    const bytes = readFileSync(file);
+    if (bytes.subarray(0, 8192).includes(0)) {
+      throw new Error('binary files are not editable here');
+    }
+    return bytes.toString('utf8');
+  },
+
+  web_ide_stat: (params) => {
+    const file = params.get('path') ?? '';
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    const stats = statSync(file);
+    return {
+      name: basename(file),
+      path: file,
+      isDir: stats.isDirectory(),
+      size: stats.isDirectory() ? 0 : stats.size,
+      mtime: Math.round(stats.mtimeMs),
+    };
+  },
+
+  web_ide_search: (params) => {
+    const root = params.get('root') ?? '';
+    const query = (params.get('query') ?? '').trim();
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    if (!query) return [];
+    return ideSearch(root, query, params.get('content') !== 'false');
+  },
+
+  web_ide_git_status: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideGitStatus(root);
+  },
+
+  web_ide_git_diff: (params) => {
+    const root = params.get('root') ?? '';
+    const file = params.get('path') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideGitDiff(root, file);
+  },
+
+  web_ide_git_log: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    const limit = Number.parseInt(params.get('limit') ?? '', 10);
+    return ideGitLog(
+      root,
+      Number.isFinite(limit) ? limit : 30,
+      params.get('path'),
+    );
+  },
+
+  web_ide_git_branches: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideGitBranches(root);
+  },
+
+  web_ide_reveal: (params) => {
+    const file = params.get('path') ?? '';
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    if (!existsSync(file)) throw new Error('path does not exist');
+    ideReveal(file);
+    return null;
+  },
+
+  web_ide_open_terminal: (params) => {
+    const dir = params.get('dir') ?? '';
+    if (!dir || !isAbsolute(dir)) throw new Error('bad dir');
+    ideOpenTerminal(dir);
+    return null;
+  },
+
+  // 第三方依赖类型：与 src-tauri/src/cmd/web_ide.rs 的 web_ide_packages / web_ide_package_types 对应
+  web_ide_packages: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    const manifest = join(root, 'package.json');
+    if (!existsSync(manifest)) return [];
+    let json;
+    try {
+      json = JSON.parse(readFileSync(manifest, 'utf8'));
+    } catch {
+      return [];
+    }
+    const deps =
+      json && typeof json.dependencies === 'object' && json.dependencies
+        ? Object.keys(json.dependencies)
+        : [];
+    const packages = [];
+    for (const name of deps.sort()) {
+      const dir = join(root, 'node_modules', name);
+      const pkgFile = join(dir, 'package.json');
+      if (!existsSync(pkgFile)) continue;
+      let pkg;
+      try {
+        pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
+      } catch {
+        continue;
+      }
+      const rawTypes = pkg && (pkg.types || pkg.typings);
+      const types =
+        typeof rawTypes === 'string' ? rawTypes.replace(/^\.\//, '') : null;
+      packages.push({ name, dir, types });
+    }
+    return packages;
+  },
+
+  // 以入口声明文件为起点做闭包遍历（与 Rust 版 web_ide_package_types 逻辑一致），
+  // 只收集真正被 import / export 引用到的 .d.ts
+  web_ide_package_types: (params) => {
+    const dir = params.get('dir') ?? '';
+    if (!dir || !isAbsolute(dir)) throw new Error('bad dir');
+    const MAX_FILES = 1500;
+    const MAX_BYTES = 4500 * 1024;
+    const files = [];
+    let total = 0;
+    const pkgFile = join(dir, 'package.json');
+    if (existsSync(pkgFile)) {
+      try {
+        const content = readFileSync(pkgFile, 'utf8');
+        total += content.length;
+        files.push({ path: 'package.json', content });
+      } catch {
+        // 忽略
+      }
+    }
+    let entry = (params.get('types') ?? '').trim().replace(/^\.\//, '');
+    if (!entry) {
+      entry = existsSync(join(dir, 'index.d.ts')) ? 'index.d.ts' : '';
+    }
+    if (!entry) return files;
+
+    const normalizeRel = (rel) => {
+      const parts = [];
+      for (const part of rel.split('/')) {
+        if (!part || part === '.') continue;
+        if (part === '..') parts.pop();
+        else parts.push(part);
+      }
+      return parts.join('/');
+    };
+    const seen = new Set();
+    const queue = [entry];
+    while (queue.length) {
+      const rel = queue.pop();
+      if (seen.has(rel)) continue;
+      if (seen.size >= MAX_FILES || total >= MAX_BYTES) break;
+      const full = join(dir, rel);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      if (!stats.isFile() || stats.size > 2 * 1024 * 1024) continue;
+      let content;
+      try {
+        content = readFileSync(full, 'utf8');
+      } catch {
+        continue;
+      }
+      if (total + content.length > MAX_BYTES) continue;
+      seen.add(rel);
+      total += content.length;
+      files.push({ path: rel, content });
+      const specRe = /['"]((?:\.\.?\/)[^'"]+)['"]/g;
+      let match;
+      while ((match = specRe.exec(content))) {
+        const slash = rel.lastIndexOf('/');
+        const base = normalizeRel(
+          `${slash >= 0 ? rel.slice(0, slash) + '/' : ''}${match[1]}`,
+        );
+        if (!base) continue;
+        // 声明文件里按 ESM 习惯写成 `.js` / `.mjs` / `.cjs`，要映射回同名 `.d.ts`
+        const candidates = [
+          base,
+          `${base}.d.ts`,
+          `${base}.d.mts`,
+          `${base}.d.cts`,
+          `${base}/index.d.ts`,
+        ];
+        for (const [ext, repl] of [
+          ['.js', '.d.ts'],
+          ['.mjs', '.d.mts'],
+          ['.cjs', '.d.cts'],
+        ]) {
+          if (base.endsWith(ext)) {
+            const stem = base.slice(0, -ext.length);
+            candidates.push(stem + repl);
+            if (repl !== '.d.ts') candidates.push(`${stem}.d.ts`);
+          }
+        }
+        for (const candidate of candidates) {
+          if (existsSync(join(dir, candidate))) {
+            queue.push(candidate);
+            break;
+          }
+        }
+      }
+    }
+    return files;
+  },
 };
+
+/** 网页 IDE 目录列表里直接隐藏的目录：与 src-tauri/src/cmd/web_ide.rs 保持一致 */
+const HIDDEN_IDE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.svn',
+  '.hg',
+  'target',
+  'dist',
+  'build',
+  'out',
+  '.next',
+  '.nuxt',
+  '.output',
+  '.svelte-kit',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  '.pnpm-store',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.gradle',
+  'coverage',
+]);
+
+// ---- 网页 IDE：回收站 / 复制 / 搜索 / Git 状态 / 本机打开（与 Rust 侧 web_ide_* 语义对齐） ----
+
+const IDE_TRASH_TTL_MS = 24 * 60 * 60 * 1000;
+const IDE_SEARCH_MAX_HITS = 200;
+const IDE_SEARCH_MAX_FILES = 20000;
+const IDE_SEARCH_MAX_BYTES = 512 * 1024;
+const IDE_SEARCH_MAX_LINE_HITS = 5;
+
+function ideTrashRoot() {
+  return join(resolveHome(), 'ide-trash');
+}
+
+function ideSafeToken(token) {
+  return typeof token === 'string' && /^[A-Za-z0-9-]+$/.test(token);
+}
+
+function ideMovePath(from, to) {
+  mkdirSync(dirname(to), { recursive: true });
+  try {
+    renameSync(from, to);
+  } catch {
+    cpSync(from, to, { recursive: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
+
+function ideCleanupTrash(root) {
+  let entries;
+  try {
+    entries = readdirSync(root);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  for (const name of entries) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      const meta = JSON.parse(readFileSync(join(root, name), 'utf8'));
+      if (!meta || typeof meta.at !== 'number') continue;
+      if (now - meta.at <= IDE_TRASH_TTL_MS) continue;
+      const token = name.slice(0, -5);
+      if (ideSafeToken(token)) {
+        rmSync(join(root, token), { recursive: true, force: true });
+      }
+      rmSync(join(root, name), { force: true });
+    } catch {
+      // 坏条目忽略
+    }
+  }
+}
+
+function ideTrash(file) {
+  if (!existsSync(file)) throw new Error('source does not exist');
+  const root = ideTrashRoot();
+  mkdirSync(root, { recursive: true });
+  ideCleanupTrash(root);
+  const millis = Date.now();
+  let token = `t${millis}`;
+  let suffix = 1;
+  while (existsSync(join(root, token))) {
+    suffix += 1;
+    token = `t${millis}-${suffix}`;
+  }
+  const name = basename(file);
+  const entryDir = join(root, token);
+  mkdirSync(entryDir, { recursive: true });
+  ideMovePath(file, join(entryDir, name));
+  writeFileSync(
+    join(root, `${token}.json`),
+    JSON.stringify({ path: file, name, at: millis }),
+  );
+  return token;
+}
+
+function ideRestore(token) {
+  if (!ideSafeToken(token)) throw new Error('invalid token');
+  const root = ideTrashRoot();
+  const metaPath = join(root, `${token}.json`);
+  if (!existsSync(metaPath)) throw new Error('trash entry not found');
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+  const stored = join(root, token, meta.name);
+  if (!existsSync(stored)) {
+    rmSync(metaPath, { force: true });
+    throw new Error('trash entry is empty');
+  }
+  if (existsSync(meta.path)) throw new Error('target already exists');
+  ideMovePath(stored, meta.path);
+  rmSync(join(root, token), { recursive: true, force: true });
+  rmSync(metaPath, { force: true });
+  return meta.path;
+}
+
+function idePurge(token) {
+  if (!ideSafeToken(token)) return;
+  const root = ideTrashRoot();
+  rmSync(join(root, token), { recursive: true, force: true });
+  rmSync(join(root, `${token}.json`), { force: true });
+}
+
+function ideUniqueDest(dir, name) {
+  const first = join(dir, name);
+  if (!existsSync(first)) return first;
+  const ext = extnameOf(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  for (let index = 2; index < 100000; index += 1) {
+    const next = ext ? `${stem} (${index})${ext}` : `${name} (${index})`;
+    const candidate = join(dir, next);
+    if (!existsSync(candidate)) return candidate;
+  }
+  return first;
+}
+
+function extnameOf(name) {
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return '';
+  return name.slice(dot);
+}
+
+function ideCopy(from, toDir, newName) {
+  if (!existsSync(from)) throw new Error('source does not exist');
+  if (!statSync(toDir).isDirectory()) throw new Error('target is not a folder');
+  let base;
+  if (typeof newName === 'string' && newName.trim()) {
+    const trimmed = newName.trim();
+    if (
+      trimmed === '.' ||
+      trimmed === '..' ||
+      trimmed.includes('/') ||
+      trimmed.includes('\\')
+    ) {
+      throw new Error('invalid name');
+    }
+    base = trimmed;
+  } else {
+    base = basename(from);
+  }
+  if (statSync(from).isDirectory()) {
+    const realFrom = resolvePath(from);
+    const realDest = resolvePath(toDir);
+    if (realDest === realFrom || realDest.startsWith(realFrom + sep)) {
+      throw new Error('cannot copy a folder into itself');
+    }
+  }
+  const target = ideUniqueDest(toDir, base);
+  cpSync(from, target, { recursive: true });
+  return target;
+}
+
+function ideSearch(root, query, searchContent) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const hits = [];
+  let visited = 0;
+  const walk = (dir) => {
+    if (hits.length >= IDE_SEARCH_MAX_HITS || visited >= IDE_SEARCH_MAX_FILES) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const items = [];
+    for (const entry of entries) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      items.push({ name, full, isDir, stats });
+    }
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    for (const item of items) {
+      if (
+        hits.length >= IDE_SEARCH_MAX_HITS ||
+        visited >= IDE_SEARCH_MAX_FILES
+      ) {
+        return;
+      }
+      visited += 1;
+      if (item.name.toLowerCase().includes(needle)) {
+        hits.push({
+          name: item.name,
+          path: item.full,
+          isDir: item.isDir,
+          mtime: Math.round(item.stats.mtimeMs),
+          line: null,
+          preview: null,
+        });
+      }
+      if (item.isDir) {
+        walk(item.full);
+        continue;
+      }
+      if (!searchContent) continue;
+      if (item.stats.size > IDE_SEARCH_MAX_BYTES) continue;
+      let bytes;
+      try {
+        bytes = readFileSync(item.full);
+      } catch {
+        continue;
+      }
+      if (bytes.subarray(0, 4096).includes(0)) continue;
+      const text = bytes.toString('utf8');
+      if (!Buffer.from(text, 'utf8').equals(bytes)) continue;
+      const lines = text.split(/\r?\n/);
+      let inFile = 0;
+      for (let index = 0; index < lines.length; index += 1) {
+        if (
+          inFile >= IDE_SEARCH_MAX_LINE_HITS ||
+          hits.length >= IDE_SEARCH_MAX_HITS
+        ) {
+          break;
+        }
+        const line = lines[index];
+        if (!line.toLowerCase().includes(needle)) continue;
+        hits.push({
+          name: item.name,
+          path: item.full,
+          isDir: false,
+          mtime: Math.round(item.stats.mtimeMs),
+          line: index + 1,
+          preview: [...line.trim()].slice(0, 140).join(''),
+        });
+        inFile += 1;
+      }
+    }
+  };
+  walk(root);
+  return hits;
+}
+
+function ideGitStatus(root) {
+  const empty = { available: false, branch: '', entries: [] };
+  let raw;
+  try {
+    raw = execFileSync(
+      'git',
+      ['-C', root, 'status', '--porcelain=v1', '-z', '-uall'],
+      {
+        encoding: 'utf8',
+        timeout: 5000,
+        maxBuffer: 8 * 1024 * 1024,
+      },
+    );
+  } catch {
+    return empty;
+  }
+  let branch = '';
+  try {
+    branch = execFileSync(
+      'git',
+      ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'],
+      {
+        encoding: 'utf8',
+        timeout: 3000,
+      },
+    ).trim();
+  } catch {
+    branch = '';
+  }
+  const sepChar = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  const trimmedRoot = root.replace(/[\\/]+$/, '');
+  const joinRoot = (rel) =>
+    `${trimmedRoot}${sepChar}${rel.split('/').join(sepChar)}`;
+  const entries = [];
+  const parts = raw.split('\0');
+  for (let index = 0; index < parts.length; index += 1) {
+    const record = parts[index];
+    if (record.length < 4) continue;
+    const x = record[0];
+    const y = record[1];
+    let status;
+    if (x === '!') continue;
+    else if (x === '?') status = 'U';
+    else if (
+      x === 'U' ||
+      y === 'U' ||
+      (x === 'A' && y === 'A') ||
+      (x === 'D' && y === 'D')
+    )
+      status = 'C';
+    else if (x === 'R' || y === 'R' || x === 'C' || y === 'C') status = 'R';
+    else if (x === 'A' || y === 'A') status = 'A';
+    else if (x === 'D' || y === 'D') status = 'D';
+    else status = 'M';
+    entries.push({ path: joinRoot(record.slice(3)), status });
+    if (x === 'R' || y === 'R' || x === 'C' || y === 'C') index += 1;
+  }
+  return { available: true, branch, entries };
+}
+
+// ---- 网页 IDE：Git 提交 / 差异 / 回滚 / 历史 / 分支 / 推送拉取（与 Rust 侧 web_ide_git_* 语义对齐） ----
+
+const IDE_GIT_ENV = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_EDITOR: 'true',
+  GCM_INTERACTIVE: 'never',
+};
+
+function ideRelInRoot(root, input) {
+  const normalizedRoot = String(root).replace(/\\/g, '/').replace(/\/+$/, '');
+  const normalized = String(input ?? '').replace(/\\/g, '/');
+  if (normalized === normalizedRoot)
+    throw new Error('path is the project root');
+  if (!normalized.startsWith(`${normalizedRoot}/`))
+    throw new Error('path outside project');
+  const rel = normalized.slice(normalizedRoot.length + 1);
+  if (
+    !rel ||
+    rel.split('/').some((seg) => !seg || seg === '.' || seg === '..')
+  ) {
+    throw new Error('invalid path');
+  }
+  return rel;
+}
+
+/** stdout 保持原样（porcelain 输出首字符可能是空格，trim 会破坏状态位） */
+function ideGitRun(root, args, timeout = 15000) {
+  try {
+    const stdout = execFileSync('git', ['-C', root, ...args], {
+      encoding: 'utf8',
+      env: IDE_GIT_ENV,
+      timeout,
+      maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, stdout: String(stdout ?? ''), stderr: '' };
+  } catch (error) {
+    const stderr = error && error.stderr ? String(error.stderr).trim() : '';
+    const stdout = error && error.stdout ? String(error.stdout).trim() : '';
+    return {
+      ok: false,
+      stdout: '',
+      stderr: stderr || stdout || String((error && error.message) || error),
+    };
+  }
+}
+
+function ideGitSynthNewFileDiff(rel, abs) {
+  let stats;
+  try {
+    stats = statSync(abs);
+  } catch {
+    return '';
+  }
+  if (!stats.isFile()) return '';
+  if (stats.size > 2 * 1024 * 1024) {
+    return `diff --git a/${rel} b/${rel}\n(new file is larger than 2 MB)\n`;
+  }
+  let bytes;
+  try {
+    bytes = readFileSync(abs);
+  } catch {
+    return '';
+  }
+  if (bytes.subarray(0, 4096).includes(0)) {
+    return `diff --git a/${rel} b/${rel}\nBinary file\n`;
+  }
+  const content = bytes.toString('utf8');
+  const list =
+    content === ''
+      ? []
+      : (content.endsWith('\n') ? content.slice(0, -1) : content).split('\n');
+  const out = [
+    `diff --git a/${rel} b/${rel}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${rel}`,
+    `@@ -0,0 +1,${list.length} @@`,
+  ];
+  for (const line of list) out.push(`+${line}`);
+  return `${out.join('\n')}\n`;
+}
+
+function ideGitDiff(root, file) {
+  const rel = ideRelInRoot(root, file);
+  const diff = ideGitRun(root, ['diff', 'HEAD', '--', rel]);
+  const text = diff.ok ? diff.stdout : '';
+  if (text.trim()) return text;
+  const status = ideGitRun(root, [
+    'status',
+    '--porcelain=v1',
+    '-z',
+    '-uall',
+    '--',
+    rel,
+  ]);
+  const code = status.ok ? status.stdout : '';
+  if (code.startsWith('??') || code.startsWith('A ')) {
+    return ideGitSynthNewFileDiff(rel, file);
+  }
+  return text;
+}
+
+function ideGitCommit(root, message, paths, amend, push) {
+  const text = String(message ?? '').trim();
+  if (!text) throw new Error('commit message is empty');
+  const list = (Array.isArray(paths) ? paths : []).map((item) =>
+    ideRelInRoot(root, item),
+  );
+  if (!list.length && !amend) throw new Error('no files selected');
+  if (list.length) {
+    const added = ideGitRun(root, ['add', '-A', '--', ...list], 30000);
+    if (!added.ok) throw new Error(`git add failed: ${added.stderr}`);
+  }
+  const args = ['commit', '-m', text];
+  if (amend) args.push('--amend');
+  if (list.length) args.push('--', ...list);
+  const committed = ideGitRun(root, args, 30000);
+  if (!committed.ok) throw new Error(`git commit failed: ${committed.stderr}`);
+  const hash = ideGitRun(root, ['rev-parse', '--short', 'HEAD']).stdout.trim();
+  const summary = ideGitRun(root, ['log', '-1', '--pretty=%s']).stdout.trim();
+  let pushError = null;
+  if (push) {
+    const pushed = ideGitRun(root, ['push'], 60000);
+    if (!pushed.ok) pushError = pushed.stderr;
+  }
+  return { hash, summary, pushError };
+}
+
+function ideGitDiscard(root, paths) {
+  const list = (Array.isArray(paths) ? paths : []).map((item) => ({
+    abs: item,
+    rel: ideRelInRoot(root, item),
+  }));
+  const status = ideGitRun(root, ['status', '--porcelain=v1', '-z', '-uall']);
+  if (!status.ok) throw new Error(`git status failed: ${status.stderr}`);
+  const codes = new Map();
+  const records = status.stdout.split('\0');
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (record.length < 4) continue;
+    const x = record[0];
+    const y = record[1];
+    codes.set(record.slice(3), { x, y });
+    if (x === 'R' || y === 'R' || x === 'C' || y === 'C') index += 1;
+  }
+  const failures = [];
+  for (const { abs, rel } of list) {
+    const code = codes.get(rel);
+    if (!code) continue;
+    if (code.x === '?' && code.y === '?') {
+      try {
+        rmSync(abs, { recursive: true, force: true });
+      } catch (error) {
+        failures.push(`${rel}: ${error}`);
+      }
+      continue;
+    }
+    if (code.x === 'A') {
+      ideGitRun(root, ['rm', '-f', '--cached', '--ignore-unmatch', '--', rel]);
+      try {
+        rmSync(abs, { force: true });
+      } catch (error) {
+        failures.push(`${rel}: ${error}`);
+      }
+      continue;
+    }
+    const restored = ideGitRun(root, ['checkout', 'HEAD', '--', rel]);
+    if (!restored.ok) failures.push(`${rel}: ${restored.stderr}`);
+  }
+  if (failures.length) throw new Error(failures.join('; '));
+}
+
+function ideGitLog(root, limit, file) {
+  const max = Math.min(Math.max(Number.isFinite(limit) ? limit : 30, 1), 200);
+  const args = [
+    'log',
+    '-n',
+    String(max),
+    '--pretty=format:%H%x1f%h%x1f%an%x1f%ar%x1f%s%x1e',
+  ];
+  if (file && String(file).trim()) {
+    args.push('--', ideRelInRoot(root, String(file).trim()));
+  }
+  const result = ideGitRun(root, args);
+  if (!result.ok) return [];
+  return result.stdout
+    .split('\x1e')
+    .map((record) => record.trim())
+    .filter(Boolean)
+    .map((record) => {
+      const fields = record.split('\x1f');
+      if (fields.length < 5) return null;
+      return {
+        hash: fields[0],
+        shortHash: fields[1],
+        author: fields[2],
+        date: fields[3],
+        subject: fields[4],
+      };
+    })
+    .filter(Boolean);
+}
+
+function ideGitBranches(root) {
+  const current = ideGitRun(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const listed = ideGitRun(root, ['branch', '--format=%(refname:short)']);
+  return {
+    current: current.ok ? current.stdout.trim() : '',
+    branches: listed.ok
+      ? listed.stdout
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : [],
+  };
+}
+
+function ideValidateBranchName(name) {
+  const value = String(name ?? '').trim();
+  if (!value) throw new Error('branch name is empty');
+  if (
+    value.startsWith('-') ||
+    /\s/.test(value) ||
+    value.includes('..') ||
+    /[~^:]/.test(value)
+  ) {
+    throw new Error('invalid branch name');
+  }
+  return value;
+}
+
+function ideGitCheckout(root, branch) {
+  const name = ideValidateBranchName(branch);
+  const out = ideGitRun(root, ['checkout', name], 30000);
+  if (!out.ok) throw new Error(out.stderr);
+}
+
+function ideGitBranchCreate(root, name, checkout) {
+  const next = ideValidateBranchName(name);
+  const out =
+    checkout === false
+      ? ideGitRun(root, ['branch', next], 20000)
+      : ideGitRun(root, ['checkout', '-b', next], 20000);
+  if (!out.ok) throw new Error(out.stderr);
+}
+
+function ideGitPush(root) {
+  const out = ideGitRun(root, ['push'], 60000);
+  if (!out.ok) throw new Error(out.stderr);
+  return out.stdout.trim();
+}
+
+function ideGitPull(root) {
+  const out = ideGitRun(root, ['pull', '--no-edit'], 60000);
+  if (!out.ok) throw new Error(out.stderr);
+  return out.stdout.trim();
+}
+
+function ideSpawnDetached(command, args) {
+  const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+}
+
+function ideReveal(file) {
+  if (process.platform === 'darwin') {
+    ideSpawnDetached('open', ['-R', file]);
+  } else if (process.platform === 'win32') {
+    ideSpawnDetached('explorer', [`/select,${file}`]);
+  } else {
+    const dir = statSync(file).isDirectory() ? file : dirname(file);
+    ideSpawnDetached('xdg-open', [dir]);
+  }
+}
+
+function ideOpenTerminal(dir) {
+  if (process.platform === 'darwin') {
+    ideSpawnDetached('open', ['-a', 'Terminal', dir]);
+  } else if (process.platform === 'win32') {
+    const child = spawn('cmd', ['/c', 'start', 'cmd'], {
+      cwd: dir,
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.on('error', () => {});
+    child.unref();
+  } else {
+    ideSpawnDetached('x-terminal-emulator', [
+      '-e',
+      'bash',
+      '-c',
+      `cd '${dir.replace(/'/g, "'\\''")}' && exec bash`,
+    ]);
+  }
+}
 
 const MEDIA_TYPES = {
   '.jpg': 'image/jpeg',
@@ -771,6 +1658,17 @@ export default function nvmdPreviewPlugin() {
 
       // ---- 浏览器预览的轻量终端：无 PTY，按整行执行命令并流式回传输出 ----
       const terminals = new Map();
+      // 每个终端各开一条 SSE 会把浏览器同源 6 条连接占满 → 额外提供一条共享流，按 { id, seq, event } 分发
+      const ptyHub = new Set();
+      const writePtyHub = (frame) => {
+        for (const client of ptyHub) {
+          try {
+            client.write(frame);
+          } catch {
+            ptyHub.delete(client);
+          }
+        }
+      };
       const terminalSession = (id) => {
         let session = terminals.get(id);
         if (!session) {
@@ -806,6 +1704,9 @@ export default function nvmdPreviewPlugin() {
             session.clients.delete(client);
           }
         }
+        writePtyHub(
+          `data: ${JSON.stringify({ id: session.id, seq, event })}\n\n`,
+        );
       };
       const pushTerminalData = (session, chunk) => {
         const buffer = Buffer.isBuffer(chunk)
@@ -962,6 +1863,176 @@ export default function nvmdPreviewPlugin() {
           return;
         }
 
+        // 浏览器预览里改设置（语言 / 主题等）：直接合并写回 ~/.nvmd/setting.json，
+        // 不依赖桌面端窗口桥在线（与 Rust 侧 update_settings 的合并语义一致）
+        if (rest === 'update_settings' && req.method === 'POST') {
+          if (!allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            // 调用方可能把设置整对象包在 { payload } 里（Tauri invoke 的参数形状），
+            // 这里统一解包成纯设置对象再合并，避免把 payload 字段写进 setting.json
+            let patch = await readJsonBody(req);
+            while (
+              patch &&
+              typeof patch === 'object' &&
+              !Array.isArray(patch) &&
+              typeof patch.payload === 'object' &&
+              patch.payload &&
+              Object.keys(patch).every((key) => key === 'payload')
+            ) {
+              patch = patch.payload;
+            }
+            if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+              sendJson(res, 400, { error: 'missing payload' });
+              return;
+            }
+            const { payload: _wrapped, ...payload } = patch;
+            if (!Object.keys(payload).length) {
+              sendJson(res, 400, { error: 'missing payload' });
+              return;
+            }
+            const current = readJson('setting.json', {});
+            const merged = {
+              ...(current && typeof current === 'object' ? current : {}),
+              ...payload,
+            };
+            // 老版本误写入的嵌套 payload 字段清掉，防止脏数据留在设置文件里
+            delete merged.payload;
+            mkdirSync(HOME, { recursive: true });
+            writeFileSync(
+              join(HOME, 'setting.json'),
+              `${JSON.stringify(merged, null, 2)}\n`,
+              'utf8',
+            );
+            sendJson(res, 200, { ok: true, result: null });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error) });
+          }
+          return;
+        }
+
+        // 网页 IDE 的文件写操作（保存 / 新建 / 新建目录 / 重命名 / 删除 / 复制 / 恢复 / 清除）：
+        // 浏览器预览直写本机，不依赖桌面端窗口桥；与 Rust 侧 web_ide_* 命令语义一致
+        if (
+          (rest === 'web_ide_write' ||
+            rest === 'web_ide_create' ||
+            rest === 'web_ide_mkdir' ||
+            rest === 'web_ide_rename' ||
+            rest === 'web_ide_delete' ||
+            rest === 'web_ide_copy' ||
+            rest === 'web_ide_restore' ||
+            rest === 'web_ide_purge' ||
+            rest === 'web_ide_git_commit' ||
+            rest === 'web_ide_git_discard' ||
+            rest === 'web_ide_git_push' ||
+            rest === 'web_ide_git_pull' ||
+            rest === 'web_ide_git_checkout' ||
+            rest === 'web_ide_git_branch_create') &&
+          req.method === 'POST'
+        ) {
+          if (!allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            const body = await readJsonBody(req);
+            const absolutePath = (value) => {
+              if (typeof value !== 'string' || !value || !isAbsolute(value)) {
+                return '';
+              }
+              return value;
+            };
+            let result = null;
+            if (rest.startsWith('web_ide_git_')) {
+              const root = absolutePath(body.root);
+              if (!root) {
+                sendJson(res, 400, { error: 'bad root' });
+                return;
+              }
+              if (rest === 'web_ide_git_commit') {
+                result = ideGitCommit(
+                  root,
+                  body.message,
+                  body.paths,
+                  body.amend === true,
+                  body.push === true,
+                );
+              } else if (rest === 'web_ide_git_discard') {
+                ideGitDiscard(root, body.paths);
+              } else if (rest === 'web_ide_git_push') {
+                result = ideGitPush(root);
+              } else if (rest === 'web_ide_git_pull') {
+                result = ideGitPull(root);
+              } else if (rest === 'web_ide_git_checkout') {
+                ideGitCheckout(root, body.branch);
+              } else if (rest === 'web_ide_git_branch_create') {
+                ideGitBranchCreate(root, body.name, body.checkout !== false);
+              }
+            } else if (rest === 'web_ide_restore') {
+              result = ideRestore(String(body.token ?? ''));
+            } else if (rest === 'web_ide_purge') {
+              idePurge(String(body.token ?? ''));
+            } else if (rest === 'web_ide_copy') {
+              const source = absolutePath(body.from);
+              const targetDir = absolutePath(body.toDir);
+              if (!source || !targetDir) {
+                sendJson(res, 400, { error: 'bad path' });
+                return;
+              }
+              result = ideCopy(source, targetDir, body.newName);
+            } else {
+              // rename / copy 的源路径参数名是 from，其余命令是 path（与 Rust 侧命令签名一致）
+              const file = absolutePath(
+                rest === 'web_ide_rename' ? body.from : body.path,
+              );
+              if (!file) {
+                sendJson(res, 400, { error: 'bad path' });
+                return;
+              }
+              if (rest === 'web_ide_write') {
+                if (typeof body.content !== 'string') {
+                  sendJson(res, 400, { error: 'missing content' });
+                  return;
+                }
+                writeFileSync(file, body.content);
+              } else if (rest === 'web_ide_create') {
+                if (existsSync(file)) throw new Error('already exists');
+                mkdirSync(dirname(file), { recursive: true });
+                if (typeof body.content !== 'string') {
+                  sendJson(res, 400, { error: 'missing content' });
+                  return;
+                }
+                writeFileSync(file, body.content);
+              } else if (rest === 'web_ide_mkdir') {
+                if (existsSync(file)) throw new Error('already exists');
+                mkdirSync(file, { recursive: true });
+              } else if (rest === 'web_ide_rename') {
+                const next = absolutePath(body.to);
+                if (!next) {
+                  sendJson(res, 400, { error: 'bad path' });
+                  return;
+                }
+                if (file !== next) {
+                  if (!existsSync(file))
+                    throw new Error('source does not exist');
+                  if (existsSync(next))
+                    throw new Error('target already exists');
+                  mkdirSync(dirname(next), { recursive: true });
+                  renameSync(file, next);
+                }
+              } else if (rest === 'web_ide_delete') {
+                result = ideTrash(file);
+              }
+            }
+            sendJson(res, 200, { ok: true, result });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error) });
+          }
+          return;
+        }
+
         // ---- 浏览器预览 ↔ 桌面端外观配置同步（主题配色 / 面板效果 / 飘雪） ----
         if (rest === 'prefs' || rest.startsWith('prefs/')) {
           if (rest !== 'prefs' && !allowedOrigin(req)) {
@@ -1019,11 +2090,6 @@ export default function nvmdPreviewPlugin() {
             }
             if (rest === 'pty/events' && req.method === 'GET') {
               const id = parsed.searchParams.get('id') ?? '';
-              if (!id) {
-                sendJson(res, 400, { error: 'missing id' });
-                return;
-              }
-              const session = terminalSession(id);
               res.statusCode = 200;
               res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
               res.setHeader('Cache-Control', 'no-store');
@@ -1031,6 +2097,23 @@ export default function nvmdPreviewPlugin() {
               res.setHeader('X-Accel-Buffering', 'no');
               res.flushHeaders?.();
               res.write(': connected\n\n');
+              const ping = setInterval(() => {
+                try {
+                  res.write(': ping\n\n');
+                } catch {
+                  // 连接已关闭
+                }
+              }, 15_000);
+              if (!id) {
+                // 共享事件流：一条连接收全页所有终端事件，消息形如 { id, seq, event }
+                ptyHub.add(res);
+                res.on('close', () => {
+                  clearInterval(ping);
+                  ptyHub.delete(res);
+                });
+                return;
+              }
+              const session = terminalSession(id);
               const lastId = Number(req.headers['last-event-id']) || 0;
               for (const entry of session.events) {
                 if (entry.seq <= lastId) continue;
@@ -1043,13 +2126,6 @@ export default function nvmdPreviewPlugin() {
                 }
               }
               session.clients.add(res);
-              const ping = setInterval(() => {
-                try {
-                  res.write(': ping\n\n');
-                } catch {
-                  // 连接已关闭
-                }
-              }, 15_000);
               res.on('close', () => {
                 clearInterval(ping);
                 session.clients.delete(res);
