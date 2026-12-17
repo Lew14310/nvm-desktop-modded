@@ -500,7 +500,7 @@ export function tailwindSuggestions(typed: string): string[] {
   return matches.slice(0, 40).map((item) => `${variant}${item}`);
 }
 
-let installed = false;
+const disposables: { dispose(): void }[] = [];
 
 function registerClassProvider(language: string) {
   const provider: monaco.languages.CompletionItemProvider = {
@@ -537,7 +537,9 @@ function registerClassProvider(language: string) {
       return { suggestions: items };
     },
   };
-  monaco.languages.registerCompletionItemProvider(language, provider);
+  disposables.push(
+    monaco.languages.registerCompletionItemProvider(language, provider),
+  );
 }
 
 function registerApplyProvider() {
@@ -570,15 +572,21 @@ function registerApplyProvider() {
     },
   };
   for (const language of ['css', 'scss', 'less']) {
-    monaco.languages.registerCompletionItemProvider(language, provider);
+    disposables.push(
+      monaco.languages.registerCompletionItemProvider(language, provider),
+    );
   }
 }
 
 export function installIdeTailwind() {
-  if (installed) return;
-  installed = true;
+  if (disposables.length) return;
   for (const language of ['html', 'vue']) registerClassProvider(language);
   registerApplyProvider();
+}
+
+export function uninstallIdeTailwind() {
+  for (const item of disposables) item.dispose();
+  disposables.length = 0;
 }
 
 export { VARIANTS as TAILWIND_VARIANTS };

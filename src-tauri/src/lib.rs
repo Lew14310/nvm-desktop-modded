@@ -192,6 +192,8 @@ pub fn run() {
             cmd::web_ide::web_ide_git_status,
             cmd::web_ide::web_ide_git_commit,
             cmd::web_ide::web_ide_git_diff,
+            cmd::web_ide::web_ide_git_commit_files,
+            cmd::web_ide::web_ide_git_commit_file,
             cmd::web_ide::web_ide_git_discard,
             cmd::web_ide::web_ide_git_log,
             cmd::web_ide::web_ide_git_branches,

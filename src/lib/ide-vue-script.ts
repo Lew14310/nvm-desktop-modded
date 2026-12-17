@@ -168,9 +168,10 @@ function documentationText(details: TsCompletionDetails): string {
 }
 
 let provider: monaco.languages.CompletionItemProvider | null = null;
+let providerDisposable: { dispose(): void } | null = null;
 
 export function installIdeVueScript() {
-  if (provider) return;
+  if (providerDisposable) return;
   const getWorker = awaitableWorker();
   provider = {
     triggerCharacters: ['.'],
@@ -266,7 +267,16 @@ export function installIdeVueScript() {
       }
     },
   };
-  monaco.languages.registerCompletionItemProvider('vue', provider);
+  providerDisposable = monaco.languages.registerCompletionItemProvider(
+    'vue',
+    provider,
+  );
+}
+
+export function uninstallIdeVueScript() {
+  providerDisposable?.dispose();
+  providerDisposable = null;
+  provider = null;
 }
 
 function awaitableWorker() {

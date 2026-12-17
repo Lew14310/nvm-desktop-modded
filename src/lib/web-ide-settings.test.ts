@@ -5,6 +5,7 @@ import {
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
   EDITOR_PREFS_KEY,
+  prefDark,
   editorOptionsForPrefs,
   isDefaultEditorPrefs,
   normalizeEditorPrefs,
@@ -121,6 +122,48 @@ describe('editorOptionsForPrefs', () => {
     expect(options.suggestOnTriggerCharacters).toBe(false);
     expect(options.acceptSuggestionOnEnter).toBe('off');
     expect(options.tabCompletion).toBe('off');
+  });
+});
+
+describe('新增偏好项', () => {
+  it('主题模式只接受 system/dark/light', () => {
+    expect(normalizeEditorPrefs({ themeMode: 'light' }).themeMode).toBe(
+      'light',
+    );
+    expect(normalizeEditorPrefs({ themeMode: 'dark' }).themeMode).toBe('dark');
+    expect(normalizeEditorPrefs({ themeMode: 'neon' }).themeMode).toBe(
+      'system',
+    );
+    expect(normalizeEditorPrefs({ themeMode: 1 }).themeMode).toBe('system');
+  });
+
+  it('自动保存 / 保存时格式化 / 标签换行 / 面包屑默认值', () => {
+    const prefs = normalizeEditorPrefs({});
+    expect(prefs.autoSave).toBe(false);
+    expect(prefs.formatOnSave).toBe(false);
+    expect(prefs.tabWrap).toBe(false);
+    expect(prefs.breadcrumbs).toBe(true);
+    const custom = normalizeEditorPrefs({
+      autoSave: true,
+      formatOnSave: true,
+      tabWrap: true,
+      breadcrumbs: false,
+    });
+    expect(custom.autoSave).toBe(true);
+    expect(custom.formatOnSave).toBe(true);
+    expect(custom.tabWrap).toBe(true);
+    expect(custom.breadcrumbs).toBe(false);
+  });
+
+  it('prefDark 遵循主题模式并回落到界面明暗', () => {
+    expect(prefDark({ ...DEFAULT_EDITOR_PREFS }, true)).toBe(true);
+    expect(prefDark({ ...DEFAULT_EDITOR_PREFS }, false)).toBe(false);
+    expect(
+      prefDark({ ...DEFAULT_EDITOR_PREFS, themeMode: 'dark' }, false),
+    ).toBe(true);
+    expect(
+      prefDark({ ...DEFAULT_EDITOR_PREFS, themeMode: 'light' }, true),
+    ).toBe(false);
   });
 });
 

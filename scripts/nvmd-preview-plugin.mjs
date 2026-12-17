@@ -589,6 +589,24 @@ const handlers = {
     return ideGitDiff(root, file);
   },
 
+  web_ide_git_commit_files: (params) => {
+    const root = params.get('root') ?? '';
+    const hash = params.get('hash') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    if (!hash || hash.startsWith('-')) throw new Error('invalid commit hash');
+    return ideGitCommitFiles(root, hash);
+  },
+
+  web_ide_git_commit_file: (params) => {
+    const root = params.get('root') ?? '';
+    const hash = params.get('hash') ?? '';
+    const file = params.get('path') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    if (!hash || hash.startsWith('-')) throw new Error('invalid commit hash');
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    return ideGitCommitFile(root, hash, file);
+  },
+
   web_ide_git_log: (params) => {
     const root = params.get('root') ?? '';
     if (!root || !isAbsolute(root)) throw new Error('bad root');
@@ -1261,6 +1279,40 @@ function ideGitDiscard(root, paths) {
     if (!restored.ok) failures.push(`${rel}: ${restored.stderr}`);
   }
   if (failures.length) throw new Error(failures.join('; '));
+}
+
+function ideGitCommitFiles(root, hash) {
+  const result = ideGitRun(root, [
+    'diff-tree',
+    '--no-commit-id',
+    '--name-status',
+    '-r',
+    '--no-renames',
+    hash,
+  ]);
+  if (!result.ok) throw new Error(`git show failed: ${result.stderr}`);
+  const files = [];
+  for (const line of result.stdout.split('\n')) {
+    if (!line.trim()) continue;
+    const [code, rel] = line.split('\t');
+    if (!code || !rel) continue;
+    files.push({
+      path: join(root, rel),
+      rel,
+      status: code[0] || 'M',
+    });
+  }
+  return files;
+}
+
+function ideGitCommitFile(root, hash, file) {
+  const rel = ideRelInRoot(root, file);
+  const oldVersion = ideGitRun(root, ['show', `${hash}^:${rel}`]);
+  const newVersion = ideGitRun(root, ['show', `${hash}:${rel}`]);
+  return {
+    old: oldVersion.ok ? oldVersion.stdout : '',
+    new: newVersion.ok ? newVersion.stdout : '',
+  };
 }
 
 function ideGitLog(root, limit, file) {

@@ -930,6 +930,41 @@ export function webIdeGitDiff(root: string, path: string) {
   return invoke<string>('web_ide_git_diff', { root, path });
 }
 
+export interface WebIdeGitCommitFile {
+  /** 绝对路径 */
+  path: string;
+  /** 相对仓库根路径 */
+  rel: string;
+  /** A 新增 / M 修改 / D 删除 */
+  status: string;
+}
+
+/**
+ * @description: 某次提交改动的文件清单
+ */
+export function webIdeGitCommitFiles(root: string, hash: string) {
+  return invoke<WebIdeGitCommitFile[]>('web_ide_git_commit_files', {
+    root,
+    hash,
+  });
+}
+
+export interface WebIdeGitFileVersions {
+  old: string;
+  new: string;
+}
+
+/**
+ * @description: 某次提交里单个文件改动前后的内容（用于并排 diff）
+ */
+export function webIdeGitCommitFile(root: string, hash: string, path: string) {
+  return invoke<WebIdeGitFileVersions>('web_ide_git_commit_file', {
+    root,
+    hash,
+    path,
+  });
+}
+
 /**
  * @description: 丢弃选中文件的未提交更改（未跟踪文件会被删除，不可撤销）
  */

@@ -2881,6 +2881,594 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
   cursor: default;
 }
 
+/* ---------- 命令面板 / 面包屑 / 预览 / 大纲 / 提交详情 ---------- */
+
+.nvmd-ide-work {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.nvmd-ide-work > .nvmd-ide-stage {
+  min-width: 0;
+}
+
+.nvmd-ide-tabbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-tabbar.is-wrap {
+  height: auto;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+
+.nvmd-ide-tabbar.is-wrap .nvmd-ide-tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  overflow-y: visible;
+  row-gap: 4px;
+}
+
+.nvmd-ide-icon-btn.is-active {
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-crumbs {
+  display: flex;
+  height: 26px;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ide-line);
+  background: color-mix(in srgb, var(--ide-bar) 55%, var(--ide-bg));
+  color: var(--ide-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.nvmd-ide-crumb {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 1px;
+}
+
+.nvmd-ide-crumb > svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--ide-faint);
+}
+
+.nvmd-ide-crumb.is-file {
+  color: var(--ide-ink);
+  font-weight: 600;
+}
+
+.nvmd-ide-crumb button {
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ide-crumb button:hover {
+  background: var(--ide-hover);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-outline {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  width: min(250px, 46%);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ide-menu-bg) 94%, transparent);
+  box-shadow: 0 16px 36px rgba(8, 12, 20, 0.28);
+  backdrop-filter: blur(12px);
+}
+
+.nvmd-ide-outline-head {
+  display: flex;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--ide-line);
+  color: var(--ide-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nvmd-ide-outline-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  overflow: auto;
+}
+
+.nvmd-ide-outline-item {
+  display: flex;
+  flex: none;
+  width: 100%;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-outline-item:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-outline-kind {
+  width: 11px;
+  flex: none;
+  color: var(--ide-accent);
+  font-family: var(--ide-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.nvmd-ide-outline-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-outline-line {
+  flex: none;
+  color: var(--ide-faint);
+  font-family: var(--ide-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ide-outline-empty {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--ide-faint);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.nvmd-ide-preview {
+  display: flex;
+  width: min(46%, 560px);
+  min-width: 240px;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--ide-line-strong);
+  background: var(--ide-bg);
+}
+
+.nvmd-ide-preview-head {
+  display: flex;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--ide-line);
+  color: var(--ide-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.nvmd-ide-preview-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.nvmd-ide-preview-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
+.nvmd-ide-preview-markdown {
+  padding: 18px 20px 28px;
+  color: var(--ide-ink);
+  font-size: 13px;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.nvmd-ide-preview-markdown > :first-child {
+  margin-top: 0;
+}
+
+.nvmd-ide-preview-markdown h1,
+.nvmd-ide-preview-markdown h2,
+.nvmd-ide-preview-markdown h3,
+.nvmd-ide-preview-markdown h4 {
+  margin: 1.4em 0 0.6em;
+  line-height: 1.35;
+}
+
+.nvmd-ide-preview-markdown h1 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--ide-line);
+  font-size: 1.6em;
+}
+
+.nvmd-ide-preview-markdown h2 {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--ide-line);
+  font-size: 1.3em;
+}
+
+.nvmd-ide-preview-markdown p,
+.nvmd-ide-preview-markdown ul,
+.nvmd-ide-preview-markdown ol,
+.nvmd-ide-preview-markdown blockquote,
+.nvmd-ide-preview-markdown pre,
+.nvmd-ide-preview-markdown table {
+  margin: 0 0 0.9em;
+}
+
+.nvmd-ide-preview-markdown a {
+  color: var(--ide-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nvmd-ide-preview-markdown code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ide-hover);
+  font-family: var(--ide-mono);
+  font-size: 0.9em;
+}
+
+.nvmd-ide-preview-markdown pre {
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: var(--ide-side);
+}
+
+.nvmd-ide-preview-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.nvmd-ide-preview-markdown blockquote {
+  padding: 2px 12px;
+  border-left: 3px solid var(--ide-accent);
+  color: var(--ide-muted);
+}
+
+.nvmd-ide-preview-markdown table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.nvmd-ide-preview-markdown th,
+.nvmd-ide-preview-markdown td {
+  padding: 5px 9px;
+  border: 1px solid var(--ide-line-strong);
+  text-align: left;
+}
+
+.nvmd-ide-preview-markdown img {
+  max-width: 100%;
+}
+
+.nvmd-ide-modal--commit {
+  z-index: 96;
+}
+
+.nvmd-ide-modal--palette {
+  align-items: start;
+  justify-items: center;
+  padding-top: 9vh;
+}
+
+.nvmd-ide-palette {
+  display: flex;
+  width: min(640px, 100%);
+  max-height: min(520px, 100%);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 12px;
+  background: var(--ide-menu-bg);
+  box-shadow: 0 24px 60px rgba(8, 12, 20, 0.36);
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-palette-input-row {
+  display: flex;
+  height: 46px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-palette-input-row > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ide-muted);
+}
+
+.nvmd-ide-palette-input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.nvmd-ide-palette-input::placeholder {
+  color: var(--ide-faint);
+}
+
+.nvmd-ide-palette-esc,
+.nvmd-ide-palette-shortcut,
+.nvmd-ide-shortcut-row kbd {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--ide-line);
+  border-radius: 5px;
+  background: var(--ide-hover);
+  color: var(--ide-muted);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.nvmd-ide-palette-list {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+
+.nvmd-ide-palette-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-palette-item.is-active {
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-palette-item-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.nvmd-ide-palette-item-title {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-palette-item-sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ide-faint);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-palette-item.is-active .nvmd-ide-palette-item-sub {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.nvmd-ide-palette-empty {
+  padding: 16px 10px;
+  color: var(--ide-faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.nvmd-ide-palette-foot {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--ide-line);
+  color: var(--ide-faint);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-dialog--shortcuts {
+  width: min(420px, 100%);
+}
+
+.nvmd-ide-shortcuts {
+  display: flex;
+  max-height: 340px;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.nvmd-ide-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px;
+  color: var(--ide-ink);
+  font-size: 12px;
+}
+
+.nvmd-ide-history-item.is-clickable {
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.nvmd-ide-history-item.is-clickable:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-dialog--commit {
+  width: min(1060px, 100%);
+  height: min(760px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  min-height: 0;
+}
+
+.nvmd-ide-commit-detail {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 10px;
+}
+
+.nvmd-ide-commit-files {
+  width: 240px;
+  min-height: 0;
+  flex: none;
+  padding-right: 8px;
+  overflow: auto;
+  border-right: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-commit-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nvmd-ide-commit-file {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-commit-file:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-commit-file.is-active {
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-commit-file-rel {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-commit-diff-wrap {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.nvmd-ide-commit-diff-wrap > .nvmd-ide-dialog-hint,
+.nvmd-ide-commit-diff-wrap > .nvmd-ide-dialog-error {
+  text-align: center;
+}
+
+.nvmd-ide-commit-diff {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+}
+
 /* 减弱动效：关掉动画与过渡，保留静态配色 */
 @media (prefers-reduced-motion: reduce) {
   .nvmd-ide-menu,

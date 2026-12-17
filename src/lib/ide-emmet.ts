@@ -409,11 +409,10 @@ const HTML_BARE_TAGS = new Set([
 ]);
 const HTML_ABBR_HAS_OPERATOR = /[.#>+*[{]/;
 
-let installed = false;
+const disposables: { dispose(): void }[] = [];
 
 export function installIdeEmmet() {
-  if (installed) return;
-  installed = true;
+  if (disposables.length) return;
 
   const htmlProvider: monaco.languages.CompletionItemProvider = {
     triggerCharacters: ['>', '.', '#', '*', '+', '[', '{'],
@@ -476,7 +475,9 @@ export function installIdeEmmet() {
     },
   };
   for (const language of ['html', 'vue']) {
-    monaco.languages.registerCompletionItemProvider(language, htmlProvider);
+    disposables.push(
+      monaco.languages.registerCompletionItemProvider(language, htmlProvider),
+    );
   }
 
   const cssProvider: monaco.languages.CompletionItemProvider = {
@@ -516,6 +517,13 @@ export function installIdeEmmet() {
     },
   };
   for (const language of ['css', 'scss', 'less', 'vue']) {
-    monaco.languages.registerCompletionItemProvider(language, cssProvider);
+    disposables.push(
+      monaco.languages.registerCompletionItemProvider(language, cssProvider),
+    );
   }
+}
+
+export function uninstallIdeEmmet() {
+  for (const item of disposables) item.dispose();
+  disposables.length = 0;
 }

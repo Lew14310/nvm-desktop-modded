@@ -33,7 +33,7 @@ const SCOPES: SnippetScope[] = [
   { languages: ['html'], snippets: HTML_SNIPPETS },
 ];
 
-let installed = false;
+const disposables: { dispose(): void }[] = [];
 
 function buildItems(
   monacoNs: typeof monaco,
@@ -81,31 +81,37 @@ function buildItems(
 }
 
 export function installIdeSnippets() {
-  if (installed) return;
-  installed = true;
+  if (disposables.length) return;
   for (const scope of SCOPES) {
     for (const language of scope.languages) {
-      monaco.languages.registerCompletionItemProvider(language, {
-        provideCompletionItems(model, position) {
-          const word = model.getWordUntilPosition(position).word;
-          // 空词（刚输入空格 / `.` 之后）不给片段：否则会盖住 TS 成员、CSS 属性等真正的候选
-          if (!word) return { suggestions: [] };
-          // Vue 文件的 style 段只留 CSS 自己的候选
-          if (model.getLanguageId() === 'vue') {
-            const offset = model.getOffsetAt(position);
-            if (vueBlockAt(model.getValue(), offset) === 'style') {
-              return { suggestions: [] };
+      disposables.push(
+        monaco.languages.registerCompletionItemProvider(language, {
+          provideCompletionItems(model, position) {
+            const word = model.getWordUntilPosition(position).word;
+            // 空词（刚输入空格 / `.` 之后）不给片段：否则会盖住 TS 成员、CSS 属性等真正的候选
+            if (!word) return { suggestions: [] };
+            // Vue 文件的 style 段只留 CSS 自己的候选
+            if (model.getLanguageId() === 'vue') {
+              const offset = model.getOffsetAt(position);
+              if (vueBlockAt(model.getValue(), offset) === 'style') {
+                return { suggestions: [] };
+              }
             }
-          }
-          const suggestions = buildItems(
-            monaco,
-            scope.snippets,
-            word,
-            position,
-          );
-          return { suggestions };
-        },
-      });
+            const suggestions = buildItems(
+              monaco,
+              scope.snippets,
+              word,
+              position,
+            );
+            return { suggestions };
+          },
+        }),
+      );
     }
   }
+}
+
+export function uninstallIdeSnippets() {
+  for (const item of disposables) item.dispose();
+  disposables.length = 0;
 }

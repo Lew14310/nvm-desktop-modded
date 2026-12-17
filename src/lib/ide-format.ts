@@ -65,45 +65,71 @@ function loadPrettier(): Promise<PrettierBundle> {
   return bundle;
 }
 
-let installed = false;
+const PRETTIER_OPTIONS: Options = {
+  singleQuote: true,
+  semi: true,
+  tabWidth: 2,
+  useTabs: false,
+  printWidth: 80,
+  trailingComma: 'all',
+  bracketSpacing: true,
+  arrowParens: 'always',
+  endOfLine: 'lf',
+  htmlWhitespaceSensitivity: 'ignore',
+  vueIndentScriptAndStyle: false,
+};
+
+/** 用 Prettier 格式化文本；语言不支持或格式化失败时返回 null（失败会弹提示） */
+export async function formatIdeSource(
+  language: string,
+  source: string,
+  filepath = '',
+  tabWidth = 2,
+): Promise<string | null> {
+  const parser = PARSER_BY_LANGUAGE[language];
+  if (!parser) return null;
+  try {
+    const { format, plugins } = await loadPrettier();
+    return await format(source, {
+      ...PRETTIER_OPTIONS,
+      tabWidth: Math.max(2, Math.min(8, tabWidth)),
+      parser,
+      plugins,
+      filepath,
+    });
+  } catch (error) {
+    toast.error(
+      `Prettier 格式化失败：${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
+let disposables: { dispose(): void }[] = [];
 
 export function installIdeFormat() {
-  if (installed) return;
-  installed = true;
+  if (disposables.length) return;
   for (const language of Object.keys(PARSER_BY_LANGUAGE)) {
-    monaco.languages.registerDocumentFormattingEditProvider(language, {
-      displayName: 'Prettier',
-      async provideDocumentFormattingEdits(model) {
-        const parser = PARSER_BY_LANGUAGE[model.getLanguageId()];
-        if (!parser) return [];
-        try {
-          const { format, plugins } = await loadPrettier();
+    disposables.push(
+      monaco.languages.registerDocumentFormattingEditProvider(language, {
+        displayName: 'Prettier',
+        async provideDocumentFormattingEdits(model) {
           const source = model.getValue();
-          const formatted = await format(source, {
-            parser,
-            plugins,
-            filepath: model.uri.path,
-            singleQuote: true,
-            semi: true,
-            tabWidth: 2,
-            useTabs: false,
-            printWidth: 80,
-            trailingComma: 'all',
-            bracketSpacing: true,
-            arrowParens: 'always',
-            endOfLine: 'lf',
-            htmlWhitespaceSensitivity: 'ignore',
-            vueIndentScriptAndStyle: false,
-          });
-          if (formatted === source) return [];
-          return [{ range: model.getFullModelRange(), text: formatted }];
-        } catch (error) {
-          toast.error(
-            `Prettier 格式化失败：${error instanceof Error ? error.message : String(error)}`,
+          const formatted = await formatIdeSource(
+            model.getLanguageId(),
+            source,
+            model.uri.path,
+            model.getOptions().tabSize,
           );
-          return [];
-        }
-      },
-    });
+          if (formatted === null || formatted === source) return [];
+          return [{ range: model.getFullModelRange(), text: formatted }];
+        },
+      }),
+    );
   }
+}
+
+export function uninstallIdeFormat() {
+  for (const item of disposables) item.dispose();
+  disposables = [];
 }

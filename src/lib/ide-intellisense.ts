@@ -1,14 +1,16 @@
 /**
  * 网页 IDE 的代码智能入口：一次性注册 snippets / Emmet / Tailwind / Vue SFC 补全、
- * ESLint 规则检查与 Prettier 格式化。由 monaco-setup 在首次初始化时调用。
+ * ESLint 规则检查与 Prettier 格式化。由 monaco-setup 在首次初始化时调用；
+ * 插件面板可逐项注销 / 重新注册（LSP 由工作区单独连接 / 断开）。
  */
-import { installIdeEmmet } from './ide-emmet';
-import { installIdeEslint } from './ide-eslint';
-import { installIdeFormat } from './ide-format';
-import { installIdeSnippets } from './ide-snippets';
-import { installIdeTailwind } from './ide-tailwind';
-import { installIdeVue } from './ide-vue';
-import { installIdeVueScript } from './ide-vue-script';
+import { installIdeEmmet, uninstallIdeEmmet } from './ide-emmet';
+import { installIdeEslint, uninstallIdeEslint } from './ide-eslint';
+import { installIdeFormat, uninstallIdeFormat } from './ide-format';
+import { readPluginPrefs, type IdePluginId } from './ide-plugins';
+import { installIdeSnippets, uninstallIdeSnippets } from './ide-snippets';
+import { installIdeTailwind, uninstallIdeTailwind } from './ide-tailwind';
+import { installIdeVue, uninstallIdeVue } from './ide-vue';
+import { installIdeVueScript, uninstallIdeVueScript } from './ide-vue-script';
 
 let installed = false;
 
@@ -22,4 +24,53 @@ export function installIdeIntellisense() {
   installIdeVueScript();
   installIdeEslint();
   installIdeFormat();
+  // 按本机保存的插件开关恢复停用项
+  const saved = readPluginPrefs();
+  for (const id of [
+    'snippets',
+    'emmet',
+    'tailwind',
+    'vue',
+    'eslint',
+    'format',
+  ] as const) {
+    if (!saved[id]) setIdePluginEnabled(id, false);
+  }
+}
+
+/** 按插件开关启用 / 停用内置语言能力（LSP 单独处理，传进来会被忽略） */
+export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
+  switch (id) {
+    case 'snippets':
+      if (enabled) installIdeSnippets();
+      else uninstallIdeSnippets();
+      break;
+    case 'emmet':
+      if (enabled) installIdeEmmet();
+      else uninstallIdeEmmet();
+      break;
+    case 'tailwind':
+      if (enabled) installIdeTailwind();
+      else uninstallIdeTailwind();
+      break;
+    case 'vue':
+      if (enabled) {
+        installIdeVue();
+        installIdeVueScript();
+      } else {
+        uninstallIdeVue();
+        uninstallIdeVueScript();
+      }
+      break;
+    case 'eslint':
+      if (enabled) installIdeEslint();
+      else uninstallIdeEslint();
+      break;
+    case 'format':
+      if (enabled) installIdeFormat();
+      else uninstallIdeFormat();
+      break;
+    case 'lsp':
+      break;
+  }
 }

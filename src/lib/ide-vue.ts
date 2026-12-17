@@ -328,172 +328,178 @@ const STYLE_PROPERTIES: [name: string, body: string][] = [
   ['max-width', 'max-width: ${1:1200px};'],
 ];
 
-let installed = false;
+let vueProviderDisposable: { dispose(): void } | null = null;
 
 export function installIdeVue() {
-  if (installed) return;
-  installed = true;
+  if (vueProviderDisposable) return;
+  vueProviderDisposable = monaco.languages.registerCompletionItemProvider(
+    'vue',
+    {
+      triggerCharacters: ['<', ' ', ':', '@', '#', '.'],
+      provideCompletionItems(model, position) {
+        const offset = model.getOffsetAt(position);
+        const text = model.getValue();
+        const block = vueBlockAt(text, offset);
+        const line = model.getLineContent(position.lineNumber);
+        const before = line.slice(0, position.column - 1);
 
-  monaco.languages.registerCompletionItemProvider('vue', {
-    triggerCharacters: ['<', ' ', ':', '@', '#', '.'],
-    provideCompletionItems(model, position) {
-      const offset = model.getOffsetAt(position);
-      const text = model.getValue();
-      const block = vueBlockAt(text, offset);
-      const line = model.getLineContent(position.lineNumber);
-      const before = line.slice(0, position.column - 1);
+        if (block === 'script') {
+          const typed = model.getWordUntilPosition(position).word.toLowerCase();
+          if (!typed) return { suggestions: [] };
+          const startColumn = position.column - typed.length;
+          const range = new monaco.Range(
+            position.lineNumber,
+            startColumn,
+            position.lineNumber,
+            position.column,
+          );
+          const items = VUE_SCRIPT_SNIPPETS.filter(
+            (item) => !typed || item.name.toLowerCase().startsWith(typed),
+          ).map((item) => ({
+            label: { label: item.name, description: item.detail },
+            kind: monaco.languages.CompletionItemKind.Snippet,
+            detail: item.detail,
+            insertText: item.body,
+            insertTextRules:
+              monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            filterText: item.name,
+            // 排在 TS worker 的补全（sortText 形如 "11"、"16"）之后，别抢 `count.` 之类成员的位
+            sortText: `3_vue_${item.name}`,
+            range,
+          }));
+          return { suggestions: items };
+        }
 
-      if (block === 'script') {
-        const typed = model.getWordUntilPosition(position).word.toLowerCase();
-        if (!typed) return { suggestions: [] };
-        const startColumn = position.column - typed.length;
-        const range = new monaco.Range(
-          position.lineNumber,
-          startColumn,
-          position.lineNumber,
-          position.column,
-        );
-        const items = VUE_SCRIPT_SNIPPETS.filter(
-          (item) => !typed || item.name.toLowerCase().startsWith(typed),
-        ).map((item) => ({
-          label: { label: item.name, description: item.detail },
-          kind: monaco.languages.CompletionItemKind.Snippet,
-          detail: item.detail,
-          insertText: item.body,
-          insertTextRules:
-            monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          filterText: item.name,
-          // 排在 TS worker 的补全（sortText 形如 "11"、"16"）之后，别抢 `count.` 之类成员的位
-          sortText: `3_vue_${item.name}`,
-          range,
-        }));
-        return { suggestions: items };
-      }
-
-      if (block === 'style') {
-        const typed = model.getWordUntilPosition(position).word.toLowerCase();
-        if (!typed) return { suggestions: [] };
-        const startColumn = position.column - typed.length;
-        const range = new monaco.Range(
-          position.lineNumber,
-          startColumn,
-          position.lineNumber,
-          position.column,
-        );
-        const items = STYLE_PROPERTIES.filter(
-          ([name]) => !typed || name.startsWith(typed),
-        ).map(([name, body]) => ({
-          label: { label: name, description: 'css' },
-          kind: monaco.languages.CompletionItemKind.Property,
-          detail: 'CSS 属性',
-          insertText: body,
-          insertTextRules:
-            monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          filterText: name,
-          sortText: `2_css_${name}`,
-          range,
-        }));
-        return { suggestions: items };
-      }
-
-      // template：区分「标签内部（写属性）」与「标签外部（写标签名）」
-      const lastLt = text.lastIndexOf('<', offset - 1);
-      const lastGt = text.lastIndexOf('>', offset - 1);
-      const inTag = lastLt > lastGt;
-      // 刚敲完 `<` 正在拼标签名（`<di`）——此时还没进属性区，交给标签名分支
-      const sinceLt = text.slice(lastLt + 1, offset);
-      const typingTagName = inTag && /^[A-Za-z][\w-]*$/.test(sinceLt);
-      if (inTag && !typingTagName) {
-        // 引号里（属性值）、等号后交给 Tailwind / 普通输入
-        const insideQuote = /(["'])[^"']*$/.test(
-          text.slice(lastLt + 1, offset),
-        );
-        if (insideQuote || /=\s*$/.test(before)) return { suggestions: [] };
-        const snippet = text.slice(lastLt + 1, offset);
-        const tagMatch = /^([A-Za-z][\w-]*)/.exec(snippet);
-        if (!tagMatch) return { suggestions: [] };
-        const tagName = tagMatch[1]!;
-        // 只在我们确实在写属性名的位置（标签名后已有空白）才提示
-        if (snippet.length <= tagName.length) return { suggestions: [] };
-        const attrMatch = /([@:#\w.-]*)$/.exec(before);
-        const typedAttr = attrMatch?.[1] ?? '';
-        const startColumn = position.column - typedAttr.length;
-        const range = new monaco.Range(
-          position.lineNumber,
-          startColumn,
-          position.lineNumber,
-          position.column,
-        );
-        const extra: AttrSnippet[] = (TAG_ATTRIBUTES[tagName] ?? []).map(
-          (raw) => {
-            const eq = raw.indexOf('=');
-            if (eq < 0) return { name: raw, detail: `${tagName} 属性` };
-            const full = raw.slice(0, eq);
-            const value = raw.slice(eq + 1).replace(/^"|"$/g, '');
-            return {
-              name: full,
-              detail: `${tagName} 属性`,
-              body: `${full}="${value}"`,
-            };
-          },
-        );
-        const all: AttrSnippet[] = [...TEMPLATE_ATTRIBUTES, ...extra];
-        const items: monaco.languages.CompletionItem[] = [];
-        for (const attr of all) {
-          if (
-            typedAttr &&
-            !attr.name.toLowerCase().startsWith(typedAttr.toLowerCase())
-          )
-            continue;
-          const body = attr.body ?? attr.name;
-          items.push({
-            label: { label: attr.name, description: attr.detail },
+        if (block === 'style') {
+          const typed = model.getWordUntilPosition(position).word.toLowerCase();
+          if (!typed) return { suggestions: [] };
+          const startColumn = position.column - typed.length;
+          const range = new monaco.Range(
+            position.lineNumber,
+            startColumn,
+            position.lineNumber,
+            position.column,
+          );
+          const items = STYLE_PROPERTIES.filter(
+            ([name]) => !typed || name.startsWith(typed),
+          ).map(([name, body]) => ({
+            label: { label: name, description: 'css' },
             kind: monaco.languages.CompletionItemKind.Property,
-            detail: attr.detail,
+            detail: 'CSS 属性',
             insertText: body,
             insertTextRules:
               monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-            filterText: attr.name,
-            sortText: `0_attr_${attr.name}`,
+            filterText: name,
+            sortText: `2_css_${name}`,
             range,
-          });
+          }));
+          return { suggestions: items };
         }
-        return { suggestions: items };
-      }
 
-      // 标签外：只有紧接着 `<` 输入了部分标签名才提示
-      const tagTypedMatch = /([A-Za-z][\w-]*)$/.exec(before);
-      if (!tagTypedMatch) return { suggestions: [] };
-      const tagTyped = tagTypedMatch[1]!;
-      const charBefore = before[tagTypedMatch.index - 1];
-      if (charBefore !== '<') return { suggestions: [] };
-      const startColumn = position.column - tagTyped.length;
-      const range = new monaco.Range(
-        position.lineNumber,
-        startColumn,
-        position.lineNumber,
-        position.column,
-      );
-      const items = TEMPLATE_TAGS.filter((tag) =>
-        tag.name.toLowerCase().startsWith(tagTyped.toLowerCase()),
-      ).map((tag) => {
-        const selfClosing = ['img', 'input', 'br', 'hr'].includes(tag.name);
-        return {
-          label: { label: tag.name, description: tag.detail },
-          kind: monaco.languages.CompletionItemKind.Snippet,
-          detail: tag.detail,
-          insertText: selfClosing
-            ? `${tag.name} />`
-            : `${tag.name}>${CURSOR}</${tag.name}>`,
-          insertTextRules:
-            monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          filterText: tag.name,
-          // 完全匹配 > 更短的标签（`<di` 时 div 排在 dialog 前）
-          sortText: `0_tag_${tag.name.toLowerCase() === tagTyped.toLowerCase() ? '0' : '1'}_${String(tag.name.length).padStart(2, '0')}_${tag.name}`,
-          range,
-        };
-      });
-      return { suggestions: items };
+        // template：区分「标签内部（写属性）」与「标签外部（写标签名）」
+        const lastLt = text.lastIndexOf('<', offset - 1);
+        const lastGt = text.lastIndexOf('>', offset - 1);
+        const inTag = lastLt > lastGt;
+        // 刚敲完 `<` 正在拼标签名（`<di`）——此时还没进属性区，交给标签名分支
+        const sinceLt = text.slice(lastLt + 1, offset);
+        const typingTagName = inTag && /^[A-Za-z][\w-]*$/.test(sinceLt);
+        if (inTag && !typingTagName) {
+          // 引号里（属性值）、等号后交给 Tailwind / 普通输入
+          const insideQuote = /(["'])[^"']*$/.test(
+            text.slice(lastLt + 1, offset),
+          );
+          if (insideQuote || /=\s*$/.test(before)) return { suggestions: [] };
+          const snippet = text.slice(lastLt + 1, offset);
+          const tagMatch = /^([A-Za-z][\w-]*)/.exec(snippet);
+          if (!tagMatch) return { suggestions: [] };
+          const tagName = tagMatch[1]!;
+          // 只在我们确实在写属性名的位置（标签名后已有空白）才提示
+          if (snippet.length <= tagName.length) return { suggestions: [] };
+          const attrMatch = /([@:#\w.-]*)$/.exec(before);
+          const typedAttr = attrMatch?.[1] ?? '';
+          const startColumn = position.column - typedAttr.length;
+          const range = new monaco.Range(
+            position.lineNumber,
+            startColumn,
+            position.lineNumber,
+            position.column,
+          );
+          const extra: AttrSnippet[] = (TAG_ATTRIBUTES[tagName] ?? []).map(
+            (raw) => {
+              const eq = raw.indexOf('=');
+              if (eq < 0) return { name: raw, detail: `${tagName} 属性` };
+              const full = raw.slice(0, eq);
+              const value = raw.slice(eq + 1).replace(/^"|"$/g, '');
+              return {
+                name: full,
+                detail: `${tagName} 属性`,
+                body: `${full}="${value}"`,
+              };
+            },
+          );
+          const all: AttrSnippet[] = [...TEMPLATE_ATTRIBUTES, ...extra];
+          const items: monaco.languages.CompletionItem[] = [];
+          for (const attr of all) {
+            if (
+              typedAttr &&
+              !attr.name.toLowerCase().startsWith(typedAttr.toLowerCase())
+            )
+              continue;
+            const body = attr.body ?? attr.name;
+            items.push({
+              label: { label: attr.name, description: attr.detail },
+              kind: monaco.languages.CompletionItemKind.Property,
+              detail: attr.detail,
+              insertText: body,
+              insertTextRules:
+                monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+              filterText: attr.name,
+              sortText: `0_attr_${attr.name}`,
+              range,
+            });
+          }
+          return { suggestions: items };
+        }
+
+        // 标签外：只有紧接着 `<` 输入了部分标签名才提示
+        const tagTypedMatch = /([A-Za-z][\w-]*)$/.exec(before);
+        if (!tagTypedMatch) return { suggestions: [] };
+        const tagTyped = tagTypedMatch[1]!;
+        const charBefore = before[tagTypedMatch.index - 1];
+        if (charBefore !== '<') return { suggestions: [] };
+        const startColumn = position.column - tagTyped.length;
+        const range = new monaco.Range(
+          position.lineNumber,
+          startColumn,
+          position.lineNumber,
+          position.column,
+        );
+        const items = TEMPLATE_TAGS.filter((tag) =>
+          tag.name.toLowerCase().startsWith(tagTyped.toLowerCase()),
+        ).map((tag) => {
+          const selfClosing = ['img', 'input', 'br', 'hr'].includes(tag.name);
+          return {
+            label: { label: tag.name, description: tag.detail },
+            kind: monaco.languages.CompletionItemKind.Snippet,
+            detail: tag.detail,
+            insertText: selfClosing
+              ? `${tag.name} />`
+              : `${tag.name}>${CURSOR}</${tag.name}>`,
+            insertTextRules:
+              monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            filterText: tag.name,
+            // 完全匹配 > 更短的标签（`<di` 时 div 排在 dialog 前）
+            sortText: `0_tag_${tag.name.toLowerCase() === tagTyped.toLowerCase() ? '0' : '1'}_${String(tag.name.length).padStart(2, '0')}_${tag.name}`,
+            range,
+          };
+        });
+        return { suggestions: items };
+      },
     },
-  });
+  );
+}
+
+export function uninstallIdeVue() {
+  vueProviderDisposable?.dispose();
+  vueProviderDisposable = null;
 }

@@ -38,7 +38,6 @@ const PLATFORM_ICONS = [IconWindows, IconApple, IconLinux];
 
 const STORE_KEY = 'nvmd-site-prefs';
 const YEAR = new Date().getFullYear();
-
 function readPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');

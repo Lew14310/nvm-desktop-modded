@@ -27,7 +27,24 @@ export type EditorPrefs = {
   lineHighlight: boolean;
   /** 自动补全（触发字符 / 回车 / Tab 接受） */
   autoSuggest: boolean;
+  /** 自动保存（停止输入后写入磁盘） */
+  autoSave: boolean;
+  /** 保存时自动用 Prettier 格式化 */
+  formatOnSave: boolean;
+  /** 编辑器配色：跟随界面 / 始终深色 / 始终浅色 */
+  themeMode: EditorThemeMode;
+  /** 标签栏自动换行 */
+  tabWrap: boolean;
+  /** 面包屑导航（Monaco breadcrumbs） */
+  breadcrumbs: boolean;
 };
+
+export type EditorThemeMode = 'system' | 'dark' | 'light';
+export const EDITOR_THEME_MODES: readonly EditorThemeMode[] = [
+  'system',
+  'dark',
+  'light',
+];
 
 export const EDITOR_PREFS_KEY = 'nvmd.ide.editor-prefs.v2';
 
@@ -43,6 +60,11 @@ export const DEFAULT_EDITOR_PREFS: Readonly<EditorPrefs> = {
   bracketColor: true,
   lineHighlight: true,
   autoSuggest: true,
+  autoSave: false,
+  formatOnSave: false,
+  themeMode: 'system',
+  tabWrap: false,
+  breadcrumbs: true,
 };
 
 export const EDITOR_FONT_SIZE_RANGE = { min: 11, max: 24 } as const;
@@ -107,6 +129,18 @@ export function normalizeEditorPrefs(raw: unknown): EditorPrefs {
       DEFAULT_EDITOR_PREFS.lineHighlight,
     ),
     autoSuggest: boolOr(source.autoSuggest, DEFAULT_EDITOR_PREFS.autoSuggest),
+    autoSave: boolOr(source.autoSave, DEFAULT_EDITOR_PREFS.autoSave),
+    formatOnSave: boolOr(
+      source.formatOnSave,
+      DEFAULT_EDITOR_PREFS.formatOnSave,
+    ),
+    themeMode:
+      typeof source.themeMode === 'string' &&
+      (EDITOR_THEME_MODES as readonly string[]).includes(source.themeMode)
+        ? (source.themeMode as EditorThemeMode)
+        : DEFAULT_EDITOR_PREFS.themeMode,
+    tabWrap: boolOr(source.tabWrap, DEFAULT_EDITOR_PREFS.tabWrap),
+    breadcrumbs: boolOr(source.breadcrumbs, DEFAULT_EDITOR_PREFS.breadcrumbs),
   };
 }
 
@@ -157,4 +191,11 @@ export function editorOptionsForPrefs(
     acceptSuggestionOnEnter: prefs.autoSuggest ? 'on' : 'off',
     tabCompletion: prefs.autoSuggest ? 'on' : 'off',
   };
+}
+
+/** 结合界面明暗得出实际编辑器深浅色（themeMode=system 时跟随界面） */
+export function prefDark(prefs: EditorPrefs, appDark: boolean): boolean {
+  if (prefs.themeMode === 'dark') return true;
+  if (prefs.themeMode === 'light') return false;
+  return appDark;
 }

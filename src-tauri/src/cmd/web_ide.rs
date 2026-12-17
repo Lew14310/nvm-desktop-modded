@@ -893,6 +893,85 @@ pub fn web_ide_git_diff(root: String, path: String) -> CmdResult<String> {
     Ok(text)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitCommitFile {
+    pub path: String,
+    pub rel: String,
+    pub status: String,
+}
+
+/// 某次提交改动的文件清单（相对仓库根路径）
+#[tauri::command]
+pub fn web_ide_git_commit_files(root: String, hash: String) -> CmdResult<Vec<IdeGitCommitFile>> {
+    let safe_hash = hash.trim();
+    if safe_hash.is_empty() || safe_hash.starts_with('-') {
+        return Err("invalid commit hash".into());
+    }
+    let output = git_command(
+        &root,
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-status",
+            "-r",
+            "--no-renames",
+            safe_hash,
+        ],
+    )
+    .output()
+    .stringify_err()?;
+    if !output.status.success() {
+        return Err(format!("git show failed: {}", git_error_text(&output)).into());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut files = Vec::new();
+    for line in raw.lines() {
+        let mut parts = line.split('\t');
+        let Some(code) = parts.next() else { continue };
+        let Some(rel) = parts.next() else { continue };
+        let status = code.chars().next().unwrap_or('M').to_string();
+        files.push(IdeGitCommitFile {
+            path: join_root_path(&root, rel),
+            rel: rel.to_string(),
+            status,
+        });
+    }
+    Ok(files)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitFileVersions {
+    pub old: String,
+    pub new: String,
+}
+
+/// 某次提交里单个文件改动前后的内容（用于并排 diff；新增时 old 为空，删除时 new 为空）
+#[tauri::command]
+pub fn web_ide_git_commit_file(
+    root: String,
+    hash: String,
+    path: String,
+) -> CmdResult<IdeGitFileVersions> {
+    let safe_hash = hash.trim();
+    if safe_hash.is_empty() || safe_hash.starts_with('-') {
+        return Err("invalid commit hash".into());
+    }
+    let rel = rel_in_root(&root, &path)?;
+    let read_blob = |spec: String| -> String {
+        git_command(&root, &["show", &spec])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
+            .unwrap_or_default()
+    };
+    let old = read_blob(format!("{safe_hash}^:{rel}"));
+    let new = read_blob(format!("{safe_hash}:{rel}"));
+    Ok(IdeGitFileVersions { old, new })
+}
+
 /// 丢弃选中文件的未提交更改：未跟踪文件直接删除；已暂存的新文件取消暂存并删除；其余还原到 HEAD
 #[tauri::command]
 pub fn web_ide_git_discard(root: String, paths: Vec<String>) -> CmdResult<()> {

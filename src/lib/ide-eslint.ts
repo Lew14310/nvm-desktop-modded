@@ -211,37 +211,54 @@ function lintModel(model: monaco.editor.ITextModel) {
   monaco.editor.setModelMarkers(model, OWNER, markers);
 }
 
-let installed = false;
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const modelSubs = new Map<string, { dispose(): void }[]>();
+let createModelSub: { dispose(): void } | null = null;
+
+function clearModel(model: monaco.editor.ITextModel) {
+  const key = model.uri.toString();
+  const timer = timers.get(key);
+  if (timer) clearTimeout(timer);
+  timers.delete(key);
+  const subs = modelSubs.get(key);
+  if (subs) {
+    for (const sub of subs) sub.dispose();
+    modelSubs.delete(key);
+  }
+  if (!model.isDisposed()) monaco.editor.setModelMarkers(model, OWNER, []);
+}
+
+function attach(model: monaco.editor.ITextModel) {
+  if (!LANGUAGES.has(model.getLanguageId())) return;
+  const key = model.uri.toString();
+  if (modelSubs.has(key)) return;
+  const schedule = () => {
+    const previous = timers.get(key);
+    if (previous) clearTimeout(previous);
+    timers.set(
+      key,
+      setTimeout(() => {
+        timers.delete(key);
+        if (!model.isDisposed()) lintModel(model);
+      }, DEBOUNCE_MS),
+    );
+  };
+  const sub = model.onDidChangeContent(schedule);
+  const disposeSub = model.onWillDispose(() => clearModel(model));
+  modelSubs.set(key, [sub, disposeSub]);
+  schedule();
+}
 
 export function installIdeEslint() {
-  if (installed) return;
-  installed = true;
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  const attach = (model: monaco.editor.ITextModel) => {
-    if (!LANGUAGES.has(model.getLanguageId())) return;
-    const key = model.uri.toString();
-    const schedule = () => {
-      const previous = timers.get(key);
-      if (previous) clearTimeout(previous);
-      timers.set(
-        key,
-        setTimeout(() => {
-          timers.delete(key);
-          if (!model.isDisposed()) lintModel(model);
-        }, DEBOUNCE_MS),
-      );
-    };
-    const sub = model.onDidChangeContent(schedule);
-    model.onWillDispose(() => {
-      sub.dispose();
-      const timer = timers.get(key);
-      if (timer) clearTimeout(timer);
-      timers.delete(key);
-    });
-    schedule();
-  };
-
-  monaco.editor.onDidCreateModel(attach);
+  if (createModelSub) return;
+  createModelSub = monaco.editor.onDidCreateModel(attach);
   for (const model of monaco.editor.getModels()) attach(model);
+}
+
+export function uninstallIdeEslint() {
+  createModelSub?.dispose();
+  createModelSub = null;
+  for (const model of monaco.editor.getModels()) clearModel(model);
+  timers.clear();
+  modelSubs.clear();
 }
