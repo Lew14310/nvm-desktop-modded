@@ -542,6 +542,7 @@
   "Project-Terminal-New": "New terminal",
   "Project-Terminal-Collapse": "Collapse terminal",
   "Project-Terminal-Expand": "Expand terminal",
+  "Project-Terminal-Resize": "Drag to resize terminal",
   "Project-Terminal-Suggest": "Command suggestions",
   "Project-Terminal-Suggest-History": "History",
   "Project-Terminal-Suggest-Script": "Script",

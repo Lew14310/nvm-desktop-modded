@@ -542,6 +542,7 @@
   "Project-Terminal-New": "Nowy terminal",
   "Project-Terminal-Collapse": "Zwiń terminal",
   "Project-Terminal-Expand": "Rozwiń terminal",
+  "Project-Terminal-Resize": "Przeciągnij, aby zmienić wysokość terminala",
   "Project-Terminal-Suggest": "Podpowiedzi poleceń",
   "Project-Terminal-Suggest-History": "Historia",
   "Project-Terminal-Suggest-Script": "Skrypt",

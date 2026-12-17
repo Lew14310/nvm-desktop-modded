@@ -542,6 +542,7 @@
   "Project-Terminal-New": "新建终端",
   "Project-Terminal-Collapse": "收起终端",
   "Project-Terminal-Expand": "展开终端",
+  "Project-Terminal-Resize": "拖动调整终端高度",
   "Project-Terminal-Suggest": "命令提示",
   "Project-Terminal-Suggest-History": "历史",
   "Project-Terminal-Suggest-Script": "脚本",

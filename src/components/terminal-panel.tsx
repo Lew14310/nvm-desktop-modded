@@ -4,7 +4,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { RotateCcw, Square, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui';
 import {
@@ -29,11 +29,11 @@ const MONO_FONT =
 /** xterm 用 canvas 着色，必须拿到具体色值；直接读当前主题的 CSS 变量。 */
 /** 终端统一使用深色配色，和 VS Code 内置终端风格一致。 */
 const TERMINAL_THEME: ITheme = {
-  background: '#141a17',
-  foreground: '#d7e0d8',
-  cursor: '#3fb950',
-  cursorAccent: '#141a17',
-  selectionBackground: 'rgba(63, 185, 80, 0.28)',
+  background: '#0b1017',
+  foreground: '#d7e0ea',
+  cursor: '#34d399',
+  cursorAccent: '#0b1017',
+  selectionBackground: 'rgba(52, 211, 153, 0.26)',
   black: '#3b4048',
   red: '#e06c75',
   green: '#98c379',
@@ -64,10 +64,10 @@ function openExternalLink(uri: string) {
 /** 终端启动时展示的品牌横幅，替代 shell 自带的版权信息，各部分用颜色区分。 */
 const TERMINAL_BANNER =
   [
-    '\x1b[1;38;2;63;185;80mNVM Desktop\x1b[0m',
-    '\x1b[38;2;139;154;144m版权所有 (C) NVM Desktop。保留所有权利。\x1b[0m',
-    '',
-    '\x1b[38;2;215;224;216m尝试新的浏览器首页 \x1b[1;38;2;97;175;239mGitHub\x1b[0m \x1b[4;38;2;86;182;194mhttps://github.com/Lew14310/nvm-desktop-modded\x1b[0m',
+    '\x1b[1;38;2;52;211;153m◆ NVM\x1b[0m \x1b[1;38;2;125;211;252mDesktop\x1b[0m',
+    '\x1b[38;2;125;140;160m版权所有 (C) NVM Desktop。保留所有权利。\x1b[0m',
+    '\x1b[38;2;45;58;78m────────────────────────────────────────\x1b[0m',
+    '\x1b[38;2;160;174;192m尝试新的浏览器首页\x1b[0m \x1b[1;38;2;125;211;252mGitHub\x1b[0m \x1b[4;38;2;103;232;249mhttps://github.com/Lew14310/nvm-desktop-modded\x1b[0m',
   ].join('\r\n') + '\r\n\r\n';
 
 function decodeBase64(value: string) {
@@ -168,6 +168,8 @@ export function TerminalPanel({
   >(() => {});
   onRunnerChangeRef.current = onRunnerChange ?? (() => {});
   const containerRef = useRef<HTMLDivElement>(null);
+  const suggestRef = useRef<HTMLDivElement>(null);
+  const positionSuggestRef = useRef<() => void>(() => {});
   const applySuggestionRef = useRef<(suggestion: TerminalSuggestion) => void>(
     () => {},
   );
@@ -202,6 +204,41 @@ export function TerminalPanel({
     );
     term.open(container);
     term.write(TERMINAL_BANNER);
+
+    // 补全浮层贴着光标行放置：优先落在输入行下方，底部空间不够时浮到上方，始终不遮挡输入行、不占用正文布局
+    const positionSuggest = () => {
+      const el = suggestRef.current;
+      const section = el?.parentElement;
+      const screen = container.querySelector<HTMLElement>('.xterm-screen');
+      if (!el || !section || !screen) return;
+      const rows = term.rows;
+      const screenRect = screen.getBoundingClientRect();
+      const cellHeight = rows > 0 ? screenRect.height / rows : 0;
+      if (!cellHeight) return;
+      const sectionRect = section.getBoundingClientRect();
+      const cursorTop =
+        screenRect.top -
+        sectionRect.top +
+        term.buffer.active.cursorY * cellHeight;
+      const cursorBottom = cursorTop + cellHeight;
+      const spaceAbove = Math.max(0, cursorTop - 40);
+      const spaceBelow = Math.max(0, sectionRect.height - cursorBottom - 14);
+      const placeBelow = spaceBelow >= 104 || spaceBelow >= spaceAbove;
+      if (placeBelow) {
+        el.style.top = `${cursorBottom + 4}px`;
+        el.style.bottom = 'auto';
+        el.style.maxHeight = `${Math.min(180, spaceBelow)}px`;
+      } else {
+        el.style.top = 'auto';
+        el.style.bottom = `${Math.max(0, sectionRect.height - cursorTop + 4)}px`;
+        el.style.maxHeight = `${Math.min(180, spaceAbove)}px`;
+      }
+    };
+    positionSuggestRef.current = positionSuggest;
+    const renderSubscription =
+      typeof term.onRender === 'function'
+        ? term.onRender(() => positionSuggest())
+        : null;
 
     let disposed = false;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -901,6 +938,8 @@ export function TerminalPanel({
       applySuggestionRef.current = () => {};
       focusRef.current = () => {};
       stopRef.current = () => {};
+      positionSuggestRef.current = () => {};
+      renderSubscription?.dispose();
       resizeObserver.disconnect();
       session?.close();
       void ptyKill(id);
@@ -911,6 +950,12 @@ export function TerminalPanel({
   useEffect(() => {
     if (focused) focusRef.current();
   }, [focused]);
+
+  useLayoutEffect(() => {
+    if (!suggestions.length) return;
+    const frame = requestAnimationFrame(() => positionSuggestRef.current());
+    return () => cancelAnimationFrame(frame);
+  }, [suggestions, activeSuggestion]);
 
   const kindLabel = (kind: TerminalSuggestion['kind']) =>
     t(
@@ -928,6 +973,11 @@ export function TerminalPanel({
       data-active={active}
     >
       <header className='nvmd-terminal-head'>
+        <span
+          className='nvmd-terminal-head-dot'
+          data-running={running}
+          aria-hidden='true'
+        />
         <span
           className='nvmd-terminal-path min-w-0 flex-1 truncate font-mono text-[0.625rem]'
           title={path}
@@ -976,6 +1026,7 @@ export function TerminalPanel({
       <div ref={containerRef} className='nvmd-terminal-body' />
       {suggestions.length > 0 && (
         <div
+          ref={suggestRef}
           className='nvmd-terminal-suggest'
           role='listbox'
           aria-label={t('Project-Terminal-Suggest')}
@@ -995,7 +1046,10 @@ export function TerminalPanel({
                 <span className='min-w-0 flex-1 truncate font-mono text-xs'>
                   {item.value}
                 </span>
-                <span className='shrink-0 text-[0.625rem] text-muted-foreground'>
+                <span
+                  className='nvmd-terminal-suggest-kind'
+                  data-kind={item.kind}
+                >
                   {kindLabel(item.kind)}
                 </span>
               </button>

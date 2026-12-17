@@ -1,4 +1,11 @@
-import { ChevronDown, Plus, Terminal as TerminalIcon, X } from 'lucide-react';
+import {
+  ChevronDown,
+  FolderGit2,
+  Play,
+  Plus,
+  Terminal as TerminalIcon,
+  X,
+} from 'lucide-react';
 import {
   createContext,
   useCallback,
@@ -7,6 +14,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -64,6 +74,61 @@ const TerminalDockStateContext = createContext<TerminalDockStateValue | null>(
 );
 
 const DEFAULT_TAB_ID = 'local-default';
+
+const MIN_TERM_HEIGHT = 200;
+const TERM_HEIGHT_KEY = 'nvmd.terminal.height';
+
+function defaultTermHeight() {
+  if (typeof window === 'undefined') return 300;
+  return Math.round(Math.min(340, Math.max(224, window.innerHeight * 0.38)));
+}
+
+function readTermHeight() {
+  try {
+    const stored = Number(window.localStorage.getItem(TERM_HEIGHT_KEY));
+    if (Number.isFinite(stored) && stored >= MIN_TERM_HEIGHT) {
+      return Math.round(stored);
+    }
+  } catch {
+    /* 隐私模式等不可写时退回默认高度 */
+  }
+  return defaultTermHeight();
+}
+
+/** 项目 / 标签的彩色标识，按路径哈希稳定取色。 */
+const PROJECT_TONES: ReadonlyArray<readonly [string, string]> = [
+  ['#34d399', '#0d9488'],
+  ['#38bdf8', '#2563eb'],
+  ['#a78bfa', '#7c3aed'],
+  ['#fb7185', '#be123c'],
+  ['#fbbf24', '#d97706'],
+  ['#2dd4bf', '#0f766e'],
+];
+
+function toneFor(text: string) {
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) | 0;
+  }
+  const tone =
+    PROJECT_TONES[Math.abs(hash) % PROJECT_TONES.length] ?? PROJECT_TONES[0];
+  return { from: tone[0], to: tone[1] };
+}
+
+function baseName(path: string) {
+  return (
+    path
+      .split(/[\\/]+/)
+      .filter(Boolean)
+      .at(-1) ?? path
+  );
+}
+
+/** 项目副标题：目录名与名称重复时不再重复展示，只有别名等不同信息才补充目录名。 */
+function projectSubtitle(path: string, label: string) {
+  const base = baseName(path);
+  return base.toLowerCase() === label.toLowerCase() ? null : base;
+}
 
 export function TerminalDockProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -191,7 +256,7 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
         id,
         key: `local:${id}`,
         path: homePath,
-        name: count > 1 ? `${label} ${count + 1}` : label,
+        name: count > 0 ? `${label} ${count + 1}` : label,
       },
     ]);
     setActiveId(id);
@@ -291,6 +356,79 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
     items: Nvmd.ProjectScript[];
   } | null>(null);
 
+  // 终端高度（不含 40px 工具栏）可拖动顶部横杠调整，最低 200px
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [termHeight, setTermHeight] = useState(readTermHeight);
+  const [resizing, setResizing] = useState(false);
+  const heightRef = useRef(termHeight);
+  const dragRef = useRef<{
+    startY: number;
+    startHeight: number;
+    max: number;
+  } | null>(null);
+
+  useEffect(() => {
+    heightRef.current = termHeight;
+    try {
+      window.localStorage.setItem(
+        TERM_HEIGHT_KEY,
+        String(Math.round(termHeight)),
+      );
+    } catch {
+      /* 忽略持久化失败 */
+    }
+  }, [termHeight]);
+
+  const maxTermHeight = useCallback(() => {
+    const parentHeight =
+      dockRef.current?.parentElement?.clientHeight ?? window.innerHeight;
+    return Math.max(
+      MIN_TERM_HEIGHT,
+      Math.round(Math.min(window.innerHeight * 0.82, parentHeight - 96)),
+    );
+  }, []);
+
+  const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      startY: event.clientY,
+      startHeight: heightRef.current,
+      max: maxTermHeight(),
+    };
+    setResizing(true);
+  };
+
+  const onResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const next = drag.startHeight + (drag.startY - event.clientY);
+    setTermHeight(
+      Math.round(Math.max(MIN_TERM_HEIGHT, Math.min(drag.max, next))),
+    );
+  };
+
+  const onResizeEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setResizing(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const onResizeKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const step = event.shiftKey ? 48 : 16;
+    const delta = event.key === 'ArrowUp' ? step : -step;
+    const max = maxTermHeight();
+    setTermHeight((current) =>
+      Math.round(Math.max(MIN_TERM_HEIGHT, Math.min(max, current + delta))),
+    );
+  };
+
   useEffect(() => {
     if (!isLocal || !activePath) return;
     let alive = true;
@@ -349,13 +487,42 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
   return (
     <>
       <div
-        className={cn('nvmd-terminal-dock', collapsed && 'is-collapsed')}
+        ref={dockRef}
+        className={cn(
+          'nvmd-terminal-dock',
+          collapsed && 'is-collapsed',
+          resizing && 'is-resizing',
+        )}
+        style={{ '--nvmd-term-h': `${termHeight}px` } as CSSProperties}
         aria-hidden={collapsed}
       >
+        <div
+          className='nvmd-terminal-resize'
+          role='separator'
+          aria-orientation='horizontal'
+          aria-label={t('Project-Terminal-Resize')}
+          aria-valuemin={MIN_TERM_HEIGHT}
+          aria-valuemax={maxTermHeight()}
+          aria-valuenow={Math.round(termHeight)}
+          tabIndex={collapsed ? -1 : 0}
+          title={t('Project-Terminal-Resize')}
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeEnd}
+          onPointerCancel={onResizeEnd}
+          onLostPointerCapture={onResizeEnd}
+          onKeyDown={onResizeKey}
+        >
+          <span className='nvmd-terminal-resize-grip' aria-hidden='true' />
+        </div>
         <div className='nvmd-terminal-toolbar'>
           <div className='nvmd-terminal-title'>
-            <TerminalIcon className='size-3.5' aria-hidden='true' />
-            <span>{t('Project-Terminal')}</span>
+            <span className='nvmd-terminal-mark' aria-hidden='true'>
+              <TerminalIcon className='size-3' />
+            </span>
+            <span className='nvmd-terminal-title-text'>
+              {t('Project-Terminal')}
+            </span>
           </div>
           <div
             className='nvmd-terminal-tabs'
@@ -367,6 +534,7 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                 ? `${tab.name} · ${tab.lastScript}`
                 : tab.name;
               const selected = tab.id === activeId;
+              const tone = toneFor(tab.path);
               return (
                 <div
                   key={tab.id}
@@ -387,7 +555,20 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                     }
                   }}
                 >
-                  <span className='nvmd-terminal-tab-name'>{label}</span>
+                  <span
+                    className='nvmd-terminal-tab-dot'
+                    style={{
+                      background: `linear-gradient(135deg, ${tone.from}, ${tone.to})`,
+                      boxShadow: selected ? `0 0 9px ${tone.from}` : undefined,
+                    }}
+                    aria-hidden='true'
+                  />
+                  <span className='nvmd-terminal-tab-name'>{tab.name}</span>
+                  {tab.lastScript && (
+                    <span className='nvmd-terminal-tab-script'>
+                      {tab.lastScript}
+                    </span>
+                  )}
                   {!tab.persistent && (
                     <button
                       type='button'
@@ -437,17 +618,29 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
             )}
           >
             <div className='nvmd-terminal-side-title'>
-              {t(
-                isLocal
-                  ? 'Project-Terminal-Projects'
-                  : 'Project-Terminal-Scripts',
+              {isLocal ? (
+                <FolderGit2 aria-hidden='true' />
+              ) : (
+                <Play aria-hidden='true' />
               )}
+              <span>
+                {t(
+                  isLocal
+                    ? 'Project-Terminal-Projects'
+                    : 'Project-Terminal-Scripts',
+                )}
+              </span>
+              <span className='nvmd-terminal-side-count'>
+                {isLocal ? visibleProjects.length : scripts.length}
+              </span>
             </div>
             <div className='nvmd-terminal-side-list'>
               {isLocal ? (
                 visibleProjects.length ? (
                   visibleProjects.map((project, index) => {
                     const label = project.alias || project.name;
+                    const subtitle = projectSubtitle(project.path, label);
+                    const tone = toneFor(project.path);
                     return (
                       <button
                         key={`${project.path}:${label}:${index}`}
@@ -456,7 +649,25 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                         title={project.path}
                         onClick={() => openProject(project)}
                       >
-                        <span className='nvmd-terminal-side-name'>{label}</span>
+                        <span
+                          className='nvmd-terminal-side-avatar'
+                          style={{
+                            background: `linear-gradient(135deg, ${tone.from}, ${tone.to})`,
+                          }}
+                          aria-hidden='true'
+                        >
+                          {Array.from(label)[0]?.toUpperCase() ?? '·'}
+                        </span>
+                        <span className='nvmd-terminal-side-body'>
+                          <span className='nvmd-terminal-side-name'>
+                            {label}
+                          </span>
+                          {subtitle && (
+                            <span className='nvmd-terminal-side-sub'>
+                              {subtitle}
+                            </span>
+                          )}
+                        </span>
                       </button>
                     );
                   })
@@ -475,9 +686,19 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                     title={item.script}
                     onClick={() => runProjectScript(item)}
                   >
-                    <span className='nvmd-terminal-side-name'>{item.name}</span>
-                    <span className='nvmd-terminal-side-command'>
-                      {item.script}
+                    <span
+                      className='nvmd-terminal-side-icon'
+                      aria-hidden='true'
+                    >
+                      <Play className='size-2.5' fill='currentColor' />
+                    </span>
+                    <span className='nvmd-terminal-side-body'>
+                      <span className='nvmd-terminal-side-name'>
+                        {item.name}
+                      </span>
+                      <span className='nvmd-terminal-side-command'>
+                        {item.script}
+                      </span>
                     </span>
                   </button>
                 ))
@@ -514,7 +735,12 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
           aria-label={t('Project-Terminal-Expand')}
           onClick={() => setCollapsed(false)}
         >
-          <TerminalIcon className='size-4' />
+          <span className='nvmd-terminal-fab-icon' aria-hidden='true'>
+            <TerminalIcon className='size-4' />
+          </span>
+          <span className='nvmd-terminal-fab-label'>
+            {t('Project-Terminal')}
+          </span>
           {tabs.length > 1 && (
             <span className='nvmd-terminal-fab-count'>{tabs.length}</span>
           )}

@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.2';
+export const VERSION = 'v3.8.3';
 
 export const copy = {
   zh: {
@@ -135,6 +135,31 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.3',
+          date: '2026-12-17',
+          summary:
+            '重做内嵌终端的悬浮布局与交互：终端覆盖在页面之上不再挤压内容，顶部横杠可拖动调整高度并自动记住，补全浮层跟随光标不遮挡输入行，展开与收起补齐过渡动画。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '终端坞视觉升级：悬浮圆角玻璃面板、渐变流光描边、按项目稳定取色的头像、脚本运行状态与数量角标',
+                '终端顶部新增横杠：上下拖动可调整终端高度，最低 200px，自动记住上次高度，也支持键盘 ↑/↓ 微调',
+                '补全提示改为悬浮卡片：按光标位置定位，底部空间不足时自动翻到输入行上方，带脚本 / 历史 / 命令类型徽标与运行状态提示',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '展开终端时不再挤压、顶起上方页面内容：终端坞改为绝对定位悬浮覆盖',
+                '输入时补全浮层不再挤占正文空间，也不会遮挡正在输入的光标行',
+                '展开与收起终端补齐高度、透明度、位移过渡动画，收起后延迟隐藏避免内容瞬间消失',
+                '终端切换为深蓝配色并升级彩色启动横幅',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.2',
           date: '2026-12-17',
@@ -829,6 +854,31 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.3',
+          date: '2026-12-17',
+          summary:
+            'Reworked the embedded terminal overlay and interactions: it now floats above page content instead of squeezing it, a top bar lets you drag to resize and remembers the height, autocomplete floats with the cursor without covering the input line, and opening/closing has smooth transitions.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Refreshed terminal dock visuals: floating rounded glass panel, animated gradient border, stable per-project color avatars, script running state and count badges',
+                'New drag bar on top of the terminal: drag up/down to resize with a 200px minimum, height is remembered automatically, and arrow keys nudge it too',
+                'Autocomplete is now a floating card: positioned at the cursor and flips above the input line when space is tight, with script / history / command badges and a running status hint',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Opening the terminal no longer squeezes or pushes up page content: the dock is now absolutely positioned as an overlay',
+                'The autocomplete popup no longer takes layout space while typing or covers the active cursor line',
+                'Opening and closing the terminal now animate height, opacity and position, with delayed hiding so content does not vanish abruptly',
+                'Switched the terminal to a deep-blue palette and upgraded the colored startup banner',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.2',
           date: '2026-12-17',
