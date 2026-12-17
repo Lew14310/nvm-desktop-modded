@@ -42,6 +42,8 @@ struct WebTerminal {
     cols: u16,
     rows: u16,
     initialized: bool,
+    /// 打开该终端的浏览器标签页标识（多标签页时 kill-all 只清理本页终端）
+    owner: String,
     clients: Vec<mpsc::UnboundedSender<SseFrame>>,
     events: VecDeque<(u64, String)>,
     next_seq: u64,
@@ -69,6 +71,7 @@ fn terminal_session(id: &str) -> Session {
         cols: 80,
         rows: 24,
         initialized: false,
+        owner: String::new(),
         clients: Vec::new(),
         events: VecDeque::new(),
         next_seq: 1,
@@ -533,6 +536,11 @@ async fn handle_pty_spawn(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
+    let client_id = body
+        .get("clientId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     if id.is_empty() || cwd_raw.is_empty() {
         return Ok(json_resp(400, &json!({ "error": "missing id or cwd" })));
     }
@@ -561,6 +569,7 @@ async fn handle_pty_spawn(
         guard.cols = cols;
         guard.rows = rows;
         guard.initialized = true;
+        guard.owner = client_id;
         guard.pid = None;
         guard.run_id += 1;
         guard.interrupted = false;
@@ -648,16 +657,33 @@ async fn handle_pty_kill(origin: Option<String>, body: Value) -> Result<Response
     Ok(json_resp(200, &json!({ "ok": true })))
 }
 
-/// 页面刷新/关闭前兜底：结束全部终端进程并释放会话。
-async fn handle_pty_kill_all(origin: Option<String>) -> Result<Response, warp::Rejection> {
+/// 页面刷新/关闭前兜底：结束本页打开的终端进程并释放会话；
+/// 带 clientId 时只清理该页面的终端，避免多标签页开发时误杀其它页面的终端。
+async fn handle_pty_kill_all(
+    origin: Option<String>,
+    body: Value,
+) -> Result<Response, warp::Rejection> {
     if !origin_allowed(origin.as_deref()) {
         return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
     }
-    let sessions: Vec<Session> = TERMINALS
-        .lock()
-        .drain()
-        .map(|(_, session)| session)
-        .collect();
+    let client_id = body
+        .get("clientId")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let sessions: Vec<Session> = {
+        let mut terminals = TERMINALS.lock();
+        let ids: Vec<String> = terminals
+            .iter()
+            .filter(|(_, session)| {
+                let guard = session.lock();
+                client_id.is_empty() || guard.owner.is_empty() || guard.owner == client_id
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| terminals.remove(&id))
+            .collect()
+    };
     for session in sessions {
         let mut guard = session.lock();
         terminate_child(&mut guard);
@@ -704,6 +730,7 @@ pub(crate) fn routes(
     let pty_kill_all = warp::path!("__nvmd__" / "pty" / "kill-all")
         .and(warp::post())
         .and(origin)
+        .and(json_body())
         .and_then(handle_pty_kill_all);
 
     pty_home

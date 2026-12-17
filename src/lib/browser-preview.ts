@@ -20,6 +20,7 @@ import {
   installAppearanceSync,
   type AppearanceValues,
 } from './appearance-prefs';
+import { createSharedEventStream } from './shared-event-stream';
 
 const settings: Nvmd.Setting = {
   closer: Closer.Minimize,
@@ -320,12 +321,18 @@ export async function installBrowserPreview() {
         : `/__nvmd__/file?path=${encodeURIComponent(filePath)}`;
   }
 
-  // 桌面端后端 emit 的事件由中间件 SSE 推过来，回放成本页内存事件，listen() 回调照常触发
+  // 桌面端后端 emit 的事件由中间件 SSE 推过来，回放成本页内存事件，listen() 回调照常触发；
+  // 多标签页共用一条连接（同源 HTTP/1.1 只有 6 条连接，避免把终端 / LSP 请求挤超时）
   try {
-    const source = new EventSource('/__nvmd__/bridge/events');
-    source.onmessage = (message) => {
+    const bridgeStream = createSharedEventStream({
+      url: '/__nvmd__/bridge/events',
+      name: 'nvmd.bridge.events.v1',
+      timeoutMessage: 'bridge stream timeout',
+      unavailableMessage: 'bridge stream unavailable',
+    });
+    bridgeStream.subscribe((raw) => {
       try {
-        const data = JSON.parse(message.data) as {
+        const data = JSON.parse(raw) as {
           event?: unknown;
           payload?: unknown;
         };
@@ -345,9 +352,16 @@ export async function installBrowserPreview() {
       } catch {
         // 非 JSON 的心跳/脏帧忽略
       }
+    });
+    const startBridgeStream = () => {
+      void bridgeStream.ensureReady().catch(() => {
+        // 静态预览没有 dev 中间件；有的话稍后重连（dev server 重启 / 首个标签页关闭后）
+        window.setTimeout(startBridgeStream, 5000);
+      });
     };
+    startBridgeStream();
   } catch {
-    // 静态预览没有 dev 中间件，事件不推也无妨
+    // 极端环境不支持 EventSource / BroadcastChannel
   }
 
   // shouldMockEvents 让 listen()/emit() 走内存实现，页面里绑定的事件不会报错

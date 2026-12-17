@@ -1956,6 +1956,7 @@ export default function nvmdPreviewPlugin() {
             child: null,
             interrupted: false,
             initialized: false,
+            clientId: '',
           };
           terminals.set(id, session);
         }
@@ -2415,6 +2416,8 @@ export default function nvmdPreviewPlugin() {
                 typeof body.script === 'string' && body.script.trim()
                   ? body.script.trim()
                   : null;
+              const clientId =
+                typeof body.clientId === 'string' ? body.clientId : '';
               if (!id || !cwd) {
                 sendJson(res, 400, { error: 'missing id or cwd' });
                 return;
@@ -2451,6 +2454,7 @@ export default function nvmdPreviewPlugin() {
               session.events = [];
               session.nextSeq = 1;
               session.initialized = true;
+              session.clientId = clientId;
               pushTerminalEvent(session, { type: 'Cwd', data: session.cwd });
               if (script) {
                 const line = `${session.manager} run ${script}`;
@@ -2516,8 +2520,18 @@ export default function nvmdPreviewPlugin() {
             }
 
             if (rest === 'pty/kill-all' && req.method === 'POST') {
-              await readJsonBody(req).catch(() => ({}));
-              for (const session of terminals.values()) {
+              const body = await readJsonBody(req).catch(() => ({}));
+              const clientId =
+                typeof body?.clientId === 'string' ? body.clientId : '';
+              for (const [id, session] of [...terminals.entries()]) {
+                // 多标签页开发：带上 clientId 时只清理本页打开的终端
+                if (
+                  clientId &&
+                  session.clientId &&
+                  session.clientId !== clientId
+                ) {
+                  continue;
+                }
                 terminateTerminalChild(session);
                 session.child = null;
                 for (const client of session.clients) {
@@ -2527,8 +2541,8 @@ export default function nvmdPreviewPlugin() {
                     // ignore
                   }
                 }
+                terminals.delete(id);
               }
-              terminals.clear();
               sendJson(res, 200, { ok: true });
               return;
             }

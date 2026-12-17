@@ -16,10 +16,18 @@ afterEach(() => {
 
 describe('插件开关偏好', () => {
   it('默认全部开启', () => {
-    expect(IDE_PLUGIN_IDS.length).toBe(7);
+    expect(IDE_PLUGIN_IDS.length).toBe(11);
     expect(isDefaultPluginPrefs({ ...DEFAULT_IDE_PLUGIN_PREFS })).toBe(true);
     expect(IDE_PLUGIN_IDS.every((id) => DEFAULT_IDE_PLUGIN_PREFS[id])).toBe(
       true,
+    );
+    expect(IDE_PLUGIN_IDS).toEqual(
+      expect.arrayContaining([
+        'element-plus',
+        'ant-design-vue',
+        'vant',
+        'react',
+      ]),
     );
   });
 
@@ -28,10 +36,15 @@ describe('插件开关偏好', () => {
       emmet: false,
       eslint: 'no',
       lsp: false,
+      react: false,
+      'element-plus': false,
     });
     expect(prefs.emmet).toBe(false);
     expect(prefs.eslint).toBe(true);
     expect(prefs.lsp).toBe(false);
+    expect(prefs.react).toBe(false);
+    expect(prefs['element-plus']).toBe(false);
+    expect(prefs.vant).toBe(true);
     expect(isDefaultPluginPrefs(prefs)).toBe(false);
   });
 

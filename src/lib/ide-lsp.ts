@@ -20,6 +20,8 @@ import { URI } from 'vscode-uri';
 
 import { isTauriRuntime } from '@/services/pty';
 
+import { createSharedEventStream } from './shared-event-stream';
+
 // 有些 LSP 能力 monaco-languageclient 1.0 还没实现，调用即抛 unsupported（如 linkedEditingRange），
 // 会打断客户端初始化：把这些注册方法替换成空实现。与 vscode-languageclient 共用同一份预打包模块实例。
 type DisposableLike = { dispose(): void };
@@ -139,9 +141,13 @@ async function postLsp<T = void>(path: string, body: unknown): Promise<T> {
   }
 }
 
-// 浏览器预览：全页共用一条 SSE（与终端同因：同源 HTTP/1.1 最多 6 条连接），按会话 id 分发
-let sharedStream: EventSource | null = null;
-let sharedStreamReady: Promise<void> | null = null;
+// 浏览器预览：全页甚至多个标签页共用一条 SSE（与终端同因：同源 HTTP/1.1 最多 6 条连接），按会话 id 分发
+const lspStream = createSharedEventStream({
+  url: `${HTTP_BASE}/events`,
+  name: 'nvmd.lsp.events.v1',
+  timeoutMessage: 'lsp stream timeout',
+  unavailableMessage: 'lsp backend unavailable',
+});
 const sessionHandlers = new Map<string, LspSessionHandlers>();
 
 function dispatchFrame(raw: string) {
@@ -165,61 +171,10 @@ function dispatchFrame(raw: string) {
   }
 }
 
+lspStream.subscribe((raw) => dispatchFrame(raw));
+
 function ensureEventStream(): Promise<void> {
-  if (typeof EventSource === 'undefined') {
-    return Promise.reject(new Error('lsp backend unavailable'));
-  }
-  if (sharedStreamReady) return sharedStreamReady;
-  let source: EventSource;
-  try {
-    source = new EventSource(`${HTTP_BASE}/events`);
-  } catch {
-    return Promise.reject(new Error('lsp backend unavailable'));
-  }
-  const ready = new Promise<void>((resolve, reject) => {
-    let connected = false;
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      source.close();
-      reject(new Error('lsp stream timeout'));
-    }, 4000);
-    const fail = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      source.close();
-      reject(error);
-    };
-    source.onopen = () => {
-      if (settled) return;
-      settled = true;
-      connected = true;
-      clearTimeout(timer);
-      resolve();
-    };
-    source.onerror = () => {
-      if (!connected) {
-        fail(new Error('lsp backend unavailable'));
-        return;
-      }
-      if (sharedStream === source) {
-        sharedStream = null;
-        sharedStreamReady = null;
-      }
-    };
-    source.onmessage = (message) => {
-      if (typeof message.data === 'string') dispatchFrame(message.data);
-    };
-  });
-  sharedStream = source;
-  sharedStreamReady = ready;
-  void ready.catch(() => {
-    if (sharedStream === source) sharedStream = null;
-    if (sharedStreamReady === ready) sharedStreamReady = null;
-  });
-  return ready;
+  return lspStream.ensureReady();
 }
 
 type StartedLspSession = {

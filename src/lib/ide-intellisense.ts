@@ -3,12 +3,22 @@
  * ESLint 规则检查与 Prettier 格式化。由 monaco-setup 在首次初始化时调用；
  * 插件面板可逐项注销 / 重新注册（LSP 由工作区单独连接 / 断开）。
  */
+import {
+  installIdeAntDesignVue,
+  uninstallIdeAntDesignVue,
+} from './ide-ant-design-vue';
+import {
+  installIdeElementPlus,
+  uninstallIdeElementPlus,
+} from './ide-element-plus';
 import { installIdeEmmet, uninstallIdeEmmet } from './ide-emmet';
 import { installIdeEslint, uninstallIdeEslint } from './ide-eslint';
 import { installIdeFormat, uninstallIdeFormat } from './ide-format';
 import { readPluginPrefs, type IdePluginId } from './ide-plugins';
+import { installIdeReact, uninstallIdeReact } from './ide-react';
 import { installIdeSnippets, uninstallIdeSnippets } from './ide-snippets';
 import { installIdeTailwind, uninstallIdeTailwind } from './ide-tailwind';
+import { installIdeVant, uninstallIdeVant } from './ide-vant';
 import { installIdeVue, uninstallIdeVue } from './ide-vue';
 import { installIdeVueScript, uninstallIdeVueScript } from './ide-vue-script';
 
@@ -22,6 +32,10 @@ export function installIdeIntellisense() {
   installIdeTailwind();
   installIdeVue();
   installIdeVueScript();
+  installIdeElementPlus();
+  installIdeAntDesignVue();
+  installIdeVant();
+  installIdeReact();
   installIdeEslint();
   installIdeFormat();
   // 按本机保存的插件开关恢复停用项
@@ -31,6 +45,10 @@ export function installIdeIntellisense() {
     'emmet',
     'tailwind',
     'vue',
+    'element-plus',
+    'ant-design-vue',
+    'vant',
+    'react',
     'eslint',
     'format',
   ] as const) {
@@ -61,6 +79,22 @@ export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
         uninstallIdeVue();
         uninstallIdeVueScript();
       }
+      break;
+    case 'element-plus':
+      if (enabled) installIdeElementPlus();
+      else uninstallIdeElementPlus();
+      break;
+    case 'ant-design-vue':
+      if (enabled) installIdeAntDesignVue();
+      else uninstallIdeAntDesignVue();
+      break;
+    case 'vant':
+      if (enabled) installIdeVant();
+      else uninstallIdeVant();
+      break;
+    case 'react':
+      if (enabled) installIdeReact();
+      else uninstallIdeReact();
       break;
     case 'eslint':
       if (enabled) installIdeEslint();

@@ -4072,6 +4072,22 @@ html[data-theme='dark'] .nvmd-ide-action.is-primary:hover:not(:disabled) {
   --plugin-tint: #42b883;
 }
 
+.nvmd-ide-plugin-icon.is-element-plus {
+  --plugin-tint: #409eff;
+}
+
+.nvmd-ide-plugin-icon.is-ant-design-vue {
+  --plugin-tint: #1677ff;
+}
+
+.nvmd-ide-plugin-icon.is-vant {
+  --plugin-tint: #ee0a24;
+}
+
+.nvmd-ide-plugin-icon.is-react {
+  --plugin-tint: #61dafb;
+}
+
 .nvmd-ide-plugin-icon.is-eslint {
   --plugin-tint: #a855f7;
 }

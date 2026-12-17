@@ -1,12 +1,16 @@
 /**
- * 插件（内置能力）开关：Emmet / Tailwind / 代码片段 / Vue 补全 / ESLint / Prettier / LSP。
- * 只存开关偏好，实际注册 / 注销由各能力模块与工作区负责。
+ * 插件（内置能力）开关：Emmet / Tailwind / 代码片段 / Vue 补全 / Element Plus / Ant Design Vue /
+ * Vant / React 补全 / ESLint / Prettier / LSP。只存开关偏好，实际注册 / 注销由各能力模块与工作区负责。
  */
 export type IdePluginId =
   | 'snippets'
   | 'emmet'
   | 'tailwind'
   | 'vue'
+  | 'element-plus'
+  | 'ant-design-vue'
+  | 'vant'
+  | 'react'
   | 'eslint'
   | 'format'
   | 'lsp';
@@ -20,6 +24,10 @@ export const IDE_PLUGIN_IDS: readonly IdePluginId[] = [
   'emmet',
   'tailwind',
   'vue',
+  'element-plus',
+  'ant-design-vue',
+  'vant',
+  'react',
   'eslint',
   'format',
   'lsp',
@@ -30,6 +38,10 @@ export const DEFAULT_IDE_PLUGIN_PREFS: Readonly<IdePluginPrefs> = {
   emmet: true,
   tailwind: true,
   vue: true,
+  'element-plus': true,
+  'ant-design-vue': true,
+  vant: true,
+  react: true,
   eslint: true,
   format: true,
   lsp: true,

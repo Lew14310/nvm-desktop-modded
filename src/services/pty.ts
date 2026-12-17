@@ -1,5 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 
+import { createSharedEventStream } from '@/lib/shared-event-stream';
+
 export type PtyEvent =
   | { type: 'Data'; data: string }
   | { type: 'Exit'; data: number }
@@ -57,10 +59,19 @@ async function requestJson(path: string, body: unknown) {
 }
 
 // 浏览器里同源 HTTP/1.1 最多 6 条连接：每个终端各开一条 SSE 会很快把连接池占满，
-// 其它请求（网页 IDE 读目录 / 读文件）只能无限排队。所以全页共用一个事件流，按 id 分发。
-let sharedStream: EventSource | null = null;
-let sharedStreamReady: Promise<void> | null = null;
+// 其它请求（网页 IDE 读目录 / 读文件）只能无限排队。全页甚至多个标签页共用一条事件流，
+// 按 id 分发（跨标签页由 shared-event-stream 选主并经 BroadcastChannel 转发）。
+const ptyStream = createSharedEventStream({
+  url: `${HTTP_BASE}/events`,
+  name: 'nvmd.pty.events.v1',
+  timeoutMessage: 'terminal stream timeout',
+  unavailableMessage: 'terminal backend unavailable',
+});
+
 const ptyListeners = new Map<string, Set<(event: PtyEvent) => void>>();
+
+/** 本页标识：关闭/刷新时只清理本页打开的终端，避免多标签页开发时误杀其它页面的终端 */
+const PTY_CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function subscribePty(id: string, onEvent: (event: PtyEvent) => void) {
   let listeners = ptyListeners.get(id);
@@ -99,62 +110,10 @@ function dispatchPtyFrame(raw: string) {
   }
 }
 
+ptyStream.subscribe((raw) => dispatchPtyFrame(raw));
+
 function ensureEventStream(): Promise<void> {
-  if (typeof EventSource === 'undefined') {
-    return Promise.reject(new Error('terminal backend unavailable'));
-  }
-  if (sharedStreamReady) return sharedStreamReady;
-  let source: EventSource;
-  try {
-    source = new EventSource(`${HTTP_BASE}/events`);
-  } catch {
-    return Promise.reject(new Error('terminal backend unavailable'));
-  }
-  const ready = new Promise<void>((resolve, reject) => {
-    let connected = false;
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      source.close();
-      reject(new Error('terminal stream timeout'));
-    }, 4000);
-    const fail = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      source.close();
-      reject(error);
-    };
-    source.onopen = () => {
-      if (settled) return;
-      settled = true;
-      connected = true;
-      clearTimeout(timer);
-      resolve();
-    };
-    source.onerror = () => {
-      // 首次连接失败要报错；连上之后的断线由 EventSource 自动重连
-      if (!connected) {
-        fail(new Error('terminal backend unavailable'));
-        return;
-      }
-      if (sharedStream === source) {
-        sharedStream = null;
-        sharedStreamReady = null;
-      }
-    };
-    source.onmessage = (message) => {
-      if (typeof message.data === 'string') dispatchPtyFrame(message.data);
-    };
-  });
-  sharedStream = source;
-  sharedStreamReady = ready;
-  void ready.catch(() => {
-    if (sharedStream === source) sharedStream = null;
-    if (sharedStreamReady === ready) sharedStreamReady = null;
-  });
-  return ready;
+  return ptyStream.ensureReady();
 }
 
 export async function ptyHome(): Promise<string> {
@@ -189,7 +148,14 @@ export async function ptySpawn(options: PtySpawnOptions): Promise<PtySession> {
   const unsubscribe = subscribePty(id, onEvent);
   try {
     await ensureEventStream();
-    const info = await requestJson('spawn', { id, cwd, cols, rows, script });
+    const info = await requestJson('spawn', {
+      id,
+      cwd,
+      cols,
+      rows,
+      script,
+      clientId: PTY_CLIENT_ID,
+    });
     return {
       manager: typeof info?.manager === 'string' ? info.manager : undefined,
       close: unsubscribe,
@@ -224,8 +190,9 @@ export function ptyKillAll() {
   if (isTauriRuntime()) {
     return invoke<void>('pty_kill_all').catch(() => {});
   }
+  const body = JSON.stringify({ clientId: PTY_CLIENT_ID });
   try {
-    if (navigator.sendBeacon(`${HTTP_BASE}/kill-all`, '{}')) {
+    if (navigator.sendBeacon(`${HTTP_BASE}/kill-all`, body)) {
       return Promise.resolve();
     }
   } catch {
@@ -234,7 +201,7 @@ export function ptyKillAll() {
   return fetch(`${HTTP_BASE}/kill-all`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+    body,
     keepalive: true,
   })
     .then(() => undefined)
