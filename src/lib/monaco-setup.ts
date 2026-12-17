@@ -282,6 +282,35 @@ function installThemes() {
       'editorSuggestWidget.selectedBackground': '#1e3247',
       'editorHoverWidget.background': '#121b28',
       'editorHoverWidget.border': '#ffffff1a',
+      'editorHoverWidget.foreground': '#d7e0ea',
+      'editorSuggestWidget.foreground': '#d7e0ea',
+      'editorSuggestWidget.highlightForeground': '#6ee7b7',
+      // 右键菜单 / 命令面板 / 下拉列表：不补这几项会继承透明底，在深色编辑器上直接看不见
+      'menu.background': '#121b28',
+      'menu.foreground': '#d7e0ea',
+      'menu.border': '#ffffff26',
+      'menu.separatorBackground': '#ffffff1a',
+      'menu.selectionBackground': '#1e3247',
+      'menu.selectionForeground': '#f8fafc',
+      'menu.selectionBorder': '#34d39966',
+      'menu.shadowColor': '#00000099',
+      'menu.actionMenuForeground': '#d7e0ea',
+      'quickInput.background': '#121b28',
+      'quickInput.foreground': '#d7e0ea',
+      'quickInputList.focusBackground': '#1e3247',
+      'quickInputList.focusForeground': '#f8fafc',
+      'quickInputList.focusIconForeground': '#6ee7b7',
+      'pickerGroup.foreground': '#6ee7b7',
+      'input.background': '#0d1622',
+      'input.border': '#ffffff26',
+      'input.foreground': '#d7e0ea',
+      'inputOption.activeBorder': '#34d399',
+      'list.hoverBackground': '#ffffff0d',
+      'list.activeSelectionBackground': '#1e3247',
+      'list.activeSelectionForeground': '#f8fafc',
+      'list.inactiveSelectionBackground': '#172b3e',
+      'list.highlightForeground': '#6ee7b7',
+      'list.focusOutline': '#34d39966',
       'editorBracketHighlight.foreground1': '#7dd3fc',
       'editorBracketHighlight.foreground2': '#c4b5fd',
       'editorBracketHighlight.foreground3': '#86efac',
@@ -341,6 +370,34 @@ function installThemes() {
       'editorSuggestWidget.selectedBackground': '#eff6ff',
       'editorHoverWidget.background': '#ffffff',
       'editorHoverWidget.border': '#e2e8f0',
+      'editorHoverWidget.foreground': '#1f2937',
+      'editorSuggestWidget.foreground': '#1f2937',
+      'editorSuggestWidget.highlightForeground': '#0f766e',
+      'menu.background': '#ffffff',
+      'menu.foreground': '#1f2937',
+      'menu.border': '#cbd5e1',
+      'menu.separatorBackground': '#e2e8f0',
+      'menu.selectionBackground': '#ccfbf1',
+      'menu.selectionForeground': '#0f766e',
+      'menu.selectionBorder': '#0d948866',
+      'menu.shadowColor': '#0f223033',
+      'menu.actionMenuForeground': '#1f2937',
+      'quickInput.background': '#ffffff',
+      'quickInput.foreground': '#1f2937',
+      'quickInputList.focusBackground': '#ccfbf1',
+      'quickInputList.focusForeground': '#0f766e',
+      'quickInputList.focusIconForeground': '#0f766e',
+      'pickerGroup.foreground': '#0f766e',
+      'input.background': '#ffffff',
+      'input.border': '#cbd5e1',
+      'input.foreground': '#1f2937',
+      'inputOption.activeBorder': '#0d9488',
+      'list.hoverBackground': '#0f22300d',
+      'list.activeSelectionBackground': '#ccfbf1',
+      'list.activeSelectionForeground': '#0f766e',
+      'list.inactiveSelectionBackground': '#e6fffa',
+      'list.highlightForeground': '#0f766e',
+      'list.focusOutline': '#0d948866',
       focusBorder: '#2563eb66',
     },
   });
@@ -365,4 +422,178 @@ export function setupMonaco(): Monaco {
 /** 当前界面主题对应的 Monaco 主题名 */
 export function ideThemeName(dark: boolean): string {
   return dark ? IDE_THEME_DARK : IDE_THEME_LIGHT;
+}
+
+/**
+ * Monaco 0.58 的右键菜单 / 补全弹层走 Shadow DOM（.shadow-root-host），
+ * standalone 主题把 --vscode-* 变量只注在 light DOM 的 .monaco-component 上，
+ * 进不了 shadow 树，导致菜单透明底黑字、看不见。这里按深浅主题把常用变量
+ * 补写进 shadowRoot 的 :host，变量会继承到菜单、快捷输入等所有浮层。
+ */
+const SHADOW_THEME_VARS: Record<'dark' | 'light', string> = {
+  dark: `
+    --vscode-foreground: #d7e0ea;
+    --vscode-descriptionForeground: #8b9aad;
+    --vscode-disabledForeground: #5b6a7d;
+    --vscode-errorForeground: #f87171;
+    --vscode-focusBorder: #38bdf866;
+    --vscode-contrastBorder: transparent;
+    --vscode-contrastActiveBorder: #34d39999;
+    --vscode-widget-border: #2a3a4e;
+    --vscode-widget-shadow: #00000099;
+    --vscode-shadow-lg: 0 18px 46px -12px #000000cc, 0 4px 14px -6px #00000099;
+    --vscode-cornerRadius-large: 10px;
+    --vscode-cornerRadius-medium: 6px;
+    --vscode-strokeThickness: 1px;
+    --vscode-fontSize-label: 12px;
+    --vscode-menu-background: #121b28;
+    --vscode-menu-foreground: #d7e0ea;
+    --vscode-menu-border: #2a3a4e;
+    --vscode-menu-separatorBackground: #ffffff1a;
+    --vscode-menu-selectionBackground: #1e3247;
+    --vscode-menu-selectionForeground: #f8fafc;
+    --vscode-menu-selectionBorder: #34d39966;
+    --vscode-list-hoverBackground: #ffffff12;
+    --vscode-list-hoverForeground: #f8fafc;
+    --vscode-list-activeSelectionBackground: #1e3247;
+    --vscode-list-activeSelectionForeground: #f8fafc;
+    --vscode-list-inactiveSelectionBackground: #172b3e;
+    --vscode-list-inactiveSelectionForeground: #d7e0ea;
+    --vscode-list-focusOutline: #34d39966;
+    --vscode-list-focusAndSelectionOutline: #34d39966;
+    --vscode-list-highlightForeground: #6ee7b7;
+    --vscode-list-filterMatchBackground: #34d39926;
+    --vscode-list-filterMatchBorder: #34d39966;
+    --vscode-quickInput-background: #121b28;
+    --vscode-quickInput-foreground: #d7e0ea;
+    --vscode-quickInputTitle-background: #0d1622;
+    --vscode-quickInputList-focusBackground: #1e3247;
+    --vscode-quickInputList-focusForeground: #f8fafc;
+    --vscode-quickInputList-focusIconForeground: #6ee7b7;
+    --vscode-pickerGroup-foreground: #6ee7b7;
+    --vscode-pickerGroup-border: #2a3a4e;
+    --vscode-input-background: #0d1622;
+    --vscode-input-foreground: #d7e0ea;
+    --vscode-input-border: #2a3a4e;
+    --vscode-input-placeholderForeground: #66788d;
+    --vscode-inputOption-activeBorder: #34d399;
+    --vscode-inputOption-activeBackground: #34d39926;
+    --vscode-inputOption-activeForeground: #6ee7b7;
+    --vscode-inputOption-hoverBackground: #ffffff14;
+    --vscode-editorWidget-background: #121b28;
+    --vscode-editorWidget-border: #2a3a4e;
+    --vscode-editorWidget-foreground: #d7e0ea;
+    --vscode-editorHoverWidget-background: #121b28;
+    --vscode-editorHoverWidget-border: #2a3a4e;
+    --vscode-editorHoverWidget-foreground: #d7e0ea;
+    --vscode-editorSuggestWidget-background: #121b28;
+    --vscode-editorSuggestWidget-border: #2a3a4e;
+    --vscode-editorSuggestWidget-foreground: #d7e0ea;
+    --vscode-editorSuggestWidget-selectedBackground: #1e3247;
+    --vscode-editorSuggestWidget-highlightForeground: #6ee7b7;
+    --vscode-keybindingLabel-background: #1a2536;
+    --vscode-keybindingLabel-foreground: #cbd6e4;
+    --vscode-keybindingLabel-border: #ffffff1a;
+    --vscode-keybindingLabel-bottomBorder: #ffffff24;
+    --vscode-scrollbarSlider-background: #ffffff14;
+    --vscode-scrollbarSlider-hoverBackground: #ffffff24;
+    --vscode-scrollbarSlider-activeBackground: #ffffff30;
+    --vscode-progressBar-background: #34d399;
+    --vscode-textLink-foreground: #6ee7b7;
+    --vscode-textLink-activeForeground: #99f6e4;
+    --vscode-separator-foreground: #ffffff14;
+    --vscode-icon-foreground: #8b9aad;
+  `,
+  light: `
+    --vscode-foreground: #1f2937;
+    --vscode-descriptionForeground: #64748b;
+    --vscode-disabledForeground: #94a3b8;
+    --vscode-errorForeground: #d1383d;
+    --vscode-focusBorder: #0d948866;
+    --vscode-contrastBorder: transparent;
+    --vscode-contrastActiveBorder: #0d948899;
+    --vscode-widget-border: #cbd5e1;
+    --vscode-widget-shadow: #0f223033;
+    --vscode-shadow-lg: 0 18px 42px -16px #0f22304d, 0 4px 14px -8px #0f223026;
+    --vscode-cornerRadius-large: 10px;
+    --vscode-cornerRadius-medium: 6px;
+    --vscode-strokeThickness: 1px;
+    --vscode-fontSize-label: 12px;
+    --vscode-menu-background: #ffffff;
+    --vscode-menu-foreground: #1f2937;
+    --vscode-menu-border: #cbd5e1;
+    --vscode-menu-separatorBackground: #e2e8f0;
+    --vscode-menu-selectionBackground: #ccfbf1;
+    --vscode-menu-selectionForeground: #0f766e;
+    --vscode-menu-selectionBorder: #0d948866;
+    --vscode-list-hoverBackground: #0f22300d;
+    --vscode-list-hoverForeground: #0f2230;
+    --vscode-list-activeSelectionBackground: #ccfbf1;
+    --vscode-list-activeSelectionForeground: #0f766e;
+    --vscode-list-inactiveSelectionBackground: #e6fffa;
+    --vscode-list-inactiveSelectionForeground: #1f2937;
+    --vscode-list-focusOutline: #0d948866;
+    --vscode-list-focusAndSelectionOutline: #0d948866;
+    --vscode-list-highlightForeground: #0f766e;
+    --vscode-list-filterMatchBackground: #0d94881f;
+    --vscode-list-filterMatchBorder: #0d948866;
+    --vscode-quickInput-background: #ffffff;
+    --vscode-quickInput-foreground: #1f2937;
+    --vscode-quickInputTitle-background: #f1f5f9;
+    --vscode-quickInputList-focusBackground: #ccfbf1;
+    --vscode-quickInputList-focusForeground: #0f766e;
+    --vscode-quickInputList-focusIconForeground: #0f766e;
+    --vscode-pickerGroup-foreground: #0f766e;
+    --vscode-pickerGroup-border: #cbd5e1;
+    --vscode-input-background: #ffffff;
+    --vscode-input-foreground: #1f2937;
+    --vscode-input-border: #cbd5e1;
+    --vscode-input-placeholderForeground: #94a3b8;
+    --vscode-inputOption-activeBorder: #0d9488;
+    --vscode-inputOption-activeBackground: #0d94881f;
+    --vscode-inputOption-activeForeground: #0f766e;
+    --vscode-inputOption-hoverBackground: #0f22300d;
+    --vscode-editorWidget-background: #ffffff;
+    --vscode-editorWidget-border: #cbd5e1;
+    --vscode-editorWidget-foreground: #1f2937;
+    --vscode-editorHoverWidget-background: #ffffff;
+    --vscode-editorHoverWidget-border: #cbd5e1;
+    --vscode-editorHoverWidget-foreground: #1f2937;
+    --vscode-editorSuggestWidget-background: #ffffff;
+    --vscode-editorSuggestWidget-border: #cbd5e1;
+    --vscode-editorSuggestWidget-foreground: #1f2937;
+    --vscode-editorSuggestWidget-selectedBackground: #ccfbf1;
+    --vscode-editorSuggestWidget-highlightForeground: #0f766e;
+    --vscode-keybindingLabel-background: #f1f5f9;
+    --vscode-keybindingLabel-foreground: #334155;
+    --vscode-keybindingLabel-border: #cbd5e1;
+    --vscode-keybindingLabel-bottomBorder: #94a3b8;
+    --vscode-scrollbarSlider-background: #0f223014;
+    --vscode-scrollbarSlider-hoverBackground: #0f223024;
+    --vscode-scrollbarSlider-activeBackground: #0f223040;
+    --vscode-progressBar-background: #0d9488;
+    --vscode-textLink-foreground: #0f766e;
+    --vscode-textLink-activeForeground: #115e59;
+    --vscode-separator-foreground: #e2e8f0;
+    --vscode-icon-foreground: #64748b;
+  `,
+};
+
+/** 把 --vscode-* 主题变量补进 Monaco 浮层的 shadowRoot（已写入则只更新内容） */
+export function applyIdeShadowTheme(dark: boolean): void {
+  const hosts = document.querySelectorAll<HTMLElement>('.shadow-root-host');
+  for (const host of hosts) {
+    const shadow = host.shadowRoot;
+    if (!shadow) continue;
+    let style = shadow.querySelector<HTMLStyleElement>(
+      'style[data-nvmd-ide-shadow]',
+    );
+    if (!style) {
+      style = document.createElement('style');
+      style.setAttribute('data-nvmd-ide-shadow', '');
+      shadow.appendChild(style);
+    }
+    const css = `:host {${dark ? SHADOW_THEME_VARS.dark : SHADOW_THEME_VARS.light}}`;
+    if (style.textContent !== css) style.textContent = css;
+  }
 }

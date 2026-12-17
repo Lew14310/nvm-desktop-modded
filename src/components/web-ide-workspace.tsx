@@ -3,8 +3,10 @@
  * 只在第一次打开浮层时通过 React.lazy 加载（连带 Monaco 一起），不拖慢主包。
  */
 import {
+  AlignLeft,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Braces,
   Check,
   ChevronRight,
   ChevronsDownUp,
@@ -27,6 +29,7 @@ import {
   History,
   Info,
   Keyboard,
+  Layers,
   ListTree,
   LoaderCircle,
   LocateFixed,
@@ -35,17 +38,22 @@ import {
   Pencil,
   Plus,
   Puzzle,
+  Radio,
   RefreshCw,
   Replace,
   RotateCcw,
   Rows2,
   Search,
   Settings,
+  ShieldCheck,
   SquareTerminal,
   Trash2,
   Undo2,
+  Upload,
   WifiOff,
+  Wind,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   useCallback,
@@ -62,6 +70,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
@@ -76,14 +85,20 @@ import {
   type OutlineSymbol,
 } from '@/lib/ide-outline';
 import {
+  DEFAULT_IDE_PLUGIN_PREFS,
   IDE_PLUGIN_IDS,
+  isDefaultPluginPrefs,
   readPluginPrefs,
   writePluginPrefs,
   type IdePluginId,
   type IdePluginPrefs,
 } from '@/lib/ide-plugins';
 import { loadProjectTypes } from '@/lib/ide-project-types';
-import { ideThemeName, setupMonaco } from '@/lib/monaco-setup';
+import {
+  applyIdeShadowTheme,
+  ideThemeName,
+  setupMonaco,
+} from '@/lib/monaco-setup';
 import { isDarkTheme } from '@/lib/theme-transition';
 import { cn } from '@/lib/utils';
 import {
@@ -410,6 +425,17 @@ const PLUGIN_HINT_KEYS: Record<IdePluginId, string> = {
   eslint: 'WebIde-Plugin-Eslint-Hint',
   format: 'WebIde-Plugin-Format-Hint',
   lsp: 'WebIde-Plugin-Lsp-Hint',
+};
+
+/** 插件面板：每个内置能力配一枚图标（与名称副标题组成商店式条目） */
+const PLUGIN_ICONS: Record<IdePluginId, typeof Puzzle> = {
+  snippets: Braces,
+  emmet: Zap,
+  tailwind: Wind,
+  vue: Layers,
+  eslint: ShieldCheck,
+  format: AlignLeft,
+  lsp: Radio,
 };
 
 function isPreviewableLanguage(language: string): boolean {
@@ -1103,6 +1129,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [pluginPrefs, setPluginPrefs] =
     useState<IdePluginPrefs>(readPluginPrefs);
+  const [pluginFilter, setPluginFilter] = useState('');
   const [commitDialog, setCommitDialog] = useState<CommitDialogState | null>(
     null,
   );
@@ -1153,6 +1180,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   );
   const sessionRestoredRef = useRef(false);
   const commitDiffRef = useRef<HTMLDivElement>(null);
+  // 用户手动关掉实时预览的 Markdown 路径：再次聚焦该文件时不再自动弹出
+  const previewDismissedRef = useRef<Set<string>>(new Set());
+  // 预留的自定义插件上传入口（仅选文件占位提示，安装逻辑待开发）
+  const pluginUploadRef = useRef<HTMLInputElement>(null);
   // 分隔线上次按下的时间：pointerdown 里 preventDefault 会让浏览器不再派发 dblclick，
   // 所以「双击还原默认宽度」自己按两次按下的间隔判断
   const sideDownAtRef = useRef(0);
@@ -1161,6 +1192,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     () => tabs.find((tab) => tab.path === activePath) ?? null,
     [tabs, activePath],
   );
+  // 打开 Markdown 文件时自动展开右侧实时预览；用户手动关掉后同一文件不再打扰
+  const previewPath = activeTab?.path ?? null;
+  const previewLanguage = activeTab?.language ?? '';
+  useEffect(() => {
+    if (!previewPath || previewLanguage !== 'markdown') return;
+    if (previewDismissedRef.current.has(previewPath)) return;
+    setPreviewOpen(true);
+  }, [previewPath, previewLanguage]);
   const openPaths = useMemo(() => new Set(tabs.map((tab) => tab.path)), [tabs]);
   const entryByPath = useMemo(() => {
     const map = new Map<string, WebIdeEntry>();
@@ -1700,9 +1739,27 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   // 编辑器全局主题跟随设置（跟随界面 / 深色 / 浅色）
   useEffect(() => {
     const monaco = setupMonaco();
-    monaco.editor.setTheme(
-      ideThemeName(prefDark(editorPrefsRef.current, dark)),
-    );
+    const darkNow = prefDark(editorPrefsRef.current, dark);
+    monaco.editor.setTheme(ideThemeName(darkNow));
+    // 右键菜单等浮层在 Shadow DOM 里，需要把 --vscode-* 变量补进它的 shadowRoot
+    applyIdeShadowTheme(darkNow);
+    // 浮层宿主可能晚于主题切换才挂载：新出现时再补一次变量
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (
+            node instanceof Element &&
+            (node.matches('.shadow-root-host') ||
+              Boolean(node.querySelector('.shadow-root-host')))
+          ) {
+            applyIdeShadowTheme(darkNow);
+            return;
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [dark, editorPrefs.themeMode]);
 
   // 编辑器设置变化：同步到主编辑器 / 拆分编辑器 / 已打开的 model（缩进宽度属于 model 选项），并落 localStorage
@@ -3139,6 +3196,38 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     toast.success(t('WebIde-Settings-Reset-Done'), { duration: 1400 });
   };
 
+  const resetPluginPrefs = () => {
+    setPluginPrefs({ ...DEFAULT_IDE_PLUGIN_PREFS });
+    toast.success(t('WebIde-Plugins-Reset-Done'), { duration: 1400 });
+  };
+
+  // 流光动画开关：根节点挂 is-flow 时 CSS 才播流动 / 扫光（默认关闭，只留静态渐变）
+  useEffect(() => {
+    const rootEl = document.querySelector('.nvmd-ide-root');
+    if (!rootEl) return;
+    rootEl.classList.toggle('is-flow', editorPrefs.flowAnimation);
+  }, [editorPrefs.flowAnimation]);
+
+  // 实时预览开关：Markdown 手动关掉后记下路径，这次会话内不再自动弹出
+  const togglePreview = () => {
+    const path = activeTab?.path;
+    setPreviewOpen((value) => {
+      const next = !value;
+      if (path && activeTab?.language === 'markdown') {
+        if (next) previewDismissedRef.current.delete(path);
+        else previewDismissedRef.current.add(path);
+      }
+      return next;
+    });
+  };
+
+  const closePreview = () => {
+    if (activeTab?.path && activeTab.language === 'markdown') {
+      previewDismissedRef.current.add(activeTab.path);
+    }
+    setPreviewOpen(false);
+  };
+
   // 单击：普通点击选中（目录切换展开、文件打开）；Ctrl/Cmd 切换选中；Shift 连选
   const handleSelectEntry = (event: ReactMouseEvent, entry: WebIdeEntry) => {
     if (event.shiftKey) {
@@ -4236,6 +4325,21 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     property: '·',
   };
 
+  const pluginQuery = pluginFilter.trim().toLowerCase();
+  const pluginEntries = IDE_PLUGIN_IDS.map((id) => ({
+    id,
+    label: t(PLUGIN_LABEL_KEYS[id]),
+    hint: t(PLUGIN_HINT_KEYS[id]),
+  })).filter(
+    (item) =>
+      !pluginQuery ||
+      item.label.toLowerCase().includes(pluginQuery) ||
+      item.hint.toLowerCase().includes(pluginQuery),
+  );
+  const enabledPluginCount = IDE_PLUGIN_IDS.filter(
+    (id) => pluginPrefs[id],
+  ).length;
+
   const paletteCommands: {
     id: string;
     label: string;
@@ -4292,7 +4396,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     {
       id: 'preview',
       label: t('WebIde-Cmd-Preview'),
-      run: () => setPreviewOpen((value) => !value),
+      run: togglePreview,
     },
     {
       id: 'outline',
@@ -4988,6 +5092,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         updateEditorPrefs('breadcrumbs', next)
                       }
                     />
+                    <SettingToggle
+                      label={t('WebIde-Settings-FlowAnimation')}
+                      hint={t('WebIde-Settings-FlowAnimation-Hint')}
+                      checked={editorPrefs.flowAnimation}
+                      onChange={(next) =>
+                        updateEditorPrefs('flowAnimation', next)
+                      }
+                    />
                   </section>
                 </div>
                 <div className='nvmd-ide-settings-footer'>
@@ -5004,25 +5116,139 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 </div>
               </div>
             ) : activity === 'plugins' ? (
-              <div className='nvmd-ide-settings'>
-                <div className='nvmd-ide-settings-scroll'>
-                  <p className='nvmd-ide-settings-note'>
-                    {t('WebIde-Plugins-Note')}
+              <div className='nvmd-ide-plugins'>
+                <div className='nvmd-ide-plugins-head'>
+                  <label className='nvmd-ide-plugins-search'>
+                    <Search aria-hidden='true' />
+                    <input
+                      type='text'
+                      value={pluginFilter}
+                      placeholder={t('WebIde-Plugins-Search')}
+                      aria-label={t('WebIde-Plugins-Search')}
+                      onChange={(event) => setPluginFilter(event.target.value)}
+                    />
+                    {pluginFilter ? (
+                      <button
+                        type='button'
+                        className='nvmd-ide-plugins-search-clear'
+                        title={t('WebIde-Close')}
+                        aria-label={t('WebIde-Close')}
+                        onClick={() => setPluginFilter('')}
+                      >
+                        <X aria-hidden='true' />
+                      </button>
+                    ) : null}
+                  </label>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn nvmd-ide-plugins-reset'
+                    title={t('WebIde-Plugins-Reset')}
+                    aria-label={t('WebIde-Plugins-Reset')}
+                    disabled={isDefaultPluginPrefs(pluginPrefs)}
+                    onClick={resetPluginPrefs}
+                  >
+                    <RotateCcw aria-hidden='true' />
+                  </button>
+                </div>
+                <div className='nvmd-ide-settings-scroll nvmd-ide-plugins-scroll'>
+                  <div className='nvmd-ide-plugin-list'>
+                    {pluginEntries.map(({ id, label, hint }) => {
+                      const enabled = pluginPrefs[id];
+                      const Icon = PLUGIN_ICONS[id];
+                      return (
+                        <div
+                          key={id}
+                          className={cn(
+                            'nvmd-ide-setting',
+                            'nvmd-ide-plugin-card',
+                            enabled && 'is-on',
+                          )}
+                          title={hint}
+                        >
+                          <span
+                            className={cn('nvmd-ide-plugin-icon', `is-${id}`)}
+                            aria-hidden='true'
+                          >
+                            <Icon />
+                          </span>
+                          <div className='nvmd-ide-plugin-main'>
+                            <span className='nvmd-ide-setting-label nvmd-ide-plugin-name'>
+                              {label}
+                            </span>
+                            <span className='nvmd-ide-plugin-desc'>{hint}</span>
+                          </div>
+                          <button
+                            type='button'
+                            role='switch'
+                            aria-checked={enabled}
+                            aria-label={label}
+                            className={cn(
+                              'nvmd-ide-switch',
+                              enabled && 'is-on',
+                            )}
+                            onClick={() => updatePluginPref(id, !enabled)}
+                          >
+                            <span
+                              className='nvmd-ide-switch-thumb'
+                              aria-hidden='true'
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                    {!pluginEntries.length && (
+                      <p className='nvmd-ide-plugins-empty'>
+                        {t('WebIde-Plugins-Empty')}
+                      </p>
+                    )}
+                  </div>
+                  <div className='nvmd-ide-plugin-custom'>
+                    <div className='nvmd-ide-plugin-custom-head'>
+                      <span>{t('WebIde-Plugins-Custom-Title')}</span>
+                      <span className='nvmd-ide-plugin-badge'>
+                        {t('WebIde-Plugins-Custom-Soon')}
+                      </span>
+                    </div>
+                    <button
+                      type='button'
+                      className='nvmd-ide-plugins-upload'
+                      onClick={() => pluginUploadRef.current?.click()}
+                    >
+                      <span className='nvmd-ide-plugins-upload-icon'>
+                        <Upload aria-hidden='true' />
+                      </span>
+                      <span className='nvmd-ide-plugins-upload-main'>
+                        <span className='nvmd-ide-plugins-upload-title'>
+                          {t('WebIde-Plugins-Upload')}
+                        </span>
+                        <span className='nvmd-ide-plugins-upload-hint'>
+                          {t('WebIde-Plugins-Upload-Hint')}
+                        </span>
+                      </span>
+                    </button>
+                    <input
+                      ref={pluginUploadRef}
+                      type='file'
+                      accept='.zip,.nvmd-plugin'
+                      className='nvmd-ide-plugins-upload-input'
+                      tabIndex={-1}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (!file) return;
+                        toast.info(
+                          t('WebIde-Plugins-Upload-Soon', { name: file.name }),
+                          { duration: 2600 },
+                        );
+                      }}
+                    />
+                  </div>
+                  <p className='nvmd-ide-plugins-footnote'>
+                    <span>
+                      {enabledPluginCount}/{IDE_PLUGIN_IDS.length}
+                    </span>{' '}
+                    · {t('WebIde-Plugins-Note')}
                   </p>
-                  <section className='nvmd-ide-settings-section'>
-                    <h3 className='nvmd-ide-settings-heading'>
-                      {t('WebIde-Plugins-Builtin')}
-                    </h3>
-                    {IDE_PLUGIN_IDS.map((id) => (
-                      <SettingToggle
-                        key={id}
-                        label={t(PLUGIN_LABEL_KEYS[id])}
-                        hint={t(PLUGIN_HINT_KEYS[id])}
-                        checked={pluginPrefs[id]}
-                        onChange={(next) => updatePluginPref(id, next)}
-                      />
-                    ))}
-                  </section>
                 </div>
               </div>
             ) : (
@@ -5398,7 +5624,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       }
                       aria-label={t('WebIde-Preview')}
                       aria-pressed={previewOpen}
-                      onClick={() => setPreviewOpen((value) => !value)}
+                      onClick={togglePreview}
                     >
                       <Eye aria-hidden='true' />
                     </button>
@@ -5529,7 +5755,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         className='nvmd-ide-icon-btn'
                         title={t('WebIde-Close')}
                         aria-label={t('WebIde-Close')}
-                        onClick={() => setPreviewOpen(false)}
+                        onClick={closePreview}
                       >
                         <X aria-hidden='true' />
                       </button>
@@ -5537,7 +5763,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <div className='nvmd-ide-preview-body'>
                       {activeLanguage === 'markdown' ? (
                         <div className='nvmd-ide-preview-markdown'>
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            rehypePlugins={[rehypeRaw]}
+                          >
                             {activeText}
                           </ReactMarkdown>
                         </div>

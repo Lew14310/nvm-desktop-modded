@@ -1,6 +1,8 @@
 /* Web IDE page (Monaco workspace) — full-bleed route page, yields to terminal dock */
 
 .nvmd-ide-root {
+  /* 流光动画开关：默认暂停（静态渐变），根节点挂 is-flow 后播放 */
+  --ide-flow-play: paused;
   /* 与底部终端停靠区同一套视觉语言：浅色模式下的青绿主色 + 细描边卡片 */
   --ide-bg: #ffffff;
   --ide-side: #f1f7f8;
@@ -83,6 +85,10 @@
   animation: nvmd-ide-in 0.22s ease both;
 }
 
+.nvmd-ide-root.is-flow {
+  --ide-flow-play: running;
+}
+
 @keyframes nvmd-ide-in {
   from {
     opacity: 0;
@@ -91,6 +97,104 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ---------- 流光 / 扫光 / 呼吸光晕（活动栏、标签、状态栏、主按钮共用） ---------- */
+
+/* 用注册过的角度自定义属性驱动 conic-gradient 旋转（活动栏选中态的光环） */
+@property --nvmd-ide-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes nvmd-ide-flow-x {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes nvmd-ide-flow-y {
+  0% {
+    background-position: 50% 0%;
+  }
+  100% {
+    background-position: 50% 200%;
+  }
+}
+
+@keyframes nvmd-ide-sheen {
+  0%,
+  55% {
+    transform: translateX(-160%) skewX(-18deg);
+    opacity: 0;
+  }
+  66% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nvmd-ide-rail-sheen {
+  0%,
+  55% {
+    background-position:
+      0% 0,
+      0 0;
+  }
+  100% {
+    background-position:
+      100% 0,
+      0 0;
+  }
+}
+
+@keyframes nvmd-ide-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes nvmd-ide-orbit {
+  to {
+    --nvmd-ide-angle: 360deg;
+  }
+}
+
+@keyframes nvmd-ide-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nvmd-ide-rail-breathe {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 45%, transparent),
+      0 8px 16px -12px color-mix(in srgb, var(--ide-accent) 85%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 75%, transparent),
+      0 0 24px -6px color-mix(in srgb, var(--ide-accent) 65%, transparent),
+      0 8px 18px -10px color-mix(in srgb, var(--ide-accent-2) 85%, transparent);
   }
 }
 
@@ -392,26 +496,31 @@ html[data-theme='dark'] .nvmd-ide-root {
   outline-offset: 2px;
 }
 
-/* 选中态：半透明青绿玻璃底 + 细描边 + 左侧静态亮条（不再做高光扫过动画） */
+/* 选中态：青绿玻璃底 + 呼吸光晕 + 旋转流光描边 + 左侧流动亮条 + 斜向扫光 */
 .nvmd-ide-rail-btn.is-active {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ide-accent) 24%, transparent),
-    color-mix(in srgb, var(--ide-accent-2) 12%, transparent)
-  );
+  background:
+    linear-gradient(
+        115deg,
+        transparent 34%,
+        rgba(255, 255, 255, 0.42) 50%,
+        transparent 66%
+      )
+      0% 0 / 240% 100% no-repeat,
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--ide-accent) 28%, transparent),
+      color-mix(in srgb, var(--ide-accent-2) 14%, transparent)
+    );
   color: var(--ide-accent-ink);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 42%, transparent),
-    0 8px 16px -12px color-mix(in srgb, var(--ide-accent) 85%, transparent);
+  animation:
+    nvmd-ide-rail-breathe 2.8s ease-in-out infinite,
+    nvmd-ide-rail-sheen 3.4s ease-in-out infinite;
+  animation-play-state: var(--ide-flow-play, paused);
 }
 
 .nvmd-ide-rail-btn.is-active:hover {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ide-accent) 30%, transparent),
-    color-mix(in srgb, var(--ide-accent-2) 16%, transparent)
-  );
   color: var(--ide-accent-ink);
+  filter: brightness(1.1);
 }
 
 .nvmd-ide-rail-btn.is-active::before {
@@ -420,12 +529,53 @@ html[data-theme='dark'] .nvmd-ide-root {
   top: 50%;
   left: 0;
   width: 3px;
-  height: 18px;
+  height: 20px;
   border-radius: 999px;
-  background: linear-gradient(180deg, var(--ide-accent), var(--ide-accent-2));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--ide-accent) 70%, transparent);
+  background: linear-gradient(
+    180deg,
+    transparent,
+    var(--ide-accent) 28%,
+    var(--ide-accent-2) 72%,
+    transparent
+  );
+  background-size: 100% 220%;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ide-accent) 85%, transparent);
   transform: translateY(-50%);
+  animation:
+    nvmd-ide-flow-y 1.8s linear infinite,
+    nvmd-ide-glow 2.2s ease-in-out infinite;
+  animation-play-state: var(--ide-flow-play, paused);
   pointer-events: none;
+  z-index: 2;
+}
+
+/* 旋转流光描边：conic 渐变裁成 1.5px 细环，沿按钮外圈循环游走 */
+.nvmd-ide-rail-btn.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--nvmd-ide-angle),
+    transparent 0deg 168deg,
+    color-mix(in srgb, var(--ide-accent) 85%, transparent) 212deg,
+    #ffffff 252deg,
+    var(--ide-accent-2) 286deg,
+    transparent 330deg 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: nvmd-ide-orbit 3.2s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .nvmd-ide-rail-btn svg {
@@ -451,32 +601,6 @@ html[data-theme='dark'] .nvmd-ide-root {
 .nvmd-ide-side-soon {
   padding: 14px 12px;
   color: var(--ide-faint);
-  font-size: 11.5px;
-  line-height: 1.6;
-}
-
-/* 插件面板：先放空，只给一个居中的空态占位 */
-.nvmd-ide-plugins {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px 12px;
-  color: var(--ide-faint);
-  text-align: center;
-}
-
-.nvmd-ide-plugins svg {
-  width: 22px;
-  height: 22px;
-  opacity: 0.7;
-}
-
-.nvmd-ide-plugins-note {
-  margin: 0;
   font-size: 11.5px;
   line-height: 1.6;
 }
@@ -570,6 +694,7 @@ html[data-theme='dark'] .nvmd-ide-root {
   );
   background-size: 100% 200%;
   animation: nvmd-ide-flow-y 2.4s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
 }
 
 @keyframes nvmd-ide-flow-y {
@@ -951,23 +1076,53 @@ html[data-theme='dark'] .nvmd-ide-root {
   box-shadow: var(--ide-tab-ring), var(--ide-tab-shadow);
 }
 
-/* 选中标签底部的渐变短线：静置，不做流光动画 */
+/* 选中标签底部：青绿→天蓝→白高光的流动渐变短线（流光沿标签底部循环掠过） */
 .nvmd-ide-tab.is-active::before {
   content: '';
   position: absolute;
-  right: 10px;
+  right: 8px;
   bottom: 0;
-  left: 10px;
-  height: 2px;
+  left: 8px;
+  height: 2.5px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    transparent,
-    var(--ide-accent),
-    var(--ide-accent-2),
-    transparent
+    transparent 0%,
+    var(--ide-accent) 18%,
+    #ffffff 36%,
+    var(--ide-accent-2) 54%,
+    var(--ide-accent) 76%,
+    transparent 100%
   );
-  opacity: 0.95;
+  background-size: 220% 100%;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ide-accent) 75%, transparent);
+  animation: nvmd-ide-flow-x 2.6s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  pointer-events: none;
+}
+
+/* 选中标签表面的斜向流光扫过 */
+.nvmd-ide-tab.is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    110deg,
+    transparent 32%,
+    color-mix(in srgb, var(--ide-accent) 26%, transparent) 48%,
+    rgba(255, 255, 255, 0.34) 54%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  animation: nvmd-ide-flow-x 3.6s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nvmd-ide-root.is-flow .nvmd-ide-tab.is-active::after {
+  opacity: 0.85;
 }
 
 /* 标签拖动排序：原标签半透明，目标一侧亮起即插指示条 */
@@ -1135,22 +1290,29 @@ html[data-theme='dark'] .nvmd-ide-root {
   font-size: 11px;
 }
 
-/* 状态栏顶边：静态渐变细线（不再做流光动画） */
+/* 状态栏顶边：青绿→天蓝流动光带，带高光段与呼吸明暗 */
 .nvmd-ide-status::before {
   content: '';
   position: absolute;
   top: -1px;
   right: 0;
   left: 0;
-  height: 1px;
+  height: 2px;
   background: linear-gradient(
     90deg,
-    transparent,
-    color-mix(in srgb, var(--ide-accent) 45%, transparent) 35%,
-    color-mix(in srgb, var(--ide-accent-2) 45%, transparent) 65%,
-    transparent
+    transparent 0%,
+    color-mix(in srgb, var(--ide-accent) 70%, transparent) 20%,
+    #ffffff 34%,
+    color-mix(in srgb, var(--ide-accent-2) 80%, transparent) 50%,
+    color-mix(in srgb, var(--ide-accent) 70%, transparent) 76%,
+    transparent 100%
   );
-  opacity: 0.6;
+  background-size: 220% 100%;
+  opacity: 0.85;
+  animation:
+    nvmd-ide-flow-x 3.2s linear infinite,
+    nvmd-ide-glow 2.4s ease-in-out infinite;
+  animation-play-state: var(--ide-flow-play, paused);
   pointer-events: none;
 }
 
@@ -2723,9 +2885,18 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
 }
 
 .nvmd-ide-switch.is-on {
-  background: linear-gradient(135deg, var(--ide-accent), var(--ide-accent-2));
-  box-shadow: 0 4px 10px -6px
-    color-mix(in srgb, var(--ide-accent) 70%, transparent);
+  background: linear-gradient(
+    120deg,
+    var(--ide-accent),
+    var(--ide-accent-2),
+    var(--ide-accent)
+  );
+  background-size: 200% 100%;
+  box-shadow:
+    0 4px 12px -5px color-mix(in srgb, var(--ide-accent) 80%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, #ffffff 22%, transparent);
+  animation: nvmd-ide-flow-x 2.8s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
 }
 
 .nvmd-ide-switch.is-on .nvmd-ide-switch-thumb {
@@ -3184,6 +3355,9 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
 }
 
 .nvmd-ide-preview-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -3195,8 +3369,81 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
   text-align: left;
 }
 
+.nvmd-ide-preview-markdown th {
+  background: color-mix(in srgb, var(--ide-accent) 8%, transparent);
+  font-weight: 600;
+}
+
+/* README 里的内嵌 HTML（rehype-raw 解析后）与图片 */
 .nvmd-ide-preview-markdown img {
+  display: inline-block;
   max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+  border-radius: 6px;
+}
+
+.nvmd-ide-preview-markdown p > img:only-child {
+  display: block;
+  margin: 8px 0;
+}
+
+.nvmd-ide-preview-markdown [align='center'],
+.nvmd-ide-preview-markdown [align='middle'] {
+  text-align: center;
+}
+
+.nvmd-ide-preview-markdown [align='center'] img,
+.nvmd-ide-preview-markdown [align='middle'] img {
+  margin: 2px 3px;
+}
+
+.nvmd-ide-preview-markdown [align='right'] {
+  text-align: right;
+}
+
+.nvmd-ide-preview-markdown details {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ide-side) 60%, transparent);
+}
+
+.nvmd-ide-preview-markdown summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.nvmd-ide-preview-markdown summary:hover {
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-preview-markdown hr {
+  height: 1px;
+  margin: 16px 0;
+  border: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--ide-line-strong),
+    transparent
+  );
+}
+
+.nvmd-ide-preview-markdown kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 5px;
+  background: var(--ide-hover);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-preview-markdown sub,
+.nvmd-ide-preview-markdown sup {
+  font-size: 0.75em;
+  line-height: 0;
 }
 
 .nvmd-ide-modal--commit {
@@ -3469,19 +3716,610 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
   border-radius: 8px;
 }
 
+/* ---------- 视觉强化：流光按钮 / 商店式插件面板 / 设置分区卡片 / 弹窗入场 ---------- */
+
+/* 主操作按钮：青绿→天蓝循环流动底色 + 周期斜向扫光 */
+.nvmd-ide-action.is-primary,
+.nvmd-ide-replace-btn.is-primary {
+  position: relative;
+  overflow: hidden;
+  border-color: transparent;
+  background: linear-gradient(
+    110deg,
+    var(--ide-accent),
+    var(--ide-accent-2),
+    var(--ide-accent)
+  );
+  background-size: 220% 100%;
+  color: #04121a;
+  font-weight: 600;
+  box-shadow:
+    0 8px 18px -10px color-mix(in srgb, var(--ide-accent) 85%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  animation: nvmd-ide-flow-x 3.6s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+}
+
+.nvmd-ide-action.is-primary::after,
+.nvmd-ide-replace-btn.is-primary::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 46%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.62),
+    transparent
+  );
+  transform: translateX(-160%) skewX(-18deg);
+  animation: nvmd-ide-sheen 3.2s ease-in-out infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  pointer-events: none;
+}
+
+.nvmd-ide-action.is-primary:hover:not(:disabled),
+.nvmd-ide-replace-btn.is-primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(
+    110deg,
+    var(--ide-accent),
+    var(--ide-accent-2),
+    var(--ide-accent)
+  );
+  background-size: 220% 100%;
+  color: #04121a;
+  filter: brightness(1.08);
+  box-shadow:
+    0 10px 24px -10px color-mix(in srgb, var(--ide-accent) 95%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+html.dark .nvmd-ide-action.is-primary,
+html[data-theme='dark'] .nvmd-ide-action.is-primary,
+html.dark .nvmd-ide-action.is-primary:hover:not(:disabled),
+html[data-theme='dark'] .nvmd-ide-action.is-primary:hover:not(:disabled) {
+  color: #04121a;
+}
+
+/* 工具图标按钮：激活时带一圈柔和光晕 */
+.nvmd-ide-icon-btn.is-active {
+  background: color-mix(in srgb, var(--ide-accent) 16%, transparent);
+  color: var(--ide-accent-ink);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 38%, transparent),
+    0 0 14px -4px color-mix(in srgb, var(--ide-accent) 60%, transparent);
+}
+
+/* 弹窗：毛玻璃遮罩 + 缩放入场 + 顶部流光描边 */
+.nvmd-ide-modal {
+  background: rgba(8, 12, 20, 0.46);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.nvmd-ide-dialog {
+  position: relative;
+  animation: nvmd-ide-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nvmd-ide-dialog::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: 18px;
+  left: 18px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--ide-accent) 22%,
+    #ffffff 42%,
+    var(--ide-accent-2) 62%,
+    transparent
+  );
+  background-size: 220% 100%;
+  opacity: 0.9;
+  animation: nvmd-ide-flow-x 2.8s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  pointer-events: none;
+}
+
+/* 设置面板：每个分组做成描边卡片，标题前加青绿→天蓝流光标记 */
+.nvmd-ide-settings-section {
+  margin-bottom: 10px;
+  padding: 8px 6px 6px;
+  border: 1px solid var(--ide-line);
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ide-bg) 86%, transparent),
+    color-mix(in srgb, var(--ide-bg) 58%, transparent)
+  );
+  box-shadow:
+    0 8px 20px -18px rgba(2, 12, 22, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.nvmd-ide-settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 6px;
+  color: var(--ide-muted);
+  letter-spacing: 0.12em;
+}
+
+.nvmd-ide-settings-heading::before {
+  content: '';
+  width: 3px;
+  height: 11px;
+  flex: none;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ide-accent), var(--ide-accent-2));
+  box-shadow: 0 0 9px color-mix(in srgb, var(--ide-accent) 75%, transparent);
+  animation: nvmd-ide-glow 2.4s ease-in-out infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+}
+
+.nvmd-ide-settings-note {
+  margin: 0 4px 10px;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--ide-accent) 45%, transparent);
+}
+
+/* 插件面板：紧凑列表式，窄侧栏 / 小窗口下自动滚动也能看全 */
+.nvmd-ide-plugins {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ide-accent) 6%, transparent),
+    transparent 150px
+  );
+}
+
+/* 头部只保留一行：搜索框 + 重置按钮 */
+.nvmd-ide-plugins-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-plugins-search {
+  display: flex;
+  height: 26px;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid var(--ide-line);
+  border-radius: 7px;
+  background: var(--ide-bg);
+  color: var(--ide-faint);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.nvmd-ide-plugins-search:focus-within {
+  border-color: var(--ide-accent);
+  box-shadow: 0 0 0 2px var(--ide-active);
+}
+
+.nvmd-ide-plugins-search > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.nvmd-ide-plugins-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.nvmd-ide-plugins-search input::placeholder {
+  color: var(--ide-faint);
+}
+
+.nvmd-ide-plugins-search-clear {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ide-muted);
+  cursor: pointer;
+}
+
+.nvmd-ide-plugins-search-clear:hover {
+  background: var(--ide-hover);
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-plugins-search-clear svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-ide-plugins-reset {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.nvmd-ide-plugins-scroll {
+  min-height: 0;
+  padding: 6px 7px 8px;
+}
+
+.nvmd-ide-plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 每行：小图标 + 单行名称/单行说明 + 开关（整行约 38px，去掉多余徽标与换行） */
+.nvmd-ide-plugin-card {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 7px 6px 9px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ide-bg) 52%, transparent);
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.nvmd-ide-plugin-card:hover {
+  border-color: var(--ide-line);
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-plugin-card.is-on {
+  border-color: color-mix(in srgb, var(--ide-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--ide-accent) 7%, transparent);
+}
+
+.nvmd-ide-plugin-card.is-on:hover {
+  border-color: color-mix(in srgb, var(--ide-accent) 38%, transparent);
+  background: color-mix(in srgb, var(--ide-accent) 11%, transparent);
+}
+
+.nvmd-ide-plugin-card::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ide-accent), var(--ide-accent-2));
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.nvmd-ide-plugin-card.is-on::before {
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ide-accent) 75%, transparent);
+  animation: nvmd-ide-flow-y 2.2s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+}
+
+.nvmd-ide-plugin-card:not(.is-on) .nvmd-ide-plugin-icon,
+.nvmd-ide-plugin-card:not(.is-on) .nvmd-ide-plugin-desc {
+  opacity: 0.58;
+}
+
+.nvmd-ide-plugin-icon {
+  --plugin-tint: var(--ide-accent);
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--plugin-tint) 14%, transparent);
+  color: color-mix(in srgb, var(--plugin-tint) 72%, var(--ide-ink));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--plugin-tint) 24%, transparent);
+}
+
+.nvmd-ide-plugin-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.nvmd-ide-plugin-icon.is-snippets {
+  --plugin-tint: #f59e0b;
+}
+
+.nvmd-ide-plugin-icon.is-emmet {
+  --plugin-tint: #fb7185;
+}
+
+.nvmd-ide-plugin-icon.is-tailwind {
+  --plugin-tint: #38bdf8;
+}
+
+.nvmd-ide-plugin-icon.is-vue {
+  --plugin-tint: #42b883;
+}
+
+.nvmd-ide-plugin-icon.is-eslint {
+  --plugin-tint: #a855f7;
+}
+
+.nvmd-ide-plugin-icon.is-format {
+  --plugin-tint: #818cf8;
+}
+
+.nvmd-ide-plugin-icon.is-lsp {
+  --plugin-tint: #22d3ee;
+}
+
+.nvmd-ide-plugin-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nvmd-ide-plugin-name {
+  display: block;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-plugin-desc {
+  display: block;
+  overflow: hidden;
+  color: var(--ide-muted);
+  font-size: 9.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-plugin-card .nvmd-ide-switch {
+  width: 26px;
+  height: 15px;
+  padding: 2px;
+}
+
+.nvmd-ide-plugin-card .nvmd-ide-switch-thumb {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-ide-plugin-card .nvmd-ide-switch.is-on .nvmd-ide-switch-thumb {
+  transform: translateX(11px);
+}
+
+/* 自定义插件：预留的上传入口（仅选文件提示，安装能力待开发） */
+.nvmd-ide-plugin-custom {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--ide-line-strong);
+}
+
+.nvmd-ide-plugin-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 2px 5px;
+  color: var(--ide-faint);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nvmd-ide-plugin-badge {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ide-hover);
+  color: var(--ide-muted);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+}
+
+.nvmd-ide-plugins-upload {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border: 1px dashed
+    color-mix(in srgb, var(--ide-accent) 40%, var(--ide-line-strong));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ide-accent) 5%, transparent);
+  color: var(--ide-ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.nvmd-ide-plugins-upload:hover {
+  border-color: var(--ide-accent);
+  background: color-mix(in srgb, var(--ide-accent) 10%, transparent);
+  box-shadow: 0 8px 18px -16px
+    color-mix(in srgb, var(--ide-accent) 70%, transparent);
+}
+
+.nvmd-ide-plugins-upload-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ide-accent) 14%, transparent);
+  color: var(--ide-accent-ink);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ide-accent) 30%, transparent);
+}
+
+.nvmd-ide-plugins-upload-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-ide-plugins-upload-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+}
+
+.nvmd-ide-plugins-upload-title {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.nvmd-ide-plugins-upload-hint {
+  overflow: hidden;
+  color: var(--ide-faint);
+  font-size: 9px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-plugins-upload-input {
+  display: none;
+}
+
+.nvmd-ide-plugins-footnote {
+  margin: 7px 2px 0;
+  color: var(--ide-faint);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.nvmd-ide-plugins-footnote > span {
+  color: var(--ide-accent-ink);
+  font-family: var(--ide-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ide-plugins-empty {
+  margin: 14px 4px;
+  color: var(--ide-faint);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* 预览 / 大纲面板头部：加一条细流光分隔，与编辑器区域拉开层次 */
+.nvmd-ide-preview-head {
+  position: relative;
+  letter-spacing: 0.02em;
+}
+
+.nvmd-ide-preview-head::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--ide-accent) 60%, transparent) 35%,
+    color-mix(in srgb, var(--ide-accent-2) 60%, transparent) 65%,
+    transparent
+  );
+  background-size: 220% 100%;
+  animation: nvmd-ide-flow-x 3.4s linear infinite;
+  animation-play-state: var(--ide-flow-play, paused);
+  pointer-events: none;
+}
+
+.nvmd-ide-preview,
+.nvmd-ide-outline {
+  animation: nvmd-ide-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* 减弱动效：关掉动画与过渡，保留静态配色 */
 @media (prefers-reduced-motion: reduce) {
   .nvmd-ide-menu,
   .nvmd-ide-menu-sub,
   .nvmd-ide-splitter:hover::before,
   .nvmd-ide-splitter.is-resizing::before,
-  .nvmd-ide-tooltip {
+  .nvmd-ide-tooltip,
+  .nvmd-ide-rail-btn.is-active,
+  .nvmd-ide-rail-btn.is-active::before,
+  .nvmd-ide-rail-btn.is-active::after,
+  .nvmd-ide-tab.is-active::before,
+  .nvmd-ide-tab.is-active::after,
+  .nvmd-ide-status::before,
+  .nvmd-ide-switch.is-on,
+  .nvmd-ide-action.is-primary,
+  .nvmd-ide-replace-btn.is-primary,
+  .nvmd-ide-action.is-primary::after,
+  .nvmd-ide-replace-btn.is-primary::after,
+  .nvmd-ide-dialog,
+  .nvmd-ide-dialog::before,
+  .nvmd-ide-settings-heading::before,
+  .nvmd-ide-plugin-card,
+  .nvmd-ide-plugin-card.is-on::before,
+  .nvmd-ide-preview-head::after,
+  .nvmd-ide-preview,
+  .nvmd-ide-outline {
     animation: none;
   }
 
   .nvmd-ide-switch-thumb,
   .nvmd-ide-rail-btn svg,
+  .nvmd-ide-plugin-card,
+  .nvmd-ide-plugin-icon,
   .nvmd-ide-range::-webkit-slider-thumb {
     transition: none;
+  }
+
+  .nvmd-ide-plugin-card:hover,
+  .nvmd-ide-plugin-card:hover .nvmd-ide-plugin-icon {
+    transform: none;
   }
 }

@@ -37,6 +37,8 @@ export type EditorPrefs = {
   tabWrap: boolean;
   /** 面包屑导航（Monaco breadcrumbs） */
   breadcrumbs: boolean;
+  /** 界面流光 / 扫光动画（默认关闭，关闭时只保留静态渐变） */
+  flowAnimation: boolean;
 };
 
 export type EditorThemeMode = 'system' | 'dark' | 'light';
@@ -65,6 +67,7 @@ export const DEFAULT_EDITOR_PREFS: Readonly<EditorPrefs> = {
   themeMode: 'system',
   tabWrap: false,
   breadcrumbs: true,
+  flowAnimation: false,
 };
 
 export const EDITOR_FONT_SIZE_RANGE = { min: 11, max: 24 } as const;
@@ -141,6 +144,10 @@ export function normalizeEditorPrefs(raw: unknown): EditorPrefs {
         : DEFAULT_EDITOR_PREFS.themeMode,
     tabWrap: boolOr(source.tabWrap, DEFAULT_EDITOR_PREFS.tabWrap),
     breadcrumbs: boolOr(source.breadcrumbs, DEFAULT_EDITOR_PREFS.breadcrumbs),
+    flowAnimation: boolOr(
+      source.flowAnimation,
+      DEFAULT_EDITOR_PREFS.flowAnimation,
+    ),
   };
 }
 

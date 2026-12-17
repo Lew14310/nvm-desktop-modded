@@ -143,16 +143,23 @@ describe('新增偏好项', () => {
     expect(prefs.formatOnSave).toBe(false);
     expect(prefs.tabWrap).toBe(false);
     expect(prefs.breadcrumbs).toBe(true);
+    // 流光动画默认关闭，需在设置里手动开启
+    expect(prefs.flowAnimation).toBe(false);
+    expect(normalizeEditorPrefs({ flowAnimation: true }).flowAnimation).toBe(
+      true,
+    );
     const custom = normalizeEditorPrefs({
       autoSave: true,
       formatOnSave: true,
       tabWrap: true,
       breadcrumbs: false,
+      flowAnimation: true,
     });
     expect(custom.autoSave).toBe(true);
     expect(custom.formatOnSave).toBe(true);
     expect(custom.tabWrap).toBe(true);
     expect(custom.breadcrumbs).toBe(false);
+    expect(custom.flowAnimation).toBe(true);
   });
 
   it('prefDark 遵循主题模式并回落到界面明暗', () => {
