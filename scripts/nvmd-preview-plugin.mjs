@@ -1171,6 +1171,24 @@ export default function nvmdPreviewPlugin() {
               return;
             }
 
+            if (rest === 'pty/kill-all' && req.method === 'POST') {
+              await readJsonBody(req).catch(() => ({}));
+              for (const session of terminals.values()) {
+                terminateTerminalChild(session);
+                session.child = null;
+                for (const client of session.clients) {
+                  try {
+                    client.end();
+                  } catch {
+                    // ignore
+                  }
+                }
+              }
+              terminals.clear();
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
             sendJson(res, 404, { error: `unknown pty route: ${rest}` });
           } catch (error) {
             sendJson(res, 500, { error: String(error) });

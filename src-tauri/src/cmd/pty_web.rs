@@ -648,6 +648,25 @@ async fn handle_pty_kill(origin: Option<String>, body: Value) -> Result<Response
     Ok(json_resp(200, &json!({ "ok": true })))
 }
 
+/// 页面刷新/关闭前兜底：结束全部终端进程并释放会话。
+async fn handle_pty_kill_all(origin: Option<String>) -> Result<Response, warp::Rejection> {
+    if !origin_allowed(origin.as_deref()) {
+        return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
+    }
+    let sessions: Vec<Session> = TERMINALS
+        .lock()
+        .drain()
+        .map(|(_, session)| session)
+        .collect();
+    for session in sessions {
+        let mut guard = session.lock();
+        terminate_child(&mut guard);
+        guard.pid = None;
+        guard.clients.clear();
+    }
+    Ok(json_resp(200, &json!({ "ok": true })))
+}
+
 pub(crate) fn routes(
 ) -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
     let origin = warp::header::optional::<String>("origin");
@@ -679,9 +698,13 @@ pub(crate) fn routes(
         .and_then(handle_pty_resize);
     let pty_kill = warp::path!("__nvmd__" / "pty" / "kill")
         .and(warp::post())
-        .and(origin)
+        .and(origin.clone())
         .and(json_body())
         .and_then(handle_pty_kill);
+    let pty_kill_all = warp::path!("__nvmd__" / "pty" / "kill-all")
+        .and(warp::post())
+        .and(origin)
+        .and_then(handle_pty_kill_all);
 
     pty_home
         .or(pty_events)
@@ -689,6 +712,7 @@ pub(crate) fn routes(
         .or(pty_write)
         .or(pty_resize)
         .or(pty_kill)
+        .or(pty_kill_all)
 }
 
 #[cfg(test)]

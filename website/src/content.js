@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.1';
+export const VERSION = 'v3.8.2';
 
 export const copy = {
   zh: {
@@ -135,6 +135,29 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.2',
+          date: '2026-12-17',
+          summary:
+            '完善内嵌终端：启动时展示带配色的 NVM Desktop 品牌横幅且 GitHub 地址可点击打开，项目侧栏展示全部项目，并在刷新或关闭页面/窗口前自动结束所有终端进程。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '终端启动横幅：打开终端先展示 NVM Desktop 品牌信息，品牌名、版权、GitHub 与链接地址分色显示，替代 PowerShell 自带版权横幅',
+                '横幅中的 GitHub 地址可点击跳转：浏览器预览与打包版浏览器首页在新标签页打开，桌面端交给系统默认浏览器',
+                '页面刷新或关闭前自动结束全部终端进程：浏览器通过 sendBeacon 调用 kill-all 接口，桌面端新增 pty_kill_all 并在关闭窗口前统一清理，避免后台残留占用端口',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '终端坞左侧项目列表不再按同路径合并而漏掉带别名的项目，全部项目条目与项目页一致展示',
+                '浏览器模式下终端链接点击无响应的问题',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.1',
           date: '2026-12-17',
@@ -806,6 +829,29 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.2',
+          date: '2026-12-17',
+          summary:
+            'Embedded terminal polish: a color-coded NVM Desktop startup banner with a clickable GitHub link, all projects shown in the sidebar, and every terminal process is stopped before a page refresh or close.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Terminal startup banner: each terminal opens with NVM Desktop branding in distinct colors for the name, copyright, GitHub label and link, replacing the stock PowerShell banner',
+                'The GitHub URL in the banner opens on click: a new tab in browser preview and the packaged browser homepage, or the system browser in the desktop app',
+                'All terminal processes stop before page refresh or close: browsers call a kill-all endpoint via sendBeacon, and the desktop app adds pty_kill_all plus cleanup when the window is closed, preventing background leftovers from holding ports',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'The terminal dock project list no longer merges entries with the same path and drops aliased projects; every entry now matches the Projects page',
+                'Terminal links not responding to clicks in browser mode',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.1',
           date: '2026-12-17',

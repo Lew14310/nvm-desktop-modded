@@ -215,6 +215,12 @@ pub async fn pty_kill(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 页面刷新/关闭时兜底终止所有终端会话，避免后台残留子进程。
+#[tauri::command]
+pub fn pty_kill_all() {
+    kill_all();
+}
+
 /// Kill every live session; called before the process exits.
 pub fn kill_all() {
     let mut sessions: Vec<PtySession> = SESSIONS

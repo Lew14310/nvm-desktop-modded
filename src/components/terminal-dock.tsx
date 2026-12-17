@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
-import { ptyHome } from '@/services/pty';
+import { ptyHome, ptyKillAll } from '@/services/pty';
 import { projectList, projectScripts } from '@/services/cmds';
 import { TerminalPanel } from './terminal-panel';
 
@@ -106,6 +106,18 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  useEffect(() => {
+    const stopAll = () => {
+      void ptyKillAll();
+    };
+    window.addEventListener('beforeunload', stopAll);
+    window.addEventListener('pagehide', stopAll);
+    return () => {
+      window.removeEventListener('beforeunload', stopAll);
+      window.removeEventListener('pagehide', stopAll);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -315,15 +327,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
 
   const scripts =
     !isLocal && scriptData?.path === activePath ? scriptData.items : [];
-  // 旧数据里可能残留同一路径的重复项目，按 path 去重并优先保留带别名的条目
-  const projectByPath = new Map<string, Nvmd.Project>();
-  for (const project of projects) {
-    const existing = projectByPath.get(project.path);
-    if (!existing || (!existing.alias && project.alias)) {
-      projectByPath.set(project.path, project);
-    }
-  }
-  const visibleProjects = Array.from(projectByPath.values());
+  // 与项目页保持一致，原样展示全部项目条目；同路径但别名不同的项目也各自保留
+  const visibleProjects = projects;
 
   const openProject = (project: Nvmd.Project) => {
     openTerminal({
@@ -441,11 +446,11 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
             <div className='nvmd-terminal-side-list'>
               {isLocal ? (
                 visibleProjects.length ? (
-                  visibleProjects.map((project) => {
+                  visibleProjects.map((project, index) => {
                     const label = project.alias || project.name;
                     return (
                       <button
-                        key={project.path}
+                        key={`${project.path}:${label}:${index}`}
                         type='button'
                         className='nvmd-terminal-side-item'
                         title={project.path}

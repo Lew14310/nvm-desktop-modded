@@ -148,3 +148,25 @@ export function ptyKill(id: string) {
     .then(() => undefined)
     .catch(() => {});
 }
+
+/** 页面刷新/关闭前兜底终止全部终端进程；浏览器模式用 sendBeacon 保证卸载时也能发出。 */
+export function ptyKillAll() {
+  if (isTauriRuntime()) {
+    return invoke<void>('pty_kill_all').catch(() => {});
+  }
+  try {
+    if (navigator.sendBeacon(`${HTTP_BASE}/kill-all`, '{}')) {
+      return Promise.resolve();
+    }
+  } catch {
+    // 退回 keepalive fetch
+  }
+  return fetch(`${HTTP_BASE}/kill-all`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    keepalive: true,
+  })
+    .then(() => undefined)
+    .catch(() => {});
+}

@@ -52,6 +52,24 @@ const TERMINAL_THEME: ITheme = {
   brightWhite: '#f2f4f8',
 };
 
+/** 浏览器模式新标签打开外链；桌面端交给系统默认浏览器。 */
+function openExternalLink(uri: string) {
+  if (isTauriRuntime()) {
+    void open(uri).catch(() => {});
+    return;
+  }
+  window.open(uri, '_blank', 'noopener,noreferrer');
+}
+
+/** 终端启动时展示的品牌横幅，替代 shell 自带的版权信息，各部分用颜色区分。 */
+const TERMINAL_BANNER =
+  [
+    '\x1b[1;38;2;63;185;80mNVM Desktop\x1b[0m',
+    '\x1b[38;2;139;154;144m版权所有 (C) NVM Desktop。保留所有权利。\x1b[0m',
+    '',
+    '\x1b[38;2;215;224;216m尝试新的浏览器首页 \x1b[1;38;2;97;175;239mGitHub\x1b[0m \x1b[4;38;2;86;182;194mhttps://github.com/Lew14310/nvm-desktop-modded\x1b[0m',
+  ].join('\r\n') + '\r\n\r\n';
+
 function decodeBase64(value: string) {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
@@ -179,10 +197,11 @@ export function TerminalPanel({
     term.loadAddon(
       new WebLinksAddon((event, uri) => {
         event.preventDefault();
-        void open(uri).catch(() => {});
+        openExternalLink(uri);
       }),
     );
     term.open(container);
+    term.write(TERMINAL_BANNER);
 
     let disposed = false;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;

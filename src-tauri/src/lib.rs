@@ -150,6 +150,7 @@ pub fn run() {
             cmd::pty::pty_write,
             cmd::pty::pty_resize,
             cmd::pty::pty_kill,
+            cmd::pty::pty_kill_all,
             // git cloud projects
             cmd::git::git_status,
             cmd::git::git_config_get,
@@ -290,6 +291,8 @@ pub fn run() {
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                // 关闭窗口（含缩到托盘）前先结束所有终端进程，避免后台残留
+                cmd::pty::kill_all();
 
                 AsyncHandler::spawn(move || async move {
                     let closer = Config::settings()
