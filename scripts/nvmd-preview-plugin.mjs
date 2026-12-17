@@ -5,7 +5,7 @@
 //    推给浏览器预览页面。这样浏览器里能干和桌面端完全一样的事（下载 node、改配置、
 //    启动 vscode 等），两边共用同一套 Rust 命令，不重复实现。
 // 只在 dev server 生效，不进生产包。
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   readdirSync,
@@ -14,7 +14,7 @@ import {
   createReadStream,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve as resolvePath } from 'node:path';
 
 const PREFIX = '/__nvmd__/';
 /** 与 src/lib/appearance-prefs.ts 的 APPEARANCE_EVENT 一致 */
@@ -225,6 +225,23 @@ const handlers = {
   clipboard_list: () => {
     const store = readJson('clipboard.json', {});
     return Array.isArray(store.items) ? store.items : [];
+  },
+
+  project_scripts: (params) => {
+    const dir = params.get('path') ?? '';
+    try {
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      const scripts =
+        pkg && typeof pkg.scripts === 'object' && pkg.scripts
+          ? pkg.scripts
+          : {};
+      return Object.entries(scripts)
+        .filter(([, value]) => typeof value === 'string')
+        .map(([name, script]) => ({ name, script }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return [];
+    }
   },
 
   memo_list: () => {
@@ -599,6 +616,119 @@ function sendFile(req, res, file) {
   createReadStream(file).pipe(res);
 }
 
+const isWindows = process.platform === 'win32';
+
+/** 与 Rust core/project.rs 的 package_manager 一致 */
+function terminalPackageManager(dir) {
+  if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(join(dir, 'yarn.lock'))) return 'yarn';
+  if (existsSync(join(dir, 'bun.lockb')) || existsSync(join(dir, 'bun.lock')))
+    return 'bun';
+  return 'npm';
+}
+
+function findExecutable(names) {
+  const envPath = process.env.PATH || process.env.Path || '';
+  const dirs = envPath.split(isWindows ? ';' : ':').filter(Boolean);
+  if (isWindows) {
+    const systemRoot = process.env.SystemRoot || process.env.windir;
+    if (systemRoot) {
+      dirs.push(join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0'));
+      dirs.push(join(systemRoot, 'System32'));
+    }
+  }
+  for (const name of names) {
+    for (const dir of dirs) {
+      const candidate = join(dir, name);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/** 与 Rust pty.rs 的 search_path 一致：项目绑定的 node 目录与 ~/.nvmd/bin 放到 PATH 最前 */
+function terminalPath(cwd) {
+  const paths = [];
+  try {
+    const settings = { ...defaultSettings(), ...readJson('setting.json', {}) };
+    const projects = readJson('projects.json', []);
+    const groups = readJson('groups.json', []);
+    const project = Array.isArray(projects)
+      ? projects.find((item) => item?.path === cwd)
+      : null;
+    const version = project?.version;
+    if (settings.directory && version) {
+      const group = Array.isArray(groups)
+        ? groups.find((item) => item?.name === version)
+        : null;
+      const resolved = String(group?.version ?? version);
+      const nodeDir = join(
+        String(settings.directory),
+        resolved.replace(/^v/, ''),
+      );
+      if (existsSync(nodeDir)) {
+        if (!isWindows) paths.push(join(nodeDir, 'bin'));
+        paths.push(nodeDir);
+      }
+    }
+  } catch {
+    // 配置读不出来时退回继承的 PATH
+  }
+  const shim = join(HOME, 'bin');
+  if (existsSync(shim)) paths.push(shim);
+  return paths;
+}
+
+function terminalEnv(cwd) {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (key.toLowerCase() === 'path') continue;
+    env[key] = value;
+  }
+  const inherited = process.env.PATH || process.env.Path || '';
+  env.PATH = [...terminalPath(cwd), inherited]
+    .filter(Boolean)
+    .join(isWindows ? ';' : ':');
+  env.TERM = 'xterm-256color';
+  env.COLORTERM = 'truecolor';
+  // 浏览器预览没有真实 PTY，子进程 stdout 是管道，工具会自动关闭彩色输出；
+  // 这里强制打开 ANSI 颜色（cargo/chalk 类工具/通用 CLICOLOR），让终端和 VS Code 一样带样式
+  delete env.NO_COLOR;
+  env.FORCE_COLOR = '1';
+  env.CLICOLOR = '1';
+  env.CLICOLOR_FORCE = '1';
+  env.CARGO_TERM_COLOR = 'always';
+  return env;
+}
+
+function terminalShell(command) {
+  if (isWindows) {
+    const shell = findExecutable(['pwsh.exe', 'powershell.exe']);
+    if (shell) {
+      const enc =
+        '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; ';
+      return {
+        file: shell,
+        args: [
+          '-NoLogo',
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'RemoteSigned',
+          '-Command',
+          enc + command,
+        ],
+      };
+    }
+    return {
+      file: process.env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', `chcp 65001>nul & ${command}`],
+    };
+  }
+  const shell = process.env.SHELL || '/bin/sh';
+  return { file: shell, args: ['-lc', command] };
+}
+
 /**
  * @returns {import('vite').Plugin}
  */
@@ -641,6 +771,181 @@ export default function nvmdPreviewPlugin() {
             bridge.sse.delete(client);
           }
         }
+      };
+
+      // ---- 浏览器预览的轻量终端：无 PTY，按整行执行命令并流式回传输出 ----
+      const terminals = new Map();
+      const terminalSession = (id) => {
+        let session = terminals.get(id);
+        if (!session) {
+          session = {
+            id,
+            cwd: '',
+            manager: 'npm',
+            cols: 80,
+            rows: 24,
+            clients: new Set(),
+            events: [],
+            nextSeq: 1,
+            child: null,
+            interrupted: false,
+            initialized: false,
+          };
+          terminals.set(id, session);
+        }
+        return session;
+      };
+      const pushTerminalEvent = (session, event) => {
+        const seq = session.nextSeq;
+        session.nextSeq += 1;
+        session.events.push({ seq, event });
+        if (session.events.length > 800) {
+          session.events.splice(0, session.events.length - 800);
+        }
+        const frame = `id: ${seq}\ndata: ${JSON.stringify(event)}\n\n`;
+        for (const client of session.clients) {
+          try {
+            client.write(frame);
+          } catch {
+            session.clients.delete(client);
+          }
+        }
+      };
+      const pushTerminalData = (session, chunk) => {
+        const buffer = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(String(chunk), 'utf8');
+        if (!buffer.length) return;
+        pushTerminalEvent(session, {
+          type: 'Data',
+          data: buffer.toString('base64'),
+        });
+      };
+      const terminateTerminalChild = (session) => {
+        const child = session.child;
+        if (!child || child.exitCode !== null) return;
+        try {
+          if (isWindows && child.pid) {
+            const killer = spawn(
+              'taskkill',
+              ['/pid', String(child.pid), '/T', '/F'],
+              { windowsHide: true, stdio: 'ignore' },
+            );
+            killer.on('error', () => {
+              try {
+                child.kill();
+              } catch {
+                // 进程可能已退出
+              }
+            });
+          } else if (!isWindows && child.pid) {
+            try {
+              process.kill(-child.pid, 'SIGTERM');
+            } catch {
+              try {
+                child.kill();
+              } catch {
+                // 进程可能已退出
+              }
+            }
+          } else {
+            child.kill();
+          }
+        } catch {
+          // 进程可能已退出
+        }
+      };
+      const interruptTerminal = (session) => {
+        if (!session.child) return;
+        session.interrupted = true;
+        terminateTerminalChild(session);
+      };
+      const cdTerminal = (session, command) => {
+        let target = command.slice(2).trim();
+        if (!target) target = homedir();
+        if (
+          (target.startsWith('"') && target.endsWith('"')) ||
+          (target.startsWith("'") && target.endsWith("'"))
+        ) {
+          target = target.slice(1, -1);
+        }
+        if (target === '~') target = homedir();
+        else if (target.startsWith('~/') || target.startsWith('~\\')) {
+          target = join(homedir(), target.slice(2));
+        } else if (isWindows && /^[a-zA-Z]:$/.test(target)) {
+          target += '\\';
+        }
+        const next = resolvePath(session.cwd, target);
+        try {
+          if (!statSync(next).isDirectory()) throw new Error('not a directory');
+          session.cwd = next;
+          pushTerminalEvent(session, { type: 'Cwd', data: next });
+          pushTerminalEvent(session, { type: 'Exit', data: 0 });
+        } catch {
+          pushTerminalData(session, `cd: ${target}: no such directory\r\n`);
+          pushTerminalEvent(session, { type: 'Exit', data: 1 });
+        }
+      };
+      const runTerminalCommand = (session, rawCommand) => {
+        const command = rawCommand.trim();
+        if (!command) {
+          pushTerminalEvent(session, { type: 'Exit', data: 0 });
+          return;
+        }
+        if (session.child) return;
+        if (/^(clear|cls)$/i.test(command)) {
+          pushTerminalData(session, '\x1b[2J\x1b[3J\x1b[H');
+          pushTerminalEvent(session, { type: 'Exit', data: 0 });
+          return;
+        }
+        if (command === 'cd' || /^cd\s/.test(command)) {
+          cdTerminal(session, command);
+          return;
+        }
+        if (/^pwd$/i.test(command)) {
+          pushTerminalData(session, `${session.cwd}\r\n`);
+          pushTerminalEvent(session, { type: 'Exit', data: 0 });
+          return;
+        }
+        if (/^exit$/i.test(command)) {
+          pushTerminalEvent(session, { type: 'Exit', data: 0 });
+          return;
+        }
+        let child;
+        try {
+          const spec = terminalShell(command);
+          child = spawn(spec.file, spec.args, {
+            cwd: session.cwd,
+            env: terminalEnv(session.cwd),
+            windowsHide: true,
+            detached: !isWindows,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+        } catch (error) {
+          pushTerminalData(session, `${String(error)}\r\n`);
+          pushTerminalEvent(session, { type: 'Exit', data: 127 });
+          return;
+        }
+        session.child = child;
+        session.interrupted = false;
+        let settled = false;
+        const finish = (code) => {
+          if (settled) return;
+          settled = true;
+          if (session.child === child) session.child = null;
+          const exitCode = session.interrupted ? 130 : code;
+          session.interrupted = false;
+          pushTerminalEvent(session, { type: 'Exit', data: exitCode });
+        };
+        child.stdout?.on('data', (chunk) => pushTerminalData(session, chunk));
+        child.stderr?.on('data', (chunk) => pushTerminalData(session, chunk));
+        child.on('error', (error) => {
+          pushTerminalData(session, `${error.message}\r\n`);
+          finish(127);
+        });
+        child.on('close', (code) => {
+          finish(typeof code === 'number' ? code : 1);
+        });
       };
 
       server.middlewares.use(async (req, res, next) => {
@@ -699,6 +1004,174 @@ export default function nvmdPreviewPlugin() {
               return;
             }
             sendJson(res, 404, { error: `unknown prefs route: ${rest}` });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error) });
+          }
+          return;
+        }
+
+        // ---- 浏览器内嵌终端（dev 中间件执行命令，SSE 回传输出） ----
+        if (rest.startsWith('pty/')) {
+          if (!allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            if (rest === 'pty/home' && req.method === 'GET') {
+              sendJson(res, 200, { path: homedir() });
+              return;
+            }
+            if (rest === 'pty/events' && req.method === 'GET') {
+              const id = parsed.searchParams.get('id') ?? '';
+              if (!id) {
+                sendJson(res, 400, { error: 'missing id' });
+                return;
+              }
+              const session = terminalSession(id);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.setHeader('Connection', 'keep-alive');
+              res.setHeader('X-Accel-Buffering', 'no');
+              res.flushHeaders?.();
+              res.write(': connected\n\n');
+              const lastId = Number(req.headers['last-event-id']) || 0;
+              for (const entry of session.events) {
+                if (entry.seq <= lastId) continue;
+                try {
+                  res.write(
+                    `id: ${entry.seq}\ndata: ${JSON.stringify(entry.event)}\n\n`,
+                  );
+                } catch {
+                  break;
+                }
+              }
+              session.clients.add(res);
+              const ping = setInterval(() => {
+                try {
+                  res.write(': ping\n\n');
+                } catch {
+                  // 连接已关闭
+                }
+              }, 15_000);
+              res.on('close', () => {
+                clearInterval(ping);
+                session.clients.delete(res);
+              });
+              return;
+            }
+
+            if (rest === 'pty/spawn' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const id = typeof body.id === 'string' ? body.id : '';
+              const cwd = typeof body.cwd === 'string' ? body.cwd : '';
+              const cols = Number(body.cols) || 80;
+              const rows = Number(body.rows) || 24;
+              const script =
+                typeof body.script === 'string' && body.script.trim()
+                  ? body.script.trim()
+                  : null;
+              if (!id || !cwd) {
+                sendJson(res, 400, { error: 'missing id or cwd' });
+                return;
+              }
+              let isDir = false;
+              try {
+                isDir = statSync(cwd).isDirectory();
+              } catch {
+                isDir = false;
+              }
+              if (!isDir) {
+                sendJson(res, 400, {
+                  error: `project folder no longer exists: ${cwd}`,
+                });
+                return;
+              }
+              const existing = terminals.get(id);
+              if (existing?.initialized) {
+                terminateTerminalChild(existing);
+                for (const client of existing.clients) {
+                  try {
+                    client.end();
+                  } catch {
+                    // ignore
+                  }
+                }
+                terminals.delete(id);
+              }
+              const session = terminalSession(id);
+              session.cwd = resolvePath(cwd);
+              session.manager = terminalPackageManager(session.cwd);
+              session.cols = cols;
+              session.rows = rows;
+              session.events = [];
+              session.nextSeq = 1;
+              session.initialized = true;
+              pushTerminalEvent(session, { type: 'Cwd', data: session.cwd });
+              if (script) {
+                const line = `${session.manager} run ${script}`;
+                pushTerminalEvent(session, {
+                  type: 'Data',
+                  data: Buffer.from(`\x1b[2m${line}\x1b[0m\r\n`).toString(
+                    'base64',
+                  ),
+                });
+                runTerminalCommand(session, line);
+              }
+              sendJson(res, 200, { ok: true, manager: session.manager });
+              return;
+            }
+
+            if (rest === 'pty/write' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const session = terminals.get(String(body.id ?? ''));
+              if (!session?.initialized) {
+                sendJson(res, 404, {
+                  error: 'terminal session is not running',
+                });
+                return;
+              }
+              const data = typeof body.data === 'string' ? body.data : '';
+              if (data.includes('\x03')) {
+                interruptTerminal(session);
+              } else if (/[\r\n]$/.test(data)) {
+                runTerminalCommand(session, data.replace(/[\r\n]+$/, ''));
+              }
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
+            if (rest === 'pty/resize' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const session = terminals.get(String(body.id ?? ''));
+              if (session) {
+                session.cols = Number(body.cols) || session.cols;
+                session.rows = Number(body.rows) || session.rows;
+              }
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
+            if (rest === 'pty/kill' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const id = String(body.id ?? '');
+              const session = terminals.get(id);
+              if (session) {
+                terminateTerminalChild(session);
+                for (const client of session.clients) {
+                  try {
+                    client.end();
+                  } catch {
+                    // ignore
+                  }
+                }
+                terminals.delete(id);
+              }
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+
+            sendJson(res, 404, { error: `unknown pty route: ${rest}` });
           } catch (error) {
             sendJson(res, 500, { error: String(error) });
           }

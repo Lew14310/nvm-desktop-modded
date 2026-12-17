@@ -478,7 +478,7 @@ pub async fn project_scripts(path: String) -> Result<Vec<ProjectScript>> {
 }
 
 /// A project's package manager, judged by the lockfile it ships with.
-fn package_manager(dir: &Path) -> &'static str {
+pub(crate) fn package_manager(dir: &Path) -> &'static str {
     if dir.join("pnpm-lock.yaml").exists() {
         "pnpm"
     } else if dir.join("yarn.lock").exists() {

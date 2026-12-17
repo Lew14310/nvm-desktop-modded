@@ -19,7 +19,7 @@ type AppContextType = {
   updateSetting: (setting: Nvmd.Setting) => Promise<void>;
 };
 
-export const AppProviderContext = createContext<AppContextType | null>(null);
+const AppProviderContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({
   settings: defaultSettings,

@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-export type OnboardingStepId =
+type OnboardingStepId =
   | 'welcome'
   | 'bookmarks'
   | 'shell'
@@ -35,7 +35,7 @@ export type OnboardingStepId =
   | 'setting'
   | 'ready';
 
-export type OnboardingPoint = { icon: LucideIcon; label: string };
+type OnboardingPoint = { icon: LucideIcon; label: string };
 
 export type OnboardingStep = {
   id: OnboardingStepId;

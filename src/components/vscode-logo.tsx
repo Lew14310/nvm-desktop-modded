@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type VsCodeLogoProps = React.ComponentProps<'svg'>;
+type VsCodeLogoProps = React.ComponentProps<'svg'>;
 
 export const VsCodeLogo = ({ ref, className, ...props }: VsCodeLogoProps) => {
   return (

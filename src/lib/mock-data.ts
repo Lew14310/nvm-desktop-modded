@@ -427,7 +427,7 @@ const CHARS_CJK =
 
 /* ----------------------------- 字段定义 ----------------------------- */
 
-export const MOCK_GROUPS = ['personal', 'business', 'technical'] as const;
+const MOCK_GROUPS = ['personal', 'business', 'technical'] as const;
 export type MockGroup = (typeof MOCK_GROUPS)[number];
 
 export type MockFieldId =
@@ -460,7 +460,7 @@ export type MockFieldId =
   | 'filename'
   | 'mimeType';
 
-export interface MockFieldDef {
+interface MockFieldDef {
   id: MockFieldId;
   group: MockGroup;
   /** i18n key */
@@ -498,7 +498,7 @@ export const MOCK_FIELDS: MockFieldDef[] = [
   { id: 'mimeType', group: 'technical', label: 'Mock-Field-MimeType' },
 ];
 
-export interface MockTemplate {
+interface MockTemplate {
   id: string;
   label: string;
   fields: MockFieldId[];
@@ -744,7 +744,7 @@ export const CUSTOM_TYPE_LABELS: Record<CustomType, string> = {
  *
  * 规则为空或不合法时回落到该类型的默认行为（与旧版一致）。
  */
-export interface ParsedRule {
+interface ParsedRule {
   /** 数值范围；string 是长度、array 是元素个数、number 是取值范围 */
   min: number;
   max: number;
@@ -860,7 +860,7 @@ export function parseRule(type: CustomType, rule: string): ParsedRule {
 }
 
 /** 按规则生成单个自定义字段的值 */
-export function generateCustomValue(field: CustomField): unknown {
+function generateCustomValue(field: CustomField): unknown {
   const parsed = parseRule(field.type, field.rule);
   const span = randomInt(parsed.min, parsed.max);
 
@@ -896,9 +896,9 @@ export function generateCustomValue(field: CustomField): unknown {
 
 /* ------------------------------ 行与输出 ------------------------------ */
 
-export type MockRow = Record<string, unknown>;
+type MockRow = Record<string, unknown>;
 
-export interface GenerateOptions {
+interface GenerateOptions {
   count: number;
   fields: MockFieldId[];
   customs: CustomField[];

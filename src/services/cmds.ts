@@ -9,13 +9,6 @@ export function launcherSearch(query: string) {
 }
 
 /**
- * @description: 当前面板是不是快捷键模式，显示时用来校正顶部搜索栏
- */
-export function panelMode() {
-  return invoke<boolean>('panel_mode');
-}
-
-/**
  * @description: 用系统默认方式打开程序/快捷方式/文档
  */
 export function launcherOpen(path: string) {
@@ -726,24 +719,6 @@ export function bookmarkIconDataUrl(path: string) {
 }
 
 /**
- * @description: Fetch a site favicon and return a data URL to cache locally.
- * @param {string} url site or icon URL
- * @return {Promise<string>} empty string when nothing usable was found
- */
-export function bookmarkFetchIcon(url: string) {
-  return invoke<string>('bookmark_fetch_icon', { url });
-}
-
-/**
- * @description: Persist fetched icons in one write.
- * @param {{ id: string; icon: string }[]} entries bookmark id + data URL
- * @return {Promise<Nvmd.Bookmark[]>}
- */
-export function bookmarkCacheIcons(entries: { id: string; icon: string }[]) {
-  return invoke<Nvmd.Bookmark[]>('bookmark_cache_icons', { entries });
-}
-
-/**
  * @description: 最近一次注册全局快捷键的失败原因，null 表示正常。
  * @return {Promise<string | null>}
  */
@@ -761,7 +736,7 @@ export function saveTextFile(outputPath: string, contents: string) {
   return invoke<void>('save_text_file', { outputPath, contents });
 }
 
-export interface HttpRequestSpec {
+interface HttpRequestSpec {
   method: string;
   url: string;
   headers: [string, string][];

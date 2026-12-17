@@ -88,17 +88,20 @@ pub fn restart(app_handle: &tauri::AppHandle) -> Result<()> {
     // lazily-imported route fails and only the statically bundled ones work.
     // Reloading the webview gives the same fresh start without breaking dev.
     if tauri::is_dev() {
+        crate::cmd::pty::kill_all();
         if let Some(window) = handle::Handle::global().get_main_window() {
             window.eval("window.location.reload()")?;
         }
         return Ok(());
     }
 
+    crate::cmd::pty::kill_all();
     handle::Handle::global().set_is_exiting();
     app_handle.restart()
 }
 
 pub fn exit_app() {
+    crate::cmd::pty::kill_all();
     handle::Handle::global().set_is_exiting();
 
     let app_handle = handle::Handle::app_handle();

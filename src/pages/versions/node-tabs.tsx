@@ -22,7 +22,7 @@ const NODE_TABS = [
   { path: '/groups', key: 'groups', label: 'Groups' },
 ] as const;
 
-export type NodeTabKey = (typeof NODE_TABS)[number]['key'];
+type NodeTabKey = (typeof NODE_TABS)[number]['key'];
 
 type NodeTabCounts = Partial<Record<NodeTabKey, number>>;
 

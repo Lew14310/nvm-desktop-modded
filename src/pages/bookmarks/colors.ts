@@ -20,7 +20,7 @@ export const TILE_COLORS = [
 ];
 
 /** 同一域名始终得到同一个色相，兜底方块不会闪色 */
-export function hueOf(text: string) {
+function hueOf(text: string) {
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {
     hash = (hash * 31 + text.charCodeAt(i)) % 360;

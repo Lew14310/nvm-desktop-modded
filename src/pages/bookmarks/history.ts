@@ -2,7 +2,7 @@
 import { HISTORY_CHANGE_EVENT, HISTORY_KEY } from '@/lib/appearance-prefs';
 
 export { HISTORY_CHANGE_EVENT, HISTORY_KEY };
-export const HISTORY_LIMIT = 12;
+const HISTORY_LIMIT = 12;
 
 export const loadHistory = (): string[] => {
   try {

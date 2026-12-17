@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { useAppContext } from '@/app-context';
 import { Snow } from '@/components/snow';
+import { TerminalDock } from '@/components/terminal-dock';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { applySurfacePrefs, SURFACE_CHANGED } from '@/lib/surface-prefs';
 import { comboFromEvent, formatCombo } from '@/lib/launcher-hotkey';
@@ -612,6 +613,7 @@ const Home: React.FC = () => {
               <Outlet />
             </div>
           </div>
+          <TerminalDock />
         </section>
       </div>
 

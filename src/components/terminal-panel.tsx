@@ -1,0 +1,910 @@
+import { open } from '@tauri-apps/plugin-shell';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { Terminal, type ITheme } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import { RotateCcw, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui';
+import {
+  filterTerminalSuggestions,
+  readTerminalHistory,
+  rememberTerminalCommand,
+  type TerminalSuggestion,
+} from '@/lib/terminal-suggest';
+import { projectScripts } from '@/services/cmds';
+import {
+  isTauriRuntime,
+  ptyKill,
+  ptyResize,
+  ptySpawn,
+  ptyWrite,
+  type PtySession,
+} from '@/services/pty';
+
+const MONO_FONT =
+  "'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/** xterm 用 canvas 着色，必须拿到具体色值；直接读当前主题的 CSS 变量。 */
+/** 终端统一使用深色配色，和 VS Code 内置终端风格一致。 */
+const TERMINAL_THEME: ITheme = {
+  background: '#141a17',
+  foreground: '#d7e0d8',
+  cursor: '#3fb950',
+  cursorAccent: '#141a17',
+  selectionBackground: 'rgba(63, 185, 80, 0.28)',
+  black: '#3b4048',
+  red: '#e06c75',
+  green: '#98c379',
+  yellow: '#e5c07b',
+  blue: '#61afef',
+  magenta: '#c678dd',
+  cyan: '#56b6c2',
+  white: '#abb2bf',
+  brightBlack: '#5c6370',
+  brightRed: '#ff8b94',
+  brightGreen: '#b5e890',
+  brightYellow: '#ffd68a',
+  brightBlue: '#82c4ff',
+  brightMagenta: '#de9bf0',
+  brightCyan: '#7fd4df',
+  brightWhite: '#f2f4f8',
+};
+
+function decodeBase64(value: string) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+/** 浏览器模式的提示符：只显示项目目录名，避免长路径挤占行宽。 */
+function shellPrompt(cwd: string) {
+  const parts = cwd.split(/[\\/]+/).filter(Boolean);
+  const base = parts.at(-1) ?? cwd;
+  return `\x1b[1m${base}\x1b[0m \x1b[36m$\x1b[0m `;
+}
+
+function describeError(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 去掉 ANSI 控制序列，只用来判断命令是否已经回到提示符。 */
+function stripTerminalControl(text: string) {
+  let out = '';
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code === 27) {
+      const next = text[index + 1];
+      if (next === '[') {
+        index += 2;
+        while (index < text.length) {
+          const token = text.charCodeAt(index);
+          if ((token >= 65 && token <= 90) || (token >= 97 && token <= 122)) {
+            break;
+          }
+          index += 1;
+        }
+      } else if (next === ']') {
+        index += 2;
+        while (
+          index < text.length &&
+          text.charCodeAt(index) !== 7 &&
+          text.charCodeAt(index) !== 27
+        ) {
+          index += 1;
+        }
+      } else {
+        index += 1;
+      }
+      continue;
+    }
+    if (code >= 32 || code === 10 || code === 13) out += text[index];
+  }
+  return out;
+}
+
+function endsAtPrompt(text: string) {
+  const clean = stripTerminalControl(text).trimEnd();
+  const lastLine =
+    clean
+      .split(/[\r\n]+/)
+      .filter(Boolean)
+      .at(-1) ?? '';
+  if (!lastLine) return false;
+  return (
+    /(?:^|\s)PS [^\r\n]*>\s*$/.test(lastLine) || /[>#$%]\s*$/.test(lastLine)
+  );
+}
+
+type TerminalPanelProps = {
+  path: string;
+  name: string;
+  script?: string;
+  active?: boolean;
+  focused?: boolean;
+  closable?: boolean;
+  onClose: () => void;
+  /** 把「往当前终端敲脚本命令」的能力交给终端坞，供复用已有终端时调用 */
+  onRunnerChange?: (run: ((script: string) => void) | null) => void;
+};
+
+export function TerminalPanel({
+  path,
+  name,
+  script,
+  active = true,
+  focused = active,
+  closable = true,
+  onClose,
+  onRunnerChange,
+}: TerminalPanelProps) {
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const onRunnerChangeRef = useRef<
+    (run: ((script: string) => void) | null) => void
+  >(() => {});
+  onRunnerChangeRef.current = onRunnerChange ?? (() => {});
+  const containerRef = useRef<HTMLDivElement>(null);
+  const applySuggestionRef = useRef<(suggestion: TerminalSuggestion) => void>(
+    () => {},
+  );
+  const focusRef = useRef<() => void>(() => {});
+  const stopRef = useRef<() => void>(() => {});
+  // 每次重启递增，effect 随之重建终端与 PTY 会话
+  const [generation, setGeneration] = useState(0);
+  const [suggestions, setSuggestions] = useState<TerminalSuggestion[]>([]);
+  const [activeSuggestion, setActiveSuggestion] = useState(0);
+  const [running, setRunning] = useState(Boolean(script));
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const desktop = isTauriRuntime();
+
+    const term = new Terminal({
+      fontFamily: MONO_FONT,
+      fontSize: 13,
+      lineHeight: 1.25,
+      cursorBlink: true,
+      scrollback: 5000,
+      theme: TERMINAL_THEME,
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(
+      new WebLinksAddon((event, uri) => {
+        event.preventDefault();
+        void open(uri).catch(() => {});
+      }),
+    );
+    term.open(container);
+
+    let disposed = false;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    // ---- 输入行与提示状态 ----
+    let line = '';
+    let cursor = 0;
+    let dirty = false;
+    let busy = false;
+    let history = readTerminalHistory(path);
+    let historyPos = -1;
+    let historyDraft = '';
+    let scriptCommands: string[] = [];
+    let cwd = path;
+    let prompted = false;
+    let atLineStart = true;
+    let suggestionList: TerminalSuggestion[] = [];
+    let suggestionActive = 0;
+    let runningNow = Boolean(script);
+    let scriptActive = Boolean(script);
+    let manager = 'npm';
+    let shellReady = false;
+    let outputTail = '';
+    let pendingScripts: string[] = [];
+    const setRunningState = (next: boolean) => {
+      if (runningNow === next) return;
+      runningNow = next;
+      if (!disposed) setRunning(next);
+    };
+
+    const updateSuggestions = (next: TerminalSuggestion[], active = 0) => {
+      suggestionList = next;
+      suggestionActive = active;
+      setSuggestions(next);
+      setActiveSuggestion(active);
+    };
+
+    const computeSuggestions = (value: string) => {
+      if (!value.trim()) return [] as TerminalSuggestion[];
+      const historyItems: TerminalSuggestion[] = history
+        .slice(0, 20)
+        .map((entry) => ({ value: entry, kind: 'history' }));
+      const scriptItems: TerminalSuggestion[] = scriptCommands.map((entry) => ({
+        value: entry,
+        kind: 'script',
+      }));
+      return filterTerminalSuggestions(value, [
+        ...historyItems,
+        ...scriptItems,
+      ]);
+    };
+
+    const remember = (command: string) => {
+      history = rememberTerminalCommand(path, command, history);
+      historyPos = -1;
+      historyDraft = '';
+    };
+
+    const send = (data: string) => {
+      void ptyWrite(id, data).catch(() => {});
+    };
+
+    // ---- 桌面端：xterm 直连 PTY，本地仅跟踪当前输入行用于提示 ----
+    const refreshDesktopSuggestions = () => {
+      if (dirty) {
+        if (suggestionList.length) updateSuggestions([]);
+        return;
+      }
+      updateSuggestions(computeSuggestions(line));
+    };
+
+    const acceptDesktopSuggestion = (suggestion: TerminalSuggestion) => {
+      if (disposed) return;
+      const value = suggestion.value;
+      const patch =
+        !dirty && value.startsWith(line)
+          ? value.slice(line.length)
+          : `\x15${value}`;
+      line = value;
+      dirty = false;
+      historyPos = -1;
+      updateSuggestions([]);
+      if (patch) send(patch);
+    };
+
+    const handleDesktopInput = (raw: string) => {
+      if (raw.startsWith('\x1b')) {
+        if (raw === '\x1b[A' || raw === '\x1b[B') {
+          if (!dirty && suggestionList.length > 0) {
+            const delta = raw === '\x1b[A' ? -1 : 1;
+            const next =
+              (suggestionActive + delta + suggestionList.length) %
+              suggestionList.length;
+            suggestionActive = next;
+            setActiveSuggestion(next);
+            return;
+          }
+          dirty = true;
+          updateSuggestions([]);
+          send(raw);
+          return;
+        }
+        // 方向键、Home/End、Delete 等会改变光标位置，当前行不再可靠
+        dirty = true;
+        updateSuggestions([]);
+        send(raw);
+        return;
+      }
+
+      if (raw === '\t') {
+        const picked = suggestionList[suggestionActive] ?? suggestionList[0];
+        if (!dirty && picked) {
+          acceptDesktopSuggestion(picked);
+          return;
+        }
+        // 交给 shell 自身补全；补全结果前端不可知，先停止跟踪
+        dirty = true;
+        updateSuggestions([]);
+        send(raw);
+        return;
+      }
+
+      if (raw === '\r' || raw === '\n') {
+        const submitted = dirty || line.trim().length > 0;
+        if (!dirty && line.trim()) remember(line);
+        line = '';
+        dirty = false;
+        historyPos = -1;
+        updateSuggestions([]);
+        send(raw);
+        if (submitted) setRunningState(true);
+        return;
+      }
+
+      if (raw === '\x03' || raw === '\x15') {
+        line = '';
+        dirty = false;
+        historyPos = -1;
+        updateSuggestions([]);
+        send(raw);
+        return;
+      }
+
+      if (raw === '\x7f' || raw === '\b') {
+        if (!dirty) {
+          line = line.slice(0, -1);
+          refreshDesktopSuggestions();
+        }
+        send(raw);
+        return;
+      }
+
+      if (raw === '\x17') {
+        if (!dirty) {
+          line = line.replace(/\S*\s*$/, '');
+          refreshDesktopSuggestions();
+        }
+        send(raw);
+        return;
+      }
+
+      let hasControl = false;
+      for (let index = 0; index < raw.length; index += 1) {
+        const code = raw.charCodeAt(index);
+        if (code < 0x20 || code === 0x7f) {
+          hasControl = true;
+          break;
+        }
+      }
+      if (hasControl) {
+        dirty = true;
+        updateSuggestions([]);
+        send(raw);
+        return;
+      }
+
+      if (!dirty) {
+        line += raw;
+        refreshDesktopSuggestions();
+      }
+      send(raw);
+    };
+
+    // ---- 浏览器：没有 PTY，输入行由前端编辑，整行交给本机服务执行 ----
+    const decoder = new TextDecoder('utf-8');
+    let carryCR = false;
+
+    const writeNormalized = (text: string) => {
+      let out = '';
+      for (let index = 0; index < text.length; index += 1) {
+        const ch = text[index]!;
+        if (ch === '\r') {
+          if (carryCR) out += '\r';
+          carryCR = true;
+        } else if (ch === '\n') {
+          out += '\r\n';
+          carryCR = false;
+        } else {
+          if (carryCR) {
+            out += '\r';
+            carryCR = false;
+          }
+          out += ch;
+        }
+      }
+      if (out) {
+        term.write(out);
+        const last = out[out.length - 1];
+        atLineStart = last === '\n' || last === '\r';
+      }
+    };
+
+    const flushCarryCR = () => {
+      if (carryCR) {
+        term.write('\r');
+        carryCR = false;
+      }
+    };
+
+    const promptText = () => shellPrompt(cwd);
+
+    const redrawLine = () => {
+      term.write(`\r\x1b[K${promptText()}${line}`);
+      const back = line.length - cursor;
+      if (back > 0) term.write(`\x1b[${back}D`);
+      atLineStart = false;
+    };
+
+    const printPrompt = () => {
+      term.write(promptText());
+      atLineStart = false;
+    };
+
+    const refreshBrowserSuggestions = () => {
+      if (busy) {
+        if (suggestionList.length) updateSuggestions([]);
+        return;
+      }
+      updateSuggestions(computeSuggestions(line));
+    };
+
+    const acceptBrowserSuggestion = (suggestion: TerminalSuggestion) => {
+      if (disposed) return;
+      line = suggestion.value;
+      cursor = line.length;
+      historyPos = -1;
+      updateSuggestions([]);
+      redrawLine();
+    };
+
+    const submitBrowserLine = () => {
+      const command = line;
+      term.write('\r\n');
+      atLineStart = true;
+      line = '';
+      cursor = 0;
+      historyPos = -1;
+      updateSuggestions([]);
+      if (!command.trim()) {
+        printPrompt();
+        return;
+      }
+      remember(command);
+      busy = true;
+      setRunningState(true);
+      void ptyWrite(id, `${command}\r`).catch((error: unknown) => {
+        if (disposed) return;
+        busy = false;
+        setRunningState(false);
+        term.write(`\r\n\x1b[31m${describeError(error)}\x1b[0m\r\n`);
+        printPrompt();
+      });
+    };
+
+    const interruptBrowser = () => {
+      if (busy) {
+        term.write('^C\r\n');
+        atLineStart = true;
+        void ptyWrite(id, '\x03').catch(() => {});
+        setRunningState(false);
+        return;
+      }
+      term.write('^C\r\n');
+      atLineStart = true;
+      line = '';
+      cursor = 0;
+      historyPos = -1;
+      updateSuggestions([]);
+      printPrompt();
+    };
+
+    const handleBrowserInput = (raw: string) => {
+      if (raw === '\x1b[A') {
+        if (suggestionList.length > 0) {
+          const next =
+            (suggestionActive - 1 + suggestionList.length) %
+            suggestionList.length;
+          suggestionActive = next;
+          setActiveSuggestion(next);
+          return;
+        }
+        if (busy || !history.length) return;
+        if (historyPos === -1) historyDraft = line;
+        historyPos = Math.min(historyPos + 1, history.length - 1);
+        line = history[historyPos] ?? '';
+        cursor = line.length;
+        redrawLine();
+        updateSuggestions([]);
+        return;
+      }
+
+      if (raw === '\x1b[B') {
+        if (suggestionList.length > 0) {
+          const next = (suggestionActive + 1) % suggestionList.length;
+          suggestionActive = next;
+          setActiveSuggestion(next);
+          return;
+        }
+        if (busy || historyPos === -1) return;
+        historyPos -= 1;
+        line = historyPos === -1 ? historyDraft : (history[historyPos] ?? '');
+        cursor = line.length;
+        redrawLine();
+        return;
+      }
+
+      if (raw === '\x1b[C') {
+        if (!busy && cursor < line.length) {
+          cursor += 1;
+          redrawLine();
+        }
+        return;
+      }
+
+      if (raw === '\x1b[D') {
+        if (!busy && cursor > 0) {
+          cursor -= 1;
+          redrawLine();
+        }
+        return;
+      }
+
+      if (raw.startsWith('\x1b')) return;
+
+      if (raw === '\x03') {
+        interruptBrowser();
+        return;
+      }
+
+      if (raw === '\t') {
+        const picked = suggestionList[suggestionActive] ?? suggestionList[0];
+        if (!busy && picked) acceptBrowserSuggestion(picked);
+        return;
+      }
+
+      if (busy) return;
+
+      for (let index = 0; index < raw.length; index += 1) {
+        const ch = raw[index]!;
+        if (ch === '\r' || ch === '\n') {
+          submitBrowserLine();
+          return;
+        }
+        if (ch === '\x7f' || ch === '\b') {
+          if (cursor > 0) {
+            line = line.slice(0, cursor - 1) + line.slice(cursor);
+            cursor -= 1;
+            redrawLine();
+            refreshBrowserSuggestions();
+          }
+          continue;
+        }
+        if (ch === '\x15') {
+          if (cursor > 0) {
+            line = line.slice(cursor);
+            cursor = 0;
+            redrawLine();
+            refreshBrowserSuggestions();
+          }
+          continue;
+        }
+        if (ch === '\x17') {
+          const before = line.slice(0, cursor).replace(/\S*\s*$/, '');
+          if (before.length !== cursor) {
+            line = before + line.slice(cursor);
+            cursor = before.length;
+            redrawLine();
+            refreshBrowserSuggestions();
+          }
+          continue;
+        }
+        if (ch === '\x0c') {
+          term.clear();
+          redrawLine();
+          continue;
+        }
+        if (ch < ' ') continue;
+        line = line.slice(0, cursor) + ch + line.slice(cursor);
+        cursor += 1;
+        redrawLine();
+        refreshBrowserSuggestions();
+      }
+    };
+
+    // ---- 复用已有终端：像用户一样敲入命令并回车 ----
+    const flushPendingScripts = () => {
+      const queue = pendingScripts;
+      pendingScripts = [];
+      for (const command of queue) send(`${command}\r`);
+    };
+
+    const runScript = (next: string) => {
+      if (disposed) return;
+      const command = `${manager} run ${next}`;
+      if (desktop) {
+        scriptActive = false;
+        if (shellReady) send(`${command}\r`);
+        else pendingScripts.push(command);
+        setRunningState(true);
+        return;
+      }
+      if (busy) {
+        pendingScripts.push(command);
+        return;
+      }
+      line = command;
+      cursor = line.length;
+      redrawLine();
+      submitBrowserLine();
+    };
+    onRunnerChangeRef.current(runScript);
+
+    applySuggestionRef.current = desktop
+      ? acceptDesktopSuggestion
+      : acceptBrowserSuggestion;
+
+    const stopRunning = () => {
+      if (disposed) return;
+      scriptActive = false;
+      pendingScripts = [];
+      if (desktop) {
+        send('\x03');
+        line = '';
+        dirty = false;
+        historyPos = -1;
+        updateSuggestions([]);
+      } else {
+        interruptBrowser();
+      }
+      setRunningState(false);
+    };
+    stopRef.current = stopRunning;
+
+    const onEvent = (event: { type: string; data: string | number }) => {
+      if (disposed) return;
+      if (event.type === 'Data') {
+        const bytes = decodeBase64(String(event.data));
+        if (desktop) {
+          if (bytes.length) {
+            const text = new TextDecoder().decode(bytes);
+            term.write(bytes);
+            outputTail = (outputTail + text).slice(-2000);
+            if (!shellReady && endsAtPrompt(outputTail)) {
+              shellReady = true;
+              flushPendingScripts();
+              return;
+            }
+            if (runningNow && !scriptActive && endsAtPrompt(outputTail)) {
+              setRunningState(false);
+            }
+          }
+          return;
+        }
+        const text = decoder.decode(bytes, { stream: true });
+        if (text) writeNormalized(text);
+        return;
+      }
+      if (event.type === 'Cwd') {
+        cwd = String(event.data);
+        if (!desktop && !prompted) {
+          prompted = true;
+          printPrompt();
+        }
+        return;
+      }
+      if (desktop) {
+        setRunningState(false);
+        term.write(
+          `\r\n\x1b[90m${tRef.current('Project-Terminal-Exited', { code: Number(event.data) })}\x1b[0m\r\n`,
+        );
+        return;
+      }
+      busy = false;
+      setRunningState(false);
+      const tail = decoder.decode();
+      if (tail) writeNormalized(tail);
+      flushCarryCR();
+      if (!atLineStart) term.write('\r\n');
+      printPrompt();
+      if (pendingScripts.length) {
+        const next = pendingScripts.shift();
+        if (next) {
+          line = next;
+          cursor = next.length;
+          redrawLine();
+          submitBrowserLine();
+        }
+      }
+    };
+
+    const fitNow = () => {
+      // 面板隐藏或尺寸为 0 时 fit 会抛错，等下一次 ResizeObserver 再算
+      try {
+        fit.fit();
+      } catch {
+        // ignore
+      }
+    };
+    fitNow();
+    focusRef.current = () => {
+      if (disposed) return;
+      fitNow();
+      term.focus();
+    };
+
+    term.onData((data) => {
+      if (disposed) return;
+      if (desktop) handleDesktopInput(data);
+      else handleBrowserInput(data);
+    });
+    term.onResize(({ cols, rows }) => {
+      void ptyResize(id, cols, rows).catch(() => {});
+    });
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown' || !(event.ctrlKey || event.metaKey)) {
+        return true;
+      }
+      const copy = event.code === 'KeyC' && (event.metaKey || event.shiftKey);
+      if (copy) {
+        const selection = term.getSelection();
+        if (selection) {
+          void navigator.clipboard.writeText(selection).catch(() => {});
+        }
+        return false;
+      }
+      const paste =
+        event.code === 'KeyV' && (event.metaKey || event.shiftKey || !desktop);
+      if (paste) {
+        void navigator.clipboard
+          .readText()
+          .then((text) => {
+            if (!text || disposed) return;
+            if (desktop) send(text);
+            else handleBrowserInput(text);
+          })
+          .catch(() => {});
+        return false;
+      }
+      return true;
+    });
+
+    const resizeObserver = new ResizeObserver(() => fitNow());
+    resizeObserver.observe(container);
+
+    let session: PtySession | null = null;
+    void ptySpawn({
+      id,
+      cwd: path,
+      cols: term.cols,
+      rows: term.rows,
+      script,
+      onEvent,
+    })
+      .then((created) => {
+        session = created;
+        if (created.manager) manager = created.manager;
+        if (disposed) {
+          created.close();
+          void ptyKill(id);
+          return;
+        }
+        if (!desktop && !prompted) {
+          prompted = true;
+          printPrompt();
+        }
+      })
+      .catch((error: unknown) => {
+        if (!disposed) {
+          setRunningState(false);
+          term.write(`\r\n\x1b[31m${describeError(error)}\x1b[0m\r\n`);
+        }
+      });
+
+    void projectScripts(path)
+      .then((list) => {
+        if (disposed) return;
+        scriptCommands = list.flatMap((item) =>
+          item?.name ? [`npm run ${item.name}`, `pnpm run ${item.name}`] : [],
+        );
+        if (line.trim() && (desktop ? !dirty : !busy)) {
+          updateSuggestions(computeSuggestions(line));
+        }
+      })
+      .catch(() => {});
+
+    requestAnimationFrame(() => {
+      if (disposed) return;
+      fitNow();
+      term.focus();
+    });
+
+    return () => {
+      disposed = true;
+      onRunnerChangeRef.current(null);
+      applySuggestionRef.current = () => {};
+      focusRef.current = () => {};
+      stopRef.current = () => {};
+      resizeObserver.disconnect();
+      session?.close();
+      void ptyKill(id);
+      term.dispose();
+    };
+  }, [generation, path, script]);
+
+  useEffect(() => {
+    if (focused) focusRef.current();
+  }, [focused]);
+
+  const kindLabel = (kind: TerminalSuggestion['kind']) =>
+    t(
+      kind === 'history'
+        ? 'Project-Terminal-Suggest-History'
+        : kind === 'script'
+          ? 'Project-Terminal-Suggest-Script'
+          : 'Project-Terminal-Suggest-Command',
+    );
+
+  return (
+    <section
+      className='nvmd-terminal'
+      aria-label={`${t('Project-Terminal')} · ${name}`}
+      data-active={active}
+    >
+      <header className='nvmd-terminal-head'>
+        <span
+          className='nvmd-terminal-path min-w-0 flex-1 truncate font-mono text-[0.625rem]'
+          title={path}
+        >
+          {path}
+        </span>
+        {running && (
+          <Button
+            variant='ghost'
+            size='xs'
+            className='nvmd-terminal-stop'
+            title={t('Project-Terminal-Stop')}
+            aria-label={t('Project-Terminal-Stop')}
+            onClick={() => stopRef.current()}
+          >
+            <Square className='size-3' />
+            {t('Project-Terminal-Stop')}
+          </Button>
+        )}
+        <Button
+          variant='ghost'
+          size='icon-xs'
+          className='nvmd-terminal-icon-btn size-6 shrink-0'
+          title={t('Project-Terminal-Restart')}
+          aria-label={t('Project-Terminal-Restart')}
+          onClick={() => {
+            setRunning(Boolean(script));
+            setGeneration((value) => value + 1);
+          }}
+        >
+          <RotateCcw className='size-3' />
+        </Button>
+        {closable && (
+          <Button
+            variant='ghost'
+            size='icon-xs'
+            className='nvmd-terminal-icon-btn size-6 shrink-0'
+            title={t('Project-Terminal-Close')}
+            aria-label={t('Project-Terminal-Close')}
+            onClick={onClose}
+          >
+            <X className='size-3.5' />
+          </Button>
+        )}
+      </header>
+      <div ref={containerRef} className='nvmd-terminal-body' />
+      {suggestions.length > 0 && (
+        <div
+          className='nvmd-terminal-suggest'
+          role='listbox'
+          aria-label={t('Project-Terminal-Suggest')}
+        >
+          <div className='nvmd-terminal-suggest-list'>
+            {suggestions.map((item, index) => (
+              <button
+                key={`${item.kind}:${item.value}`}
+                type='button'
+                role='option'
+                aria-selected={index === activeSuggestion}
+                data-active={index === activeSuggestion}
+                className='nvmd-terminal-suggest-item'
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => applySuggestionRef.current(item)}
+              >
+                <span className='min-w-0 flex-1 truncate font-mono text-xs'>
+                  {item.value}
+                </span>
+                <span className='shrink-0 text-[0.625rem] text-muted-foreground'>
+                  {kindLabel(item.kind)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className='nvmd-terminal-suggest-hint'>
+            {t('Project-Terminal-Suggest-Hint')}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

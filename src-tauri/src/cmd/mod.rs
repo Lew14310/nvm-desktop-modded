@@ -18,6 +18,8 @@ pub mod node;
 pub mod novel;
 pub mod pnpm;
 pub mod project;
+pub mod pty;
+pub mod pty_web;
 pub mod setting;
 pub mod tools;
 

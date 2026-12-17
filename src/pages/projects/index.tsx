@@ -1,4 +1,5 @@
 import { GlobalEnvironment } from '@/components/global-environment';
+import { useTerminalDock } from '@/components/terminal-dock';
 import { WorkspaceRemoveDialog } from '@/components/workspace-remove-dialog';
 import { workspaceStyles } from '@/components/workspace-layout';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -108,6 +109,7 @@ function ProjectCard({
   onOpenDir,
   onOpenVSCode,
   onOpenWebStorm,
+  onOpenTerminal,
   onRemove,
 }: {
   project: Nvmd.Project;
@@ -119,6 +121,7 @@ function ProjectCard({
   onOpenDir: () => void;
   onOpenVSCode: () => void;
   onOpenWebStorm: () => void;
+  onOpenTerminal: (script?: string) => void;
   onRemove: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -150,8 +153,8 @@ function ProjectCard({
       .finally(() => setScriptsLoading(false));
   };
 
-  const openInTerminal = (script?: string) => {
-    openProjectTerminal(project.path, script).catch(() => {
+  const openExternalTerminal = () => {
+    openProjectTerminal(project.path).catch(() => {
       toast.error(t('Project-Terminal-Failed'));
     });
   };
@@ -369,9 +372,13 @@ function ProjectCard({
             align='end'
             className='max-h-80 w-72 overflow-y-auto rounded-xl p-1.5'
           >
-            <DropdownMenuItem onClick={() => openInTerminal()}>
+            <DropdownMenuItem onClick={() => onOpenTerminal()}>
               <Terminal className='text-muted-foreground' />
               {t('Project-Terminal-Open')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={openExternalTerminal}>
+              <Terminal className='text-muted-foreground' />
+              {t('Project-Terminal-External')}
             </DropdownMenuItem>
 
             {scriptsLoading ? (
@@ -388,7 +395,7 @@ function ProjectCard({
                 {scripts.map((item) => (
                   <DropdownMenuItem
                     key={item.name}
-                    onClick={() => openInTerminal(item.name)}
+                    onClick={() => onOpenTerminal(item.name)}
                     className='flex-col items-start gap-0.5'
                   >
                     <span className='font-mono text-xs'>{item.name}</span>
@@ -424,6 +431,7 @@ export const Component: React.FC = () => {
   const [copiedPath, copyPath] = useCopyToClipboard();
   const { settings } = useAppContext();
   const { directory } = settings;
+  const { openTerminal: openTerminalTab } = useTerminalDock();
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -664,6 +672,14 @@ export const Component: React.FC = () => {
     reorderRow(from, to);
   };
 
+  const openTerminal = (project: Nvmd.Project, script?: string) => {
+    openTerminalTab({
+      path: project.path,
+      name: displayName(project),
+      script,
+    });
+  };
+
   const versionControl = (project: Nvmd.Project) => (
     <Select
       items={[
@@ -771,6 +787,7 @@ export const Component: React.FC = () => {
                       onOpenDir={() => onOpenDir(project.path)}
                       onOpenVSCode={() => onOpenVSCode(project.path)}
                       onOpenWebStorm={() => onOpenWebStorm(project.path)}
+                      onOpenTerminal={(script) => openTerminal(project, script)}
                       onRemove={() => onRemove(project)}
                     />
                   ))}

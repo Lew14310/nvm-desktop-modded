@@ -6,7 +6,7 @@
  * 这类英文习惯词命中。
  */
 /** 命令只在某个平台成立时标注；不写即跨平台 */
-export type CommandPlatform = 'win' | 'mac';
+type CommandPlatform = 'win' | 'mac';
 
 export type CommandItem = {
   /** 实际要执行的命令；点整行复制这一条 */
@@ -1018,15 +1018,6 @@ export const COMMAND_SECTIONS: CommandSection[] = [
     ],
   },
 ];
-
-/** 全部条目拍平，供跨 tab 搜索 */
-export function flattenCommands(sections: CommandSection[]) {
-  return sections.flatMap((section) =>
-    section.groups.flatMap((group) =>
-      group.items.map((item) => ({ ...item, section, group: group.title })),
-    ),
-  );
-}
 
 /** 平台在搜索里的展开写法，`win` 也要能被 `windows` 命中 */
 function platformWords(platform?: CommandPlatform) {

@@ -19,7 +19,7 @@ export interface RegexPreset {
   };
 }
 
-export type RegexCategory =
+type RegexCategory =
   | '验证类'
   | '提取类'
   | '替换类'
@@ -30,7 +30,7 @@ export type RegexCategory =
   | '常用表单'
   | '浏览器UA'
   | 'HTML相关';
-export const REGEX_CATEGORIES: RegexCategory[] = [
+const REGEX_CATEGORIES: RegexCategory[] = [
   '验证类',
   '提取类',
   '替换类',

@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { cn } from '@/lib/utils';
 
-export type WebStormLogoProps = React.ComponentProps<'svg'>;
+type WebStormLogoProps = React.ComponentProps<'svg'>;
 
 /**
  * Brand-colored WebStorm mark. Kept in full color (unlike `VsCodeLogo`) because

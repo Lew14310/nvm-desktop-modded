@@ -83,7 +83,7 @@ export const QR_ERROR_LEVELS: {
   { id: 'H', label: 'Qr-Ecc-H', hint: '30%' },
 ];
 
-export interface QrSvgOptions {
+interface QrSvgOptions {
   text: string;
   /** 输出 SVG 的 width/height，只影响默认显示尺寸，viewBox 保持模块坐标 */
   size: number;
@@ -170,7 +170,7 @@ export function svgToDataUri(svg: string): string {
  * jsbarcode 是 `createElementNS` 建的节点，`outerHTML` 不保证带 xmlns，
  * 缺了它单独打开这个文件就是一片白。
  */
-export function serializeSvgElement(element: SVGSVGElement): string {
+function serializeSvgElement(element: SVGSVGElement): string {
   const clone = element.cloneNode(true) as SVGSVGElement;
   if (!clone.getAttribute('xmlns')) {
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -188,7 +188,7 @@ type JsBarcodeCallable = (
  * jsbarcode 是 `export =` 的 CJS 包，项目没开 esModuleInterop，
  * 默认导入过不了类型检查，只能动态 import 后自己挑 default。
  */
-export async function loadJsBarcode(): Promise<JsBarcodeCallable> {
+async function loadJsBarcode(): Promise<JsBarcodeCallable> {
   const loaded: unknown = await import('jsbarcode');
   const resolved = loaded as
     | JsBarcodeCallable
@@ -198,7 +198,7 @@ export async function loadJsBarcode(): Promise<JsBarcodeCallable> {
   throw new Error('JsBarcode 加载失败');
 }
 
-export interface BarcodeOptions {
+interface BarcodeOptions {
   format: BarcodeFormat['id'];
   lineColor: string;
   background: string;

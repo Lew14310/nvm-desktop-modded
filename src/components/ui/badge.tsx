@@ -48,4 +48,6 @@ function Badge({
   });
 }
 
-export { Badge, badgeVariants };
+export {
+  Badge,
+};

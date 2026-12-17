@@ -1,5 +1,5 @@
 /** v3.2 强调色：5 套，由 html[data-accent] 驱动 design.css 里的 --nv-accent-* 变量 */
-export const ACCENTS = [
+const ACCENTS = [
   'amber',
   'indigo',
   'emerald',
@@ -8,8 +8,8 @@ export const ACCENTS = [
 ] as const;
 export type Accent = (typeof ACCENTS)[number];
 
-export const DEFAULT_ACCENT: Accent = 'amber';
-export const ACCENT_STORAGE_KEY = 'nvmd-ui-theme';
+const DEFAULT_ACCENT: Accent = 'amber';
+const ACCENT_STORAGE_KEY = 'nvmd-ui-theme';
 
 /** 旧版 16 套强调色 / 整页主题名 → 新版 5 套强调色 */
 const LEGACY_MAP: Record<string, Accent> = {

@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.7.2';
+export const VERSION = 'v3.8.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,70 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.0',
+          date: '2026-12-17',
+          summary:
+            '终端搬进应用内：项目页的终端与脚本运行改为底部终端坞内嵌运行，支持多标签、脚本复用、命令提示与复制粘贴；同步清理了大量无用组件、样式与依赖。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '项目页内嵌终端：xterm.js 搭配 Rust 本地 PTY，终端坞默认隐藏、点击右下角角标展开，支持多标签与折叠，本地终端和各项目各自保留会话',
+                '终端支持复制粘贴、窗口自适应、重新启动、退出运行与进程退出提示',
+                '内嵌终端支持 ANSI 彩色输出、粗体/下划线与进度条等样式，浏览器预览与打包版内置首页终端同样带颜色',
+                '点项目脚本复用同一项目的终端标签，直接向当前终端敲入命令并回车执行；保留在外部终端打开的入口',
+                '终端命令提示结合命令历史与 package.json 脚本，支持 Tab 补全、上下键选择与点击填入',
+                '浏览器预览与打包版内置浏览器首页同样支持内嵌终端',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '提示符识别与初始脚本输入适配 Windows ConPTY，退出或重启应用时自动结束全部终端会话',
+                '终端与项目共用同一套 Node PATH 与包管理器识别',
+              ],
+            },
+            {
+              tag: '变更',
+              items: [
+                '清理 33 个无引用组件、样式和资源文件，移除 8 个未使用依赖',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v3.8.0',
+          date: '2026-12-17',
+          summary:
+            'The terminal moves inside the app: opening a terminal or running a script from Projects now runs in the bottom terminal dock with tabs, script reuse, command suggestions and copy/paste; dead components, styles and dependencies are cleaned up along the way.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Embedded terminal on Projects: xterm.js backed by a local Rust PTY, hidden by default and opened from a bottom-right corner badge, with tabs, collapse and a separate session per project plus a local terminal',
+                'Copy/paste, auto resize, restart, stop running and process exit notices',
+                'Embedded terminal renders ANSI colors, bold/underline and progress bars, including in browser preview and the packaged built-in browser homepage',
+                'Running a project script reuses that project\'s terminal tab, typing the command into the current terminal and pressing Enter; an open-in-external-terminal action stays available',
+                'Command suggestions from history and package.json scripts, with Tab completion, arrow keys and click to fill',
+                'Embedded terminal also works in browser preview and the packaged built-in browser homepage',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Prompt detection and initial script input handle Windows ConPTY, and every terminal session is closed when quitting or restarting the app',
+                'Terminals share the same Node PATH and package manager detection as projects',
+              ],
+            },
+            {
+              tag: 'Changed',
+              items: [
+                'Removed 33 unreferenced components, styles and assets plus 8 unused dependencies',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.2',
           date: '2026-12-16',

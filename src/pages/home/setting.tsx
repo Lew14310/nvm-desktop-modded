@@ -144,7 +144,7 @@ const DefMirrors = [
 
 // Built-in defaults for the download / API endpoints. Mirrors the Rust
 // `DEFAULT_*` constants so the UI can offer an obvious "reset" value.
-export const DefaultEndpoints = {
+const DefaultEndpoints = {
   mirror: 'https://nodejs.org/dist',
   jdkApi: 'https://api.foojay.io/disco/v3.0',
   githubApi: 'https://api.github.com',
@@ -255,7 +255,7 @@ export default SettingPage;
  * 内容体：抽屉里和独立页面里共用同一份实现。
  * 上层决定是否加外壳（Drawer）以及滚动容器。
  */
-export function SettingBody({ onSaved }: { onSaved?: () => void }) {
+function SettingBody({ onSaved }: { onSaved?: () => void }) {
   const [loading, setLoading] = useState<boolean>(false);
   const [dataDirInfo, setDataDirInfo] = useState<Nvmd.DataDirInfo | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('');

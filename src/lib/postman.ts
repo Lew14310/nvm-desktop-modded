@@ -11,7 +11,7 @@ export const HTTP_METHODS = [
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 /** 这些方法才带请求体，其余方法把 Body 面板收起 */
-export const BODY_METHODS: HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE'];
+const BODY_METHODS: HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
 export function methodHasBody(method: HttpMethod): boolean {
   return BODY_METHODS.includes(method);
@@ -39,10 +39,6 @@ export function blankRow(rows: KeyValueRow[]): KeyValueRow[] {
   return [...rows, createRow()];
 }
 
-export function isRowEmpty(row: KeyValueRow): boolean {
-  return !row.key.trim() && !row.value.trim();
-}
-
 /** 只留真正会发出去的键值对（空 key 一律丢掉） */
 export function activePairs(rows: KeyValueRow[]): [string, string][] {
   return rows
@@ -58,7 +54,7 @@ const safeDecode = (value: string): string => {
   }
 };
 
-export interface UrlParts {
+interface UrlParts {
   /** 问号之前的部分，可能不含协议 */
   base: string;
   params: [string, string][];
@@ -112,7 +108,7 @@ export function paramsToJson(rows: KeyValueRow[]): string {
   return JSON.stringify(object, null, 2);
 }
 
-export interface JsonRowsResult {
+interface JsonRowsResult {
   rows: KeyValueRow[];
   error: string | null;
 }
@@ -194,7 +190,7 @@ export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(2)} s`;
 }
 
-export type StatusTone = 'info' | 'success' | 'redirect' | 'client' | 'server';
+type StatusTone = 'info' | 'success' | 'redirect' | 'client' | 'server';
 
 export function statusTone(status: number): StatusTone {
   if (status >= 500) return 'server';
@@ -232,13 +228,6 @@ export function headerValue(headers: [string, string][], name: string): string {
   const target = name.toLowerCase();
   const found = headers.find(([key]) => key.toLowerCase() === target);
   return found ? found[1] : '';
-}
-
-export interface RequestPreview {
-  method: HttpMethod;
-  url: string;
-  headers: [string, string][];
-  body: string;
 }
 
 /**

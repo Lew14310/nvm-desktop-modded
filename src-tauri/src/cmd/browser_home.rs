@@ -170,7 +170,7 @@ fn worker_online() -> bool {
 }
 
 /// 只接受本机页面与桌面端窗口的跨域调用，挡住外站页面顺手打 localhost
-fn origin_allowed(origin: Option<&str>) -> bool {
+pub(crate) fn origin_allowed(origin: Option<&str>) -> bool {
     let Some(origin) = origin else {
         return true;
     };
@@ -188,7 +188,7 @@ fn origin_allowed(origin: Option<&str>) -> bool {
         || lower.starts_with("tauri://localhost")
 }
 
-fn json_resp(status: u16, body: &Value) -> Response {
+pub(crate) fn json_resp(status: u16, body: &Value) -> Response {
     let mut res = warp::reply::json(body).into_response();
     *res.status_mut() =
         StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
@@ -202,7 +202,7 @@ fn text_resp(status: u16, text: &'static str) -> Response {
     res
 }
 
-fn json_body() -> impl Filter<Extract = (Value,), Error = warp::Rejection> + Clone {
+pub(crate) fn json_body() -> impl Filter<Extract = (Value,), Error = warp::Rejection> + Clone {
     warp::body::content_length_limit(MAX_BODY as u64)
         .and(warp::body::bytes())
         .map(|bytes: warp::hyper::body::Bytes| {
@@ -686,6 +686,8 @@ fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + C
         .and(warp::header::optional::<String>("origin"))
         .and(range.clone())
         .and_then(handle_file);
+    // 浏览器内嵌终端（打包版没有 Vite 预览插件，这里补齐同一套 /__nvmd__/pty/* 协议）
+    let pty = super::pty_web::routes();
     // 静态文件兜底：未知路径由 asset_resolver 回退到 index.html
     let static_files = warp::get()
         .and(warp::path::tail())
@@ -716,6 +718,7 @@ fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + C
         .or(bridge_events)
         .or(invoke)
         .or(file)
+        .or(pty)
         .or(static_files)
         .with(cors)
 }

@@ -278,8 +278,6 @@ export {
   DrawerFooter,
   DrawerHeader,
   DrawerHandle,
-  DrawerOverlay,
-  DrawerPortal,
   DrawerTitle,
   DrawerTrigger,
 };

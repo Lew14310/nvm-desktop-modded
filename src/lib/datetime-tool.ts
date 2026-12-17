@@ -5,7 +5,7 @@
  * 这样夏令时和历史时区规则都是对的；只有用户显式选「手动偏移」时才走固定偏移。
  */
 
-export interface ParsedTime {
+interface ParsedTime {
   timestamp: number;
   /** 识别出来的格式名，i18n key 由调用方决定是否翻译 */
   kind:
@@ -19,7 +19,7 @@ export interface ParsedTime {
     | 'native';
 }
 
-export interface TimeZoneOption {
+interface TimeZoneOption {
   id: string;
   city: string;
   /** 展示用偏移，例如 GMT+8、GMT-3:30 */
@@ -201,7 +201,7 @@ export const parseTime = (
   throw new Error('Time-Err-Format');
 };
 
-export interface TimestampEntry {
+interface TimestampEntry {
   /** i18n key */
   key: string;
   value: string;
@@ -263,7 +263,7 @@ export const timestampEntries = (
 /* 时间计算                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface Duration {
+interface Duration {
   milliseconds: number;
   seconds: number;
   minutes: number;
@@ -362,7 +362,7 @@ export const shiftTime = (
 /* 批量转换                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface BatchRow {
+interface BatchRow {
   input: string;
   timestamp: number | null;
   error: string | null;

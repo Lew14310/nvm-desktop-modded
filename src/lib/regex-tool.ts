@@ -6,11 +6,11 @@
  */
 
 /** 参与高亮的文本长度上限，超出就直接拒绝跑 */
-export const MAX_REGEX_TEXT = 200_000;
+const MAX_REGEX_TEXT = 200_000;
 /** 单次最多收集的匹配数，超了标 truncated */
 export const MAX_REGEX_MATCHES = 2_000;
 
-export interface RegexMatch {
+interface RegexMatch {
   /** 匹配起点（含） */
   index: number;
   /** 匹配终点（不含） */
@@ -22,13 +22,13 @@ export interface RegexMatch {
   named: Record<string, string | undefined>;
 }
 
-export interface RegexSegment {
+interface RegexSegment {
   text: string;
   /** 命中第几个匹配；null 表示普通文本 */
   matchIndex: number | null;
 }
 
-export interface RegexRunResult {
+interface RegexRunResult {
   /** 编译/运行错误，有值时 matches 为空 */
   error: string | null;
   matches: RegexMatch[];
@@ -67,7 +67,7 @@ export function normalizeFlags(value: string): string {
     .join('');
 }
 
-export interface CompiledRegex {
+interface CompiledRegex {
   regex: RegExp | null;
   error: string | null;
 }

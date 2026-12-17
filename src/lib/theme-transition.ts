@@ -70,10 +70,6 @@ export function isThemeSwitchInFlight() {
   return switchesInFlight > 0;
 }
 
-export function getLastThemeAnimationLabel() {
-  return lastLabel;
-}
-
 function drawThemeAnimation(accentOnly: boolean): {
   options: ThemeAnimationOptions;
   label: string;
@@ -155,7 +151,7 @@ if (typeof document !== 'undefined') {
   );
 }
 
-export function getLastThemeTrigger(): RectProvider | null {
+function getLastThemeTrigger(): RectProvider | null {
   if (lastTrigger instanceof Element && lastTrigger.isConnected) {
     return lastTrigger;
   }
@@ -178,7 +174,7 @@ function flashThemeTransition() {
   }, 480);
 }
 
-export type ThemeSwitchTarget = {
+type ThemeSwitchTarget = {
   trigger?: RectProvider | Element | null;
   accentOnly?: boolean;
   nextIsDark?: boolean;

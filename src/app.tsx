@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AppProvider } from '@/app-context';
+import { TerminalDockProvider } from '@/components/terminal-dock';
 import { usePanelMotion } from '@/hooks/use-panel-motion';
 import { checkForUpdatesInBackground } from '@/lib/update';
 import { router } from '@/routes';
@@ -41,7 +42,9 @@ export default function App({
     <AppProvider settings={settings} sysTheme={sysTheme}>
       <TooltipProvider delay={200}>
         <InstallTasksProvider>
-          <RouterProvider router={router} />
+          <TerminalDockProvider>
+            <RouterProvider router={router} />
+          </TerminalDockProvider>
         </InstallTasksProvider>
       </TooltipProvider>
       {/* 提示：底部居中胶囊，1.8 秒自动消失（见设计稿 .toast） */}

@@ -3,8 +3,6 @@
 @import 'shadcn/tailwind.css';
 
 @import './base-color.css';
-@import './theme.css';
-@import './full-theme.css';
 @import './design.css';
 @import './radius.css';
 @import './surfaces.css';

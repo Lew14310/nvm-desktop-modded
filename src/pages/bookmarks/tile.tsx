@@ -26,7 +26,7 @@ export function leafName(folder: string) {
   return folder.split('/').filter(Boolean).pop() || folder;
 }
 
-export function glyphText(
+function glyphText(
   item: Pick<Nvmd.Bookmark, 'iconText' | 'title' | 'url'>,
 ) {
   const raw = (item.iconText || item.title || hostOf(item.url)).trim();

@@ -32,7 +32,7 @@ export type ConversionId =
   | 'stringUnescape'
   | 'gzipDecode';
 
-export interface ConversionOption {
+interface ConversionOption {
   id: ConversionId;
   side: ConversionSide;
   /** i18n key */
@@ -179,7 +179,7 @@ export const CONVERSIONS: ConversionOption[] = [
   },
 ];
 
-export interface UrlDetail {
+interface UrlDetail {
   url: string;
   protocol: string;
   hostname: string;
@@ -268,7 +268,7 @@ export const tolerantUrlDecode = (input: string): string => {
 };
 
 /** 解出来像 JSON 就自动缩进，省得再手动格式化 */
-export const prettifyJson = (text: string): string => {
+const prettifyJson = (text: string): string => {
   const trimmed = text.trim();
   if (!/^[{[]/.test(trimmed)) return text;
   try {

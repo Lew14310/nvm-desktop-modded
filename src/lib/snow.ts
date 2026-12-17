@@ -19,7 +19,7 @@ export const SNOW_CHANGED = 'nvmd-snow-change';
 export type SnowShape = 'dot' | 'star' | 'flake' | 'text';
 export type SnowTone = 'solid' | 'rainbow' | 'gradient';
 
-export type SnowState = {
+type SnowState = {
   enabled: boolean;
   /** 粒子数倍率（%）：30 很淡，250 像暴雪 */
   density: number;

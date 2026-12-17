@@ -12,7 +12,7 @@
 
 /* ------------------------------ JSON 对比 ------------------------------ */
 
-export type DiffOp = 'add' | 'remove' | 'replace';
+type DiffOp = 'add' | 'remove' | 'replace';
 
 export interface DiffEntry {
   op: DiffOp;
@@ -326,7 +326,7 @@ export function renderJsonLines(value: unknown): JsonLine[] {
 
 const MAX_PREVIEW = 180;
 
-export function stringifyValue(value: unknown): string {
+function stringifyValue(value: unknown): string {
   if (typeof value === 'string') return value;
   try {
     return JSON.stringify(value) ?? '';

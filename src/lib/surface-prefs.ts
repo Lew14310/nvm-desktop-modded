@@ -14,9 +14,9 @@ const VERSION_KEY = 'nvmd.background.defaultsVersion';
 export const SURFACE_CHANGED = 'nvmd-surface-change';
 
 /** 面板完全透明、卡片一层薄玻璃 */
-export const DEFAULT_PANEL_ALPHA = 0;
-export const DEFAULT_CARD_ALPHA = 40;
-export const DEFAULT_BLUR = 0;
+const DEFAULT_PANEL_ALPHA = 0;
+const DEFAULT_CARD_ALPHA = 40;
+const DEFAULT_BLUR = 0;
 
 const read = (key: string, fallback: string) => {
   try {
@@ -40,7 +40,7 @@ const write = (key: string, value: string) => {
 const clamp = (value: number, max = 100) =>
   Math.min(max, Math.max(0, Number.isFinite(value) ? value : 0));
 
-export type SurfaceState = {
+type SurfaceState = {
   panelAlpha: number;
   cardAlpha: number;
   blur: number;

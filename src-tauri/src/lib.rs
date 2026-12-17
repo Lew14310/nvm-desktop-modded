@@ -144,6 +144,12 @@ pub fn run() {
             cmd::project::open_with_webstorm,
             cmd::project::project_scripts,
             cmd::project::open_project_terminal,
+            // embedded terminal (PTY)
+            cmd::pty::pty_spawn,
+            cmd::pty::pty_home,
+            cmd::pty::pty_write,
+            cmd::pty::pty_resize,
+            cmd::pty::pty_kill,
             // git cloud projects
             cmd::git::git_status,
             cmd::git::git_config_get,

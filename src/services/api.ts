@@ -13,27 +13,6 @@ export function getCurrent() {
 }
 
 /**
- * @description Closes the webview.
- * @return {Promise<void>} A promise indicating the success or failure of the operation.
- */
-export function windowClose() {
-  return getCurrent().close();
-}
-
-/**
- * @description Minimizes the window.
- *
- * @returns {Promise<void>} A promise indicating the success or failure of the operation.
- */
-export function windowMinimize() {
-  return getCurrent().minimize();
-}
-
-export function setWindowFocus() {
-  return getCurrent().setFocus();
-}
-
-/**
  * @description Gets the window's current theme.
  *
  * #### Platform-specific
@@ -42,7 +21,7 @@ export function setWindowFocus() {
  *
  * @returns {Promise<Theme>} The window theme: `light` or `dark`.
  */
-export function getSystemCurrentTheme() {
+function getSystemCurrentTheme() {
   return getCurrent().theme() as Promise<SystemTheme>;
 }
 

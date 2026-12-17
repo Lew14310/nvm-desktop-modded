@@ -15,7 +15,7 @@ export interface SearchEngine {
 const LIST_KEY = 'nvmd.bookmarks.engines';
 const ACTIVE_KEY = 'nvmd.bookmarks.engine';
 
-export const DEFAULT_ENGINES: SearchEngine[] = [
+const DEFAULT_ENGINES: SearchEngine[] = [
   {
     id: 'baidu',
     name: '百度',
