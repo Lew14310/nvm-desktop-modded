@@ -36,6 +36,7 @@ import {
   RotateCcw,
   Rows2,
   Search,
+  Settings,
   SquareTerminal,
   Trash2,
   Undo2,
@@ -91,6 +92,18 @@ import {
   type NewEntryTemplate,
   type SortMode,
 } from '@/lib/web-ide-files';
+import {
+  DEFAULT_EDITOR_PREFS,
+  EDITOR_FONT_SIZE_RANGE,
+  EDITOR_LINE_HEIGHT_RANGE,
+  EDITOR_TAB_SIZES,
+  editorOptionsForPrefs,
+  isDefaultEditorPrefs,
+  normalizeEditorPrefs,
+  readEditorPrefs,
+  writeEditorPrefs,
+  type EditorPrefs,
+} from '@/lib/web-ide-settings';
 import { replaceAllMatches, replaceFirstInLine } from '@/lib/web-ide-search';
 import {
   webIdeCopy,
@@ -132,36 +145,24 @@ type CodeEditor = MonacoNs.editor.IStandaloneCodeEditor;
 type TextModel = MonacoNs.editor.ITextModel;
 type ViewState = MonacoNs.editor.ICodeEditorViewState;
 
-/** 主编辑器 / 拆分编辑器共用的 Monaco 选项：字体连字 + 对齐 VS Code 的操作习惯 */
+/** 主编辑器 / 拆分编辑器共用的固定 Monaco 选项；字号 / 行高等可调项来自设置面板 */
 const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
   {
     automaticLayout: true,
-    fontSize: 13,
-    lineHeight: 20,
+    // 缩进宽度由设置面板统一控制，不按文件内容自动改写
+    detectIndentation: false,
     // 随包内置 Maple Mono（连字字体），没命中时回落 JetBrains Mono
     fontFamily:
       "'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-    fontLigatures: true,
-    minimap: { enabled: false },
     scrollBeyondLastLine: false,
-    smoothScrolling: true,
     cursorBlinking: 'smooth',
-    cursorSmoothCaretAnimation: 'on',
     padding: { top: 12, bottom: 16 },
-    tabSize: 2,
-    renderLineHighlight: 'all',
     fixedOverflowWidgets: true,
-    bracketPairColorization: { enabled: true },
     guides: { bracketPairs: true, indentation: true },
-    stickyScroll: { enabled: true },
     hideCursorInOverviewRuler: true,
     overviewRulerBorder: false,
-    // VS Code 默认操作习惯：Alt 点选加光标、Tab 接受补全、触发字符自动出建议、回车接受
+    // VS Code 默认操作习惯：Alt 点选加光标
     multiCursorModifier: 'alt',
-    tabCompletion: 'on',
-    suggestOnTriggerCharacters: true,
-    acceptSuggestionOnEnter: 'on',
-    quickSuggestions: { other: true, comments: false, strings: true },
     wordBasedSuggestions: 'currentDocument',
     parameterHints: { enabled: true },
     formatOnPaste: true,
@@ -348,7 +349,7 @@ function diffLineKind(line: string): string {
 
 type RowAction = 'new-file' | 'rename' | 'delete';
 
-type ActivityId = 'explorer' | 'source' | 'search' | 'plugins';
+type ActivityId = 'explorer' | 'source' | 'search' | 'plugins' | 'settings';
 
 /** explorer 的排序方式与是否显示 node_modules 等忽略目录，落 localStorage */
 const EXPLORER_PREFS_KEY = 'nvmd.ide.explorer-prefs';
@@ -806,11 +807,19 @@ const ACTIVITIES: {
   id: ActivityId;
   icon: typeof Files;
   labelKey: string;
+  /** 固定在竖条底部（设置入口） */
+  bottom?: boolean;
 }[] = [
   { id: 'explorer', icon: Files, labelKey: 'WebIde-Activity-Explorer' },
   { id: 'source', icon: GitCommitHorizontal, labelKey: 'WebIde-Activity-Git' },
   { id: 'search', icon: Search, labelKey: 'WebIde-Activity-Search' },
   { id: 'plugins', icon: Puzzle, labelKey: 'WebIde-Activity-Plugins' },
+  {
+    id: 'settings',
+    icon: Settings,
+    labelKey: 'WebIde-Activity-Settings',
+    bottom: true,
+  },
 ];
 
 const FOLDER_TEMPLATE =
@@ -828,6 +837,78 @@ const glyphSpacer = (
   <span className='nvmd-ide-menu-glyph-space' aria-hidden='true' />
 );
 
+/** 设置面板：开关行 */
+function SettingToggle({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className='nvmd-ide-setting' title={hint}>
+      <span className='nvmd-ide-setting-label'>{label}</span>
+      <button
+        type='button'
+        role='switch'
+        aria-checked={checked}
+        aria-label={label}
+        className={cn('nvmd-ide-switch', checked && 'is-on')}
+        onClick={() => onChange(!checked)}
+      >
+        <span className='nvmd-ide-switch-thumb' aria-hidden='true' />
+      </button>
+    </div>
+  );
+}
+
+/** 设置面板：滑杆行（数值 + 范围滑杆） */
+function SettingRange({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  unit,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  min: number;
+  max: number;
+  unit?: string;
+  onChange: (next: number) => void;
+}) {
+  const percent = ((value - min) / Math.max(1, max - min)) * 100;
+  return (
+    <label className='nvmd-ide-setting nvmd-ide-setting--range' title={hint}>
+      <span className='nvmd-ide-setting-row'>
+        <span className='nvmd-ide-setting-label'>{label}</span>
+        <span className='nvmd-ide-setting-value'>
+          {value}
+          {unit}
+        </span>
+      </span>
+      <input
+        type='range'
+        className='nvmd-ide-range'
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        aria-label={label}
+        style={{ '--fill': `${percent}%` } as CSSProperties}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </label>
+  );
+}
+
 export function WebIdeWorkspace({ root }: { root: string }) {
   const { t } = useTranslation();
   const { collapsed, setCollapsed } = useTerminalDockLayout();
@@ -844,6 +925,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
   const [dark, setDark] = useState(() => isDarkTheme());
   const [activity, setActivity] = useState<ActivityId>('explorer');
+  const [editorPrefs, setEditorPrefs] = useState<EditorPrefs>(readEditorPrefs);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
@@ -937,6 +1019,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   // 关闭拆分窗格后待释放的 model 路径（等第二编辑器先卸载再销毁 model）
   const pendingSplitDisposeRef = useRef<string | null>(null);
   const sideWidthRef = useRef(sideWidth);
+  const editorPrefsRef = useRef(editorPrefs);
+  editorPrefsRef.current = editorPrefs;
   // 分隔线上次按下的时间：pointerdown 里 preventDefault 会让浏览器不再派发 dblclick，
   // 所以「双击还原默认宽度」自己按两次按下的间隔判断
   const sideDownAtRef = useRef(0);
@@ -1392,6 +1476,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     placeholderRef.current = placeholder;
     const editor = monaco.editor.create(container, {
       ...IDE_EDITOR_OPTIONS,
+      ...editorOptionsForPrefs(editorPrefsRef.current),
       model: placeholder,
       theme: ideThemeName(isDarkTheme()),
     });
@@ -1430,6 +1515,20 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     const monaco = setupMonaco();
     monaco.editor.setTheme(ideThemeName(dark));
   }, [dark]);
+
+  // 编辑器设置变化：同步到主编辑器 / 拆分编辑器 / 已打开的 model（缩进宽度属于 model 选项），并落 localStorage
+  useEffect(() => {
+    const options = editorOptionsForPrefs(editorPrefs);
+    editorRef.current?.updateOptions(options);
+    splitEditorRef.current?.updateOptions(options);
+    for (const model of modelsRef.current.values()) {
+      model.updateOptions({
+        tabSize: editorPrefs.tabSize,
+        insertSpaces: true,
+      });
+    }
+    writeEditorPrefs(editorPrefs);
+  }, [editorPrefs]);
 
   // 切换激活文件：记住旧文件的滚动 / 光标，挂上新模型并恢复它自己的
   useEffect(() => {
@@ -1486,6 +1585,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     if (!editor) {
       editor = monaco.editor.create(container, {
         ...IDE_EDITOR_OPTIONS,
+        ...editorOptionsForPrefs(editorPrefsRef.current),
         model: placeholderRef.current,
         theme: ideThemeName(isDarkTheme()),
       });
@@ -2222,6 +2322,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const stale = monaco.editor.getModel(uri);
       if (stale) stale.dispose();
       const model = monaco.editor.createModel(content, language, uri);
+      model.updateOptions({
+        tabSize: editorPrefsRef.current.tabSize,
+        insertSpaces: true,
+      });
       modelsRef.current.set(entry.path, model);
       savedRef.current.set(entry.path, content);
       attachDirtyTracking(entry.path, model);
@@ -2726,6 +2830,24 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setSelectedPaths(new Set());
     lastSelectedRef.current = null;
     void loadDir(root, next);
+  };
+
+  const updateEditorPrefs = <K extends keyof EditorPrefs>(
+    key: K,
+    value: EditorPrefs[K],
+  ) => {
+    setEditorPrefs((previous) => {
+      const next = normalizeEditorPrefs({ ...previous, [key]: value });
+      const unchanged = (Object.keys(next) as (keyof EditorPrefs)[]).every(
+        (field) => next[field] === previous[field],
+      );
+      return unchanged ? previous : next;
+    });
+  };
+
+  const resetEditorPrefs = () => {
+    setEditorPrefs({ ...DEFAULT_EDITOR_PREFS });
+    toast.success(t('WebIde-Settings-Reset-Done'), { duration: 1400 });
   };
 
   // 单击：普通点击选中（目录切换展开、文件打开）；Ctrl/Cmd 切换选中；Shift 连选
@@ -3588,6 +3710,26 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     },
   };
 
+  const renderRailButton = (item: (typeof ACTIVITIES)[number]) => {
+    const Icon = item.icon;
+    const active = item.id === activity;
+    const label = t(item.labelKey);
+    return (
+      <button
+        key={item.id}
+        type='button'
+        className={cn('nvmd-ide-rail-btn', active && 'is-active')}
+        title={label}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => switchActivity(item.id)}
+      >
+        <Icon aria-hidden='true' />
+        <span className='nvmd-ide-rail-text'>{label}</span>
+      </button>
+    );
+  };
+
   return (
     <div
       className='nvmd-ide'
@@ -3600,25 +3742,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     >
       <div className='nvmd-ide-body'>
         <nav className='nvmd-ide-rail' aria-label={t('WebIde-Activity')}>
-          {ACTIVITIES.map((item) => {
-            const Icon = item.icon;
-            const active = item.id === activity;
-            const label = t(item.labelKey);
-            return (
-              <button
-                key={item.id}
-                type='button'
-                className={cn('nvmd-ide-rail-btn', active && 'is-active')}
-                title={label}
-                aria-label={label}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => switchActivity(item.id)}
-              >
-                <Icon aria-hidden='true' />
-                <span className='nvmd-ide-rail-text'>{label}</span>
-              </button>
-            );
-          })}
+          {ACTIVITIES.filter((item) => !item.bottom).map(renderRailButton)}
+          <span className='nvmd-ide-rail-spacer' aria-hidden='true' />
+          {ACTIVITIES.filter((item) => item.bottom).map(renderRailButton)}
         </nav>
         <aside className='nvmd-ide-side' style={{ width: sideWidth }}>
           <div
@@ -3911,6 +4037,142 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       {t('WebIde-Search-Empty')}
                     </p>
                   )}
+                </div>
+              </div>
+            ) : activity === 'settings' ? (
+              <div className='nvmd-ide-settings'>
+                <div className='nvmd-ide-settings-scroll'>
+                  <p className='nvmd-ide-settings-note'>
+                    {t('WebIde-Settings-Note')}
+                  </p>
+                  <section className='nvmd-ide-settings-section'>
+                    <h3 className='nvmd-ide-settings-heading'>
+                      {t('WebIde-Settings-Editor')}
+                    </h3>
+                    <SettingRange
+                      label={t('WebIde-Settings-Font-Size')}
+                      hint={t('WebIde-Settings-Font-Size-Hint')}
+                      value={editorPrefs.fontSize}
+                      min={EDITOR_FONT_SIZE_RANGE.min}
+                      max={EDITOR_FONT_SIZE_RANGE.max}
+                      unit=' px'
+                      onChange={(value) => updateEditorPrefs('fontSize', value)}
+                    />
+                    <SettingRange
+                      label={t('WebIde-Settings-Line-Height')}
+                      hint={t('WebIde-Settings-Line-Height-Hint')}
+                      value={editorPrefs.lineHeight}
+                      min={EDITOR_LINE_HEIGHT_RANGE.min}
+                      max={EDITOR_LINE_HEIGHT_RANGE.max}
+                      unit=' px'
+                      onChange={(value) =>
+                        updateEditorPrefs('lineHeight', value)
+                      }
+                    />
+                    <div
+                      className='nvmd-ide-setting'
+                      title={t('WebIde-Settings-Tab-Size-Hint')}
+                    >
+                      <span className='nvmd-ide-setting-label'>
+                        {t('WebIde-Settings-Tab-Size')}
+                      </span>
+                      <div
+                        className='nvmd-ide-segment'
+                        role='group'
+                        aria-label={t('WebIde-Settings-Tab-Size')}
+                      >
+                        {EDITOR_TAB_SIZES.map((size) => (
+                          <button
+                            key={size}
+                            type='button'
+                            className={cn(
+                              'nvmd-ide-segment-btn',
+                              editorPrefs.tabSize === size && 'is-active',
+                            )}
+                            aria-pressed={editorPrefs.tabSize === size}
+                            onClick={() => updateEditorPrefs('tabSize', size)}
+                          >
+                            {size}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <SettingToggle
+                      label={t('WebIde-Settings-Ligatures')}
+                      hint={t('WebIde-Settings-Ligatures-Hint')}
+                      checked={editorPrefs.ligatures}
+                      onChange={(next) => updateEditorPrefs('ligatures', next)}
+                    />
+                  </section>
+                  <section className='nvmd-ide-settings-section'>
+                    <h3 className='nvmd-ide-settings-heading'>
+                      {t('WebIde-Settings-Behavior')}
+                    </h3>
+                    <SettingToggle
+                      label={t('WebIde-Settings-Wrap')}
+                      hint={t('WebIde-Settings-Wrap-Hint')}
+                      checked={editorPrefs.wordWrap}
+                      onChange={(next) => updateEditorPrefs('wordWrap', next)}
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Minimap')}
+                      hint={t('WebIde-Settings-Minimap-Hint')}
+                      checked={editorPrefs.minimap}
+                      onChange={(next) => updateEditorPrefs('minimap', next)}
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Sticky')}
+                      hint={t('WebIde-Settings-Sticky-Hint')}
+                      checked={editorPrefs.stickyScroll}
+                      onChange={(next) =>
+                        updateEditorPrefs('stickyScroll', next)
+                      }
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Smooth')}
+                      hint={t('WebIde-Settings-Smooth-Hint')}
+                      checked={editorPrefs.smoothScrolling}
+                      onChange={(next) =>
+                        updateEditorPrefs('smoothScrolling', next)
+                      }
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Brackets')}
+                      hint={t('WebIde-Settings-Brackets-Hint')}
+                      checked={editorPrefs.bracketColor}
+                      onChange={(next) =>
+                        updateEditorPrefs('bracketColor', next)
+                      }
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Line-Highlight')}
+                      hint={t('WebIde-Settings-Line-Highlight-Hint')}
+                      checked={editorPrefs.lineHighlight}
+                      onChange={(next) =>
+                        updateEditorPrefs('lineHighlight', next)
+                      }
+                    />
+                    <SettingToggle
+                      label={t('WebIde-Settings-Suggest')}
+                      hint={t('WebIde-Settings-Suggest-Hint')}
+                      checked={editorPrefs.autoSuggest}
+                      onChange={(next) =>
+                        updateEditorPrefs('autoSuggest', next)
+                      }
+                    />
+                  </section>
+                </div>
+                <div className='nvmd-ide-settings-footer'>
+                  <button
+                    type='button'
+                    className='nvmd-ide-settings-reset'
+                    title={t('WebIde-Settings-Reset-Tip')}
+                    disabled={isDefaultEditorPrefs(editorPrefs)}
+                    onClick={resetEditorPrefs}
+                  >
+                    <RotateCcw aria-hidden='true' />
+                    <span>{t('WebIde-Settings-Reset')}</span>
+                  </button>
                 </div>
               </div>
             ) : activity === 'plugins' ? (
@@ -4341,6 +4603,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 Ln {cursor.line}, Col {cursor.column}
               </span>
             )}
+            <button
+              type='button'
+              className='nvmd-ide-status-btn nvmd-ide-status-btn--text'
+              title={t('WebIde-Settings-Font-Size')}
+              onClick={() => switchActivity('settings')}
+            >
+              {editorPrefs.fontSize}px
+            </button>
             <span>UTF-8</span>
           </footer>
         </section>

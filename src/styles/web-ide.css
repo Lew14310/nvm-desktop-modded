@@ -353,9 +353,13 @@ html[data-theme='dark'] .nvmd-ide-root {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 0;
+  padding: 10px 0;
   background: var(--ide-rail-bg);
   border-right: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-rail-spacer {
+  flex: 1;
 }
 
 .nvmd-ide-rail-btn {
@@ -365,16 +369,17 @@ html[data-theme='dark'] .nvmd-ide-root {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 0 10px;
+  padding: 9px 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--ide-muted);
   cursor: pointer;
   overflow: hidden;
   transition:
-    background 0.14s ease,
-    color 0.14s ease;
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .nvmd-ide-rail-btn:hover {
@@ -382,62 +387,56 @@ html[data-theme='dark'] .nvmd-ide-root {
   color: var(--ide-ink);
 }
 
+.nvmd-ide-rail-btn:focus-visible {
+  outline: 2px solid var(--ide-accent);
+  outline-offset: 2px;
+}
+
+/* 选中态：半透明青绿玻璃底 + 细描边 + 左侧静态亮条（不再做高光扫过动画） */
 .nvmd-ide-rail-btn.is-active {
-  background: linear-gradient(135deg, #34d399, #0ea5e9);
-  color: #04121a;
-  animation: nvmd-ide-rail-glow 3.2s ease-in-out infinite;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ide-accent) 24%, transparent),
+    color-mix(in srgb, var(--ide-accent-2) 12%, transparent)
+  );
+  color: var(--ide-accent-ink);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 42%, transparent),
+    0 8px 16px -12px color-mix(in srgb, var(--ide-accent) 85%, transparent);
 }
 
 .nvmd-ide-rail-btn.is-active:hover {
-  background: linear-gradient(135deg, #34d399, #0ea5e9);
-  color: #04121a;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ide-accent) 30%, transparent),
+    color-mix(in srgb, var(--ide-accent-2) 16%, transparent)
+  );
+  color: var(--ide-accent-ink);
 }
 
-/* 选中态上的流光：一条斜向高光从左下扫到右上 */
-.nvmd-ide-rail-btn.is-active::after {
+.nvmd-ide-rail-btn.is-active::before {
   content: '';
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    115deg,
-    transparent 34%,
-    rgba(255, 255, 255, 0.62) 50%,
-    transparent 66%
-  );
-  background-size: 280% 100%;
-  opacity: 0.55;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ide-accent), var(--ide-accent-2));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ide-accent) 70%, transparent);
+  transform: translateY(-50%);
   pointer-events: none;
-  animation: nvmd-ide-sheen 3.4s linear infinite;
-}
-
-@keyframes nvmd-ide-rail-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 0 16px -4px rgba(52, 211, 153, 0.55),
-      inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  }
-  50% {
-    box-shadow:
-      0 0 22px -2px rgba(56, 189, 248, 0.75),
-      inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  }
-}
-
-@keyframes nvmd-ide-sheen {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0% 0;
-  }
 }
 
 .nvmd-ide-rail-btn svg {
   width: 15px;
   height: 15px;
   flex: none;
+  transition: transform 0.16s ease;
+}
+
+.nvmd-ide-rail-btn.is-active svg {
+  transform: scale(1.08);
 }
 
 .nvmd-ide-rail-text {
@@ -608,16 +607,17 @@ html[data-theme='dark'] .nvmd-ide-root {
 
 .nvmd-ide-side-head {
   display: flex;
-  height: 34px;
+  height: 36px;
   min-width: 0;
   flex: none;
   align-items: center;
   justify-content: space-between;
   padding: 0 8px 0 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ide-line) 72%, transparent);
   color: var(--ide-muted);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -634,10 +634,13 @@ html[data-theme='dark'] .nvmd-ide-root {
   height: 24px;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ide-muted);
   cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
 }
 
 .nvmd-ide-icon-btn svg {
@@ -706,12 +709,19 @@ html[data-theme='dark'] .nvmd-ide-root {
 }
 
 .nvmd-ide-tree-row.is-active {
-  background: var(--ide-active);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ide-accent) 18%, transparent),
+    color-mix(in srgb, var(--ide-accent) 6%, transparent)
+  );
   color: var(--ide-accent-ink);
+  box-shadow: inset 2px 0 0 var(--ide-accent);
 }
 
 .nvmd-ide-tree-row.is-selected {
-  background: var(--ide-active);
+  background: color-mix(in srgb, var(--ide-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ide-accent) 26%, transparent);
 }
 
 .nvmd-ide-tree-row.is-drop-target {
@@ -891,10 +901,10 @@ html[data-theme='dark'] .nvmd-ide-root {
 
 .nvmd-ide-tabbar {
   display: flex;
-  height: 38px;
+  height: 40px;
   flex: none;
   align-items: center;
-  padding: 0 7px;
+  padding: 0 8px;
   background: var(--ide-bar-bg);
   border-bottom: 1px solid var(--ide-line);
 }
@@ -1074,12 +1084,19 @@ html[data-theme='dark'] .nvmd-ide-root {
 
 .nvmd-ide-empty-mark {
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   margin-bottom: 4px;
   place-items: center;
-  border-radius: 14px;
-  background: var(--ide-active);
+  border-radius: 15px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ide-accent) 20%, transparent),
+    color-mix(in srgb, var(--ide-accent-2) 10%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ide-accent) 26%, transparent),
+    0 14px 28px -20px color-mix(in srgb, var(--ide-accent) 80%, transparent);
   color: var(--ide-accent);
 }
 
@@ -1118,7 +1135,7 @@ html[data-theme='dark'] .nvmd-ide-root {
   font-size: 11px;
 }
 
-/* 状态栏顶边的流光细线：高光沿整条底边缓慢扫过 */
+/* 状态栏顶边：静态渐变细线（不再做流光动画） */
 .nvmd-ide-status::before {
   content: '';
   position: absolute;
@@ -1128,26 +1145,13 @@ html[data-theme='dark'] .nvmd-ide-root {
   height: 1px;
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    transparent 40%,
-    var(--ide-accent) 48%,
-    var(--ide-accent-2) 52%,
-    transparent 60%,
-    transparent 100%
+    transparent,
+    color-mix(in srgb, var(--ide-accent) 45%, transparent) 35%,
+    color-mix(in srgb, var(--ide-accent-2) 45%, transparent) 65%,
+    transparent
   );
-  background-size: 300% 100%;
-  opacity: 0.75;
+  opacity: 0.6;
   pointer-events: none;
-  animation: nvmd-ide-status-flow 6s linear infinite;
-}
-
-@keyframes nvmd-ide-status-flow {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0% 0;
-  }
 }
 
 .nvmd-ide-status-btn {
@@ -1196,6 +1200,14 @@ html[data-theme='dark'] .nvmd-ide-root {
 
 .nvmd-ide-status-dirty {
   color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-status-btn--text {
+  margin-left: 0;
+  padding: 0 7px;
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 文件树右键菜单 / 新建菜单 / 对话框 ---------- */
@@ -1501,11 +1513,14 @@ html[data-theme='dark'] .nvmd-ide-action.is-primary:hover:not(:disabled) {
   flex: none;
   align-items: center;
   gap: 6px;
-  margin: 0 8px 6px;
+  margin: 8px 8px 6px;
   padding: 0 8px;
   border: 1px solid var(--ide-line);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--ide-bg);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 
 .nvmd-ide-filter:focus-within {
@@ -2547,16 +2562,338 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
   color: #f87171;
 }
 
-/* 减弱动效：关掉所有流光动画，保留静态配色 */
+/* ---------- 统一滚动条 / 焦点态 ---------- */
+
+.nvmd-ide-tree::-webkit-scrollbar,
+.nvmd-ide-git-list::-webkit-scrollbar,
+.nvmd-ide-settings-scroll::-webkit-scrollbar,
+.nvmd-ide-history-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.nvmd-ide-tree::-webkit-scrollbar-thumb,
+.nvmd-ide-git-list::-webkit-scrollbar-thumb,
+.nvmd-ide-settings-scroll::-webkit-scrollbar-thumb,
+.nvmd-ide-history-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ide-faint) 42%, transparent);
+  background-clip: padding-box;
+}
+
+.nvmd-ide-tree::-webkit-scrollbar-thumb:hover,
+.nvmd-ide-git-list::-webkit-scrollbar-thumb:hover,
+.nvmd-ide-settings-scroll::-webkit-scrollbar-thumb:hover,
+.nvmd-ide-history-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ide-accent) 55%, transparent);
+  background-clip: padding-box;
+}
+
+.nvmd-ide-action:focus-visible,
+.nvmd-ide-icon-btn:focus-visible,
+.nvmd-ide-tab-main:focus-visible,
+.nvmd-ide-tab-close:focus-visible,
+.nvmd-ide-status-btn:focus-visible,
+.nvmd-ide-replace-btn:focus-visible,
+.nvmd-ide-switch:focus-visible,
+.nvmd-ide-segment-btn:focus-visible,
+.nvmd-ide-settings-reset:focus-visible,
+.nvmd-ide-range:focus-visible {
+  outline: 2px solid var(--ide-accent);
+  outline-offset: 1px;
+}
+
+/* ---------- 设置面板（编辑器偏好） ---------- */
+
+.nvmd-ide-settings {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.nvmd-ide-settings-scroll {
+  min-height: 0;
+  flex: 1;
+  padding: 8px 8px 10px;
+  overflow: auto;
+  scrollbar-color: var(--ide-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.nvmd-ide-settings-note {
+  margin: 0 5px 10px;
+  color: var(--ide-faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.nvmd-ide-settings-section {
+  margin-bottom: 12px;
+}
+
+.nvmd-ide-settings-heading {
+  margin: 0 0 4px 5px;
+  color: var(--ide-faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.nvmd-ide-setting {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  transition: background 0.14s ease;
+}
+
+.nvmd-ide-setting:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-setting--range {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.nvmd-ide-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nvmd-ide-setting-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ide-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-setting-value {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* 开关：灰底圆点，开启切成青绿→天蓝渐变并右移 */
+.nvmd-ide-switch {
+  position: relative;
+  display: flex;
+  width: 32px;
+  height: 18px;
+  flex: none;
+  align-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ide-faint) 36%, transparent);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.nvmd-ide-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(2, 10, 18, 0.35);
+  transform: translateX(0);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.16s ease;
+}
+
+.nvmd-ide-switch.is-on {
+  background: linear-gradient(135deg, var(--ide-accent), var(--ide-accent-2));
+  box-shadow: 0 4px 10px -6px
+    color-mix(in srgb, var(--ide-accent) 70%, transparent);
+}
+
+.nvmd-ide-switch.is-on .nvmd-ide-switch-thumb {
+  transform: translateX(14px);
+}
+
+/* 分段选择（缩进宽度 2 / 4 / 8） */
+.nvmd-ide-segment {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ide-bg) 70%, transparent);
+}
+
+.nvmd-ide-segment-btn {
+  display: grid;
+  width: 24px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ide-muted);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.nvmd-ide-segment-btn:hover {
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-segment-btn.is-active {
+  background: var(--ide-tab-active-bg);
+  color: var(--ide-accent-ink);
+  box-shadow:
+    var(--ide-tab-ring),
+    0 4px 10px -8px rgba(15, 34, 48, 0.4);
+}
+
+/* 滑杆：已填充部分按主题渐变着色 */
+.nvmd-ide-range {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.nvmd-ide-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--ide-accent) 0%,
+    var(--ide-accent-2) var(--fill, 50%),
+    color-mix(in srgb, var(--ide-faint) 32%, transparent) var(--fill, 50%),
+    color-mix(in srgb, var(--ide-faint) 32%, transparent) 100%
+  );
+}
+
+.nvmd-ide-range::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border: 2px solid var(--ide-bg);
+  border-radius: 50%;
+  background: var(--ide-accent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ide-accent) 55%, transparent),
+    0 2px 6px rgba(2, 10, 18, 0.35);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 0.12s ease;
+}
+
+.nvmd-ide-range:hover::-webkit-slider-thumb,
+.nvmd-ide-range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.nvmd-ide-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ide-faint) 32%, transparent);
+}
+
+.nvmd-ide-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ide-accent), var(--ide-accent-2));
+}
+
+.nvmd-ide-range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ide-bg);
+  border-radius: 50%;
+  background: var(--ide-accent);
+}
+
+.nvmd-ide-settings-footer {
+  flex: none;
+  padding: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ide-line) 75%, transparent);
+  background: color-mix(in srgb, var(--ide-bg) 70%, transparent);
+}
+
+.nvmd-ide-settings-reset {
+  display: inline-flex;
+  width: 100%;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ide-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ide-settings-reset svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-ide-settings-reset:hover:not(:disabled) {
+  border-color: var(--ide-accent);
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-settings-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 减弱动效：关掉动画与过渡，保留静态配色 */
 @media (prefers-reduced-motion: reduce) {
   .nvmd-ide-menu,
   .nvmd-ide-menu-sub,
-  .nvmd-ide-rail-btn.is-active,
-  .nvmd-ide-rail-btn.is-active::after,
-  .nvmd-ide-status::before,
   .nvmd-ide-splitter:hover::before,
   .nvmd-ide-splitter.is-resizing::before,
   .nvmd-ide-tooltip {
     animation: none;
+  }
+
+  .nvmd-ide-switch-thumb,
+  .nvmd-ide-rail-btn svg,
+  .nvmd-ide-range::-webkit-slider-thumb {
+    transition: none;
   }
 }
