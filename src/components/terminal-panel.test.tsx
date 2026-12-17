@@ -169,8 +169,8 @@ test('suggests history and scripts and completes the line with Tab', async () =>
   await act(async () => {});
   const spawnOptions = mocks.ptySpawn.mock.calls[0]![0];
 
-  act(() => xterm.data?.('pnpm run d'));
-  expect(screen.getByText('pnpm run dev')).toBeTruthy();
+  act(() => xterm.data?.('npm run d'));
+  expect(screen.getByText('npm run dev')).toBeTruthy();
   expect(screen.getByText('Project-Terminal-Suggest-Script')).toBeTruthy();
 
   act(() => xterm.data?.('\t'));

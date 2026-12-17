@@ -618,12 +618,8 @@ function sendFile(req, res, file) {
 
 const isWindows = process.platform === 'win32';
 
-/** 与 Rust core/project.rs 的 package_manager 一致 */
-function terminalPackageManager(dir) {
-  if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
-  if (existsSync(join(dir, 'yarn.lock'))) return 'yarn';
-  if (existsSync(join(dir, 'bun.lockb')) || existsSync(join(dir, 'bun.lock')))
-    return 'bun';
+/** 与 Rust core/project.rs 一致：启动脚本统一 npm */
+function terminalPackageManager(_dir) {
   return 'npm';
 }
 

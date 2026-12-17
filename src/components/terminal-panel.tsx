@@ -896,7 +896,6 @@ export function TerminalPanel({
     })
       .then((created) => {
         session = created;
-        if (created.manager) manager = created.manager;
         if (disposed) {
           created.close();
           void ptyKill(id);
@@ -918,7 +917,7 @@ export function TerminalPanel({
       .then((list) => {
         if (disposed) return;
         scriptCommands = list.flatMap((item) =>
-          item?.name ? [`npm run ${item.name}`, `pnpm run ${item.name}`] : [],
+          item?.name ? [`npm run ${item.name}`] : [],
         );
         if (line.trim() && (desktop ? !dirty : !busy)) {
           updateSuggestions(computeSuggestions(line));

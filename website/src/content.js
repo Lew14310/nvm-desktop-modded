@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.3';
+export const VERSION = 'v3.8.4';
 
 export const copy = {
   zh: {
@@ -135,6 +135,22 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.4',
+          date: '2026-12-17',
+          summary:
+            '修复内嵌终端启动项目脚本时的包管理器错配：所有项目脚本统一用 npm 运行，不再按 lockfile 切换 pnpm / yarn / bun。',
+          groups: [
+            {
+              tag: '修复',
+              items: [
+                '项目脚本启动固定为 npm run <script>，WebStorm 里用 npm 正常、内嵌终端却走 pnpm 导致异常或重新拉包的问题不再出现',
+                '桌面端外部终端、内嵌终端与浏览器预览终端的启动命令统一为 npm',
+                '终端脚本补全候选只保留 npm run，不再混入 pnpm run',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.3',
           date: '2026-12-17',
@@ -854,6 +870,22 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.4',
+          date: '2026-12-17',
+          summary:
+            'Fixed package manager mismatch when launching project scripts from the embedded terminal: every project script now runs with npm instead of switching to pnpm / yarn / bun based on lockfiles.',
+          groups: [
+            {
+              tag: 'Fixed',
+              items: [
+                'Project scripts now always run as npm run <script>, so projects that work with npm in WebStorm no longer fail or reinstall packages via pnpm in the embedded terminal',
+                'External desktop terminal, embedded terminal and browser preview terminal now share the same npm launch command',
+                'Script autocomplete now offers only npm run candidates, without mixing in pnpm run',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.3',
           date: '2026-12-17',
