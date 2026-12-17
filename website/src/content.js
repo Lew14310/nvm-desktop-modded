@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.0';
+export const VERSION = 'v3.8.1';
 
 export const copy = {
   zh: {
@@ -136,6 +136,23 @@ export const copy = {
       more: '查看全部版本',
       entries: [
         {
+          version: 'v3.8.1',
+          date: '2026-12-17',
+          summary:
+            '修复内嵌终端的几处问题：打包版浏览器首页执行命令卡住不返回、切换脚本时旧脚本排队串联执行、快速连点生成重复标签与项目重复显示。',
+          groups: [
+            {
+              tag: '修复',
+              items: [
+                '打包版内置浏览器首页终端执行命令卡住、收不到输出与结束事件：复用 SSE 预先建立的同一会话，并在命令结束后等待子进程退出、释放 ConPTY，确保输出读完并返回 Exit',
+                '运行脚本时切换另一个脚本，先中断当前运行的命令，等它停止后再执行最新选择的脚本，不再把多个脚本依次排队执行',
+                '快速连点项目反复打开终端不再生成重复标签，同一项目固定复用同一个终端标签',
+                '终端坞左侧项目列表按项目路径去重，重复记录优先保留带别名的条目，不再重复显示同一项目',
+              ],
+            },
+          ],
+        },
+        {
           version: 'v3.8.0',
           date: '2026-12-17',
           summary:
@@ -179,7 +196,7 @@ export const copy = {
                 'Embedded terminal on Projects: xterm.js backed by a local Rust PTY, hidden by default and opened from a bottom-right corner badge, with tabs, collapse and a separate session per project plus a local terminal',
                 'Copy/paste, auto resize, restart, stop running and process exit notices',
                 'Embedded terminal renders ANSI colors, bold/underline and progress bars, including in browser preview and the packaged built-in browser homepage',
-                'Running a project script reuses that project\'s terminal tab, typing the command into the current terminal and pressing Enter; an open-in-external-terminal action stays available',
+                "Running a project script reuses that project's terminal tab, typing the command into the current terminal and pressing Enter; an open-in-external-terminal action stays available",
                 'Command suggestions from history and package.json scripts, with Tab completion, arrow keys and click to fill',
                 'Embedded terminal also works in browser preview and the packaged built-in browser homepage',
               ],
@@ -789,6 +806,23 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.1',
+          date: '2026-12-17',
+          summary:
+            'Fixes several embedded terminal issues: commands hanging without output in the packaged browser homepage, scripts queuing behind the previous run when switched, duplicate tabs on rapid clicks, and duplicated project rows.',
+          groups: [
+            {
+              tag: 'Fixed',
+              items: [
+                'Packaged built-in browser homepage terminal hanging with no output or exit event: reuse the same session created by SSE instead of deleting and recreating it on spawn, and wait for the child process to exit and release ConPTY before finishing the output and sending Exit',
+                'Switching scripts while one is running now interrupts the current command first and runs only the latest choice once it has stopped, instead of queuing scripts one after another',
+                'Rapidly clicking a project no longer creates duplicate terminal tabs; each project always reuses a single tab',
+                'Project list in the terminal dock is deduplicated by project path, preferring entries with an alias, so the same project is no longer listed twice',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.7.2',
           date: '2026-12-16',

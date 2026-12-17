@@ -14,12 +14,10 @@ type SpawnOptions = {
 
 const mocks = vi.hoisted(() => ({
   isTauriRuntime: vi.fn(() => true),
-  ptySpawn: vi.fn<
-    (options: SpawnOptions) => Promise<{ close: () => void }>
-  >(async () => ({ close: () => {} })),
-  ptyWrite: vi.fn<(id: string, data: string) => Promise<void>>(
-    async () => {},
+  ptySpawn: vi.fn<(options: SpawnOptions) => Promise<{ close: () => void }>>(
+    async () => ({ close: () => {} }),
   ),
+  ptyWrite: vi.fn<(id: string, data: string) => Promise<void>>(async () => {}),
   ptyResize: vi.fn<(id: string, cols: number, rows: number) => Promise<void>>(
     async () => {},
   ),
@@ -220,4 +218,79 @@ test('browser mode edits the line locally and submits whole commands', async () 
 
   act(() => spawnOptions.onEvent({ type: 'Exit', data: 0 }));
   expect(lastWrite()).toContain('demo');
+});
+
+test('desktop switches scripts by interrupting current run and launching only the latest', async () => {
+  let runner: ((script: string) => void) | null = null;
+  render(
+    <TerminalPanel
+      path='/work/demo'
+      name='Demo'
+      onClose={() => {}}
+      onRunnerChange={(run) => {
+        runner = run;
+      }}
+    />,
+  );
+  await act(async () => {});
+  const spawn = mocks.ptySpawn.mock.calls[0]![0];
+  const prompt = btoa('PS C://demo> ');
+
+  act(() => spawn.onEvent({ type: 'Data', data: prompt }));
+  act(() => runner?.('dev'));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, 'npm run dev\r');
+
+  act(() =>
+    spawn.onEvent({ type: 'Data', data: btoa('vite dev running\r\n') }),
+  );
+  act(() => runner?.('build'));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, '\x03');
+  act(() => runner?.('test'));
+  const interrupts = mocks.ptyWrite.mock.calls.filter(
+    ([, data]) => data === '\x03',
+  ).length;
+  expect(interrupts).toBe(1);
+  expect(
+    mocks.ptyWrite.mock.calls.some(([, data]) => data === 'npm run build\r'),
+  ).toBe(false);
+
+  act(() => spawn.onEvent({ type: 'Data', data: prompt }));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, 'npm run test\r');
+  expect(
+    mocks.ptyWrite.mock.calls.some(([, data]) => data === 'npm run build\r'),
+  ).toBe(false);
+});
+
+test('browser mode interrupts the current script and runs only the latest on exit', async () => {
+  mocks.isTauriRuntime.mockReturnValue(false);
+  let runner: ((script: string) => void) | null = null;
+  render(
+    <TerminalPanel
+      path='/work/demo'
+      name='Demo'
+      onClose={() => {}}
+      onRunnerChange={(run) => {
+        runner = run;
+      }}
+    />,
+  );
+  await act(async () => {});
+  const spawn = mocks.ptySpawn.mock.calls[0]![0];
+
+  act(() => runner?.('dev'));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, 'npm run dev\r');
+
+  act(() => runner?.('build'));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, '\x03');
+  act(() => runner?.('test'));
+  const interrupts = mocks.ptyWrite.mock.calls.filter(
+    ([, data]) => data === '\x03',
+  ).length;
+  expect(interrupts).toBe(1);
+
+  act(() => spawn.onEvent({ type: 'Exit', data: 130 }));
+  expect(mocks.ptyWrite).toHaveBeenLastCalledWith(spawn.id, 'npm run test\r');
+  expect(
+    mocks.ptyWrite.mock.calls.some(([, data]) => data === 'npm run build\r'),
+  ).toBe(false);
 });

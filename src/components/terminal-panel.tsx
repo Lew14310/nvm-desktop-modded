@@ -191,7 +191,7 @@ export function TerminalPanel({
     let line = '';
     let cursor = 0;
     let dirty = false;
-    let busy = false;
+    let busy = !desktop && Boolean(script);
     let history = readTerminalHistory(path);
     let historyPos = -1;
     let historyDraft = '';
@@ -202,11 +202,15 @@ export function TerminalPanel({
     let suggestionList: TerminalSuggestion[] = [];
     let suggestionActive = 0;
     let runningNow = Boolean(script);
-    let scriptActive = Boolean(script);
+    let scriptRunning = Boolean(script);
+    let initialScriptPending = desktop && Boolean(script);
+    let interrupting = false;
+    let pendingScript: string | null = null;
     let manager = 'npm';
     let shellReady = false;
     let outputTail = '';
-    let pendingScripts: string[] = [];
+    let atPromptNotified = false;
+    let awaitingCommandOutput = false;
     const setRunningState = (next: boolean) => {
       if (runningNow === next) return;
       runningNow = next;
@@ -312,8 +316,11 @@ export function TerminalPanel({
         dirty = false;
         historyPos = -1;
         updateSuggestions([]);
+        if (submitted) {
+          awaitingCommandOutput = true;
+          setRunningState(true);
+        }
         send(raw);
-        if (submitted) setRunningState(true);
         return;
       }
 
@@ -458,6 +465,8 @@ export function TerminalPanel({
     };
 
     const interruptBrowser = () => {
+      pendingScript = null;
+      interrupting = false;
       if (busy) {
         term.write('^C\r\n');
         atLineStart = true;
@@ -587,31 +596,94 @@ export function TerminalPanel({
       }
     };
 
+    const handleDesktopPrompt = () => {
+      if (!shellReady) {
+        shellReady = true;
+        if (initialScriptPending) {
+          initialScriptPending = false;
+          // Rust 端会在首个提示符后敲入初始脚本；若这期间又点了别的脚本，先中断再执行最新
+          if (pendingScript) {
+            interrupting = true;
+            send('\x03');
+          }
+          return;
+        }
+        if (pendingScript) {
+          runLatestScript();
+        } else {
+          setRunningState(false);
+        }
+        return;
+      }
+      if (interrupting || scriptRunning || runningNow) {
+        interrupting = false;
+        scriptRunning = false;
+        if (pendingScript) {
+          runLatestScript();
+        } else {
+          setRunningState(false);
+        }
+      }
+    };
+
     // ---- 复用已有终端：像用户一样敲入命令并回车 ----
-    const flushPendingScripts = () => {
-      const queue = pendingScripts;
-      pendingScripts = [];
-      for (const command of queue) send(`${command}\r`);
+    const submitBrowserCommand = (command: string) => {
+      line = command;
+      cursor = command.length;
+      redrawLine();
+      submitBrowserLine();
+    };
+
+    const runLatestScript = () => {
+      const name = pendingScript;
+      if (!name) return;
+      pendingScript = null;
+      const command = `${manager} run ${name}`;
+      if (desktop) {
+        scriptRunning = true;
+        interrupting = false;
+        awaitingCommandOutput = true;
+        atPromptNotified = false;
+        send(`${command}\r`);
+        setRunningState(true);
+        return;
+      }
+      submitBrowserCommand(command);
     };
 
     const runScript = (next: string) => {
       if (disposed) return;
-      const command = `${manager} run ${next}`;
       if (desktop) {
-        scriptActive = false;
-        if (shellReady) send(`${command}\r`);
-        else pendingScripts.push(command);
-        setRunningState(true);
+        // 连续点脚本时只保留最后一次：先 Ctrl+C 停掉当前运行，等提示符回来再执行最新
+        pendingScript = next;
+        if (!shellReady) return;
+        if (runningNow || scriptRunning || interrupting) {
+          if (!interrupting) {
+            interrupting = true;
+            send('\x03');
+            line = '';
+            dirty = false;
+            historyPos = -1;
+            updateSuggestions([]);
+          }
+          setRunningState(true);
+          return;
+        }
+        runLatestScript();
         return;
       }
       if (busy) {
-        pendingScripts.push(command);
+        // 浏览器模式同样先中断当前命令，Exit 事件到达后只执行最后一次请求
+        pendingScript = next;
+        if (!interrupting) {
+          interrupting = true;
+          void ptyWrite(id, '\x03').catch(() => {});
+        }
+        setRunningState(true);
         return;
       }
-      line = command;
-      cursor = line.length;
-      redrawLine();
-      submitBrowserLine();
+      pendingScript = next;
+      runLatestScript();
     };
     onRunnerChangeRef.current(runScript);
 
@@ -621,8 +693,9 @@ export function TerminalPanel({
 
     const stopRunning = () => {
       if (disposed) return;
-      scriptActive = false;
-      pendingScripts = [];
+      pendingScript = null;
+      interrupting = false;
+      scriptRunning = false;
       if (desktop) {
         send('\x03');
         line = '';
@@ -645,13 +718,22 @@ export function TerminalPanel({
             const text = new TextDecoder().decode(bytes);
             term.write(bytes);
             outputTail = (outputTail + text).slice(-2000);
-            if (!shellReady && endsAtPrompt(outputTail)) {
-              shellReady = true;
-              flushPendingScripts();
-              return;
-            }
-            if (runningNow && !scriptActive && endsAtPrompt(outputTail)) {
-              setRunningState(false);
+            const visible = stripTerminalControl(text).trim();
+            if (visible) {
+              awaitingCommandOutput = false;
+              if (endsAtPrompt(outputTail)) {
+                if (!atPromptNotified) {
+                  atPromptNotified = true;
+                  handleDesktopPrompt();
+                }
+              } else {
+                atPromptNotified = false;
+              }
+            } else if (!awaitingCommandOutput && endsAtPrompt(outputTail)) {
+              if (!atPromptNotified) {
+                atPromptNotified = true;
+                handleDesktopPrompt();
+              }
             }
           }
           return;
@@ -669,6 +751,9 @@ export function TerminalPanel({
         return;
       }
       if (desktop) {
+        pendingScript = null;
+        interrupting = false;
+        scriptRunning = false;
         setRunningState(false);
         term.write(
           `\r\n\x1b[90m${tRef.current('Project-Terminal-Exited', { code: Number(event.data) })}\x1b[0m\r\n`,
@@ -676,20 +761,17 @@ export function TerminalPanel({
         return;
       }
       busy = false;
+      interrupting = false;
       setRunningState(false);
       const tail = decoder.decode();
       if (tail) writeNormalized(tail);
       flushCarryCR();
       if (!atLineStart) term.write('\r\n');
       printPrompt();
-      if (pendingScripts.length) {
-        const next = pendingScripts.shift();
-        if (next) {
-          line = next;
-          cursor = next.length;
-          redrawLine();
-          submitBrowserLine();
-        }
+      const next = pendingScript;
+      pendingScript = null;
+      if (next) {
+        submitBrowserCommand(`${manager} run ${next}`);
       }
     };
 

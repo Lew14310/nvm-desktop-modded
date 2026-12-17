@@ -54,22 +54,6 @@ type Session = Arc<Mutex<WebTerminal>>;
 
 static TERMINALS: Lazy<Mutex<HashMap<String, Session>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-fn new_session(cwd: String, manager: &'static str, cols: u16, rows: u16) -> Session {
-    Arc::new(Mutex::new(WebTerminal {
-        cwd,
-        manager,
-        cols,
-        rows,
-        initialized: true,
-        clients: Vec::new(),
-        events: VecDeque::new(),
-        next_seq: 1,
-        pid: None,
-        run_id: 0,
-        interrupted: false,
-    }))
-}
-
 /// 取已有会话；不存在时建一个空壳（SSE 先连上、spawn 后补 Cwd 事件，与预览插件一致）
 fn terminal_session(id: &str) -> Session {
     if let Some(session) = TERMINALS.lock().get(id) {
@@ -398,7 +382,8 @@ async fn run_command(session_ref: &Session, raw: &str) {
     };
 
     let master = pair.master;
-    let session_thread = Arc::clone(session_ref);
+    let reader_session = Arc::clone(session_ref);
+    let (reader_done_tx, reader_done_rx) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {
         let mut buf = vec![0u8; 8192];
         loop {
@@ -412,7 +397,7 @@ async fn run_command(session_ref: &Session, raw: &str) {
                         let _ = writer.write_all(b"\x1b[1;1R");
                         let _ = writer.flush();
                     }
-                    let mut guard = session_thread.lock();
+                    let mut guard = reader_session.lock();
                     if guard.run_id != run_id {
                         return;
                     }
@@ -420,12 +405,20 @@ async fn run_command(session_ref: &Session, raw: &str) {
                 }
             }
         }
+        let _ = reader_done_tx.send(());
+    });
+
+    // 进程退出后 conhost 仍占着 ConPTY 输出端，必须先 wait 到退出再释放 master
+    // 才会让读线程收到 EOF；否则单条命令执行完也永远不会发 Exit 事件。
+    let waiter_session = Arc::clone(session_ref);
+    std::thread::spawn(move || {
         let exit_code = child
             .wait()
             .map(|status| status.exit_code() as i32)
             .unwrap_or(1);
         drop(master);
-        let mut guard = session_thread.lock();
+        let _ = reader_done_rx.recv_timeout(Duration::from_millis(1500));
+        let mut guard = waiter_session.lock();
         if guard.run_id != run_id {
             return;
         }
@@ -553,19 +546,26 @@ async fn handle_pty_spawn(
     let cwd_path = resolve_path(cwd_path);
     let cwd = cwd_path.to_string_lossy().to_string();
 
-    if let Some(old) = TERMINALS.lock().remove(id) {
-        let mut old_session = old.lock();
-        terminate_child(&mut old_session);
-        old_session.clients.clear();
-    }
-
     let manager = package_manager(&cwd_path);
-    let session = new_session(cwd.clone(), manager, cols, rows);
-    TERMINALS
-        .lock()
-        .insert(id.to_string(), Arc::clone(&session));
+    // 前端会先连上 SSE（/events）再调用 spawn，此时会话表里已经有一个占位的
+    // 空会话挂着客户端连接。必须就地复用同一个会话，不能删掉重建，否则
+    // 事件全推进新会话，旧 SSE 连接永远收不到输出，终端看起来一直卡住。
+    let session = terminal_session(id);
     {
         let mut guard = session.lock();
+        if guard.initialized {
+            terminate_child(&mut guard);
+        }
+        guard.cwd = cwd.clone();
+        guard.manager = manager;
+        guard.cols = cols;
+        guard.rows = rows;
+        guard.initialized = true;
+        guard.pid = None;
+        guard.run_id += 1;
+        guard.interrupted = false;
+        guard.events.clear();
+        guard.next_seq = 1;
         push_event(&mut guard, json!({ "type": "Cwd", "data": cwd }));
     }
     if let Some(script) = script {

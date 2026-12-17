@@ -79,6 +79,17 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
   }, []);
   const runnersRef = useRef(new Map<string, (script: string) => void>());
   const pendingRunsRef = useRef(new Map<string, string>());
+  const tabsRef = useRef<TerminalTab[]>([]);
+  // 标签增删同步写入 ref：连续快速点击时每次都能基于最新列表判断，不会重复建标签
+  const updateTabs = useCallback(
+    (updater: (previous: TerminalTab[]) => TerminalTab[]) => {
+      const next = updater(tabsRef.current);
+      if (next === tabsRef.current) return;
+      tabsRef.current = next;
+      setTabs(next);
+    },
+    [],
+  );
 
   const registerRunner = useCallback(
     (id: string, run: ((script: string) => void) | null) => {
@@ -102,7 +113,7 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
       .then((path) => {
         if (cancelled) return;
         setHomePath(path);
-        setTabs((previous) =>
+        updateTabs((previous) =>
           previous.some((tab) => tab.key === 'local:default')
             ? previous
             : [
@@ -122,45 +133,47 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [t, updateTabs]);
 
   const openTerminal = useCallback(
     (request: TerminalRequest) => {
       const key = `project:${request.path}`;
-      const existing = tabs.find((tab) => tab.key === key);
+      const existing = tabsRef.current.find((tab) => tab.key === key);
       setCollapsed(false);
       if (existing) {
         setActiveId(existing.id);
         if (request.script) {
-          setTabs((previous) =>
+          const script = request.script;
+          updateTabs((previous) =>
             previous.map((tab) =>
-              tab.id === existing.id
-                ? { ...tab, lastScript: request.script }
-                : tab,
+              tab.id === existing.id ? { ...tab, lastScript: script } : tab,
             ),
           );
           const runner = runnersRef.current.get(existing.id);
-          if (runner) runner(request.script);
-          else pendingRunsRef.current.set(existing.id, request.script);
+          if (runner) runner(script);
+          else pendingRunsRef.current.set(existing.id, script);
         }
         return;
       }
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setTabs((previous) => [
+      // 用固定的项目 key 当 id：并发或连点时也只可能落成一个标签
+      const id = key;
+      updateTabs((previous) => [
         ...previous,
         { ...request, id, key, lastScript: request.script },
       ]);
       setActiveId(id);
     },
-    [setCollapsed, tabs],
+    [setCollapsed, updateTabs],
   );
 
   const openLocalTerminal = useCallback(() => {
     if (!homePath) return;
-    const count = tabs.filter((tab) => tab.key.startsWith('local:')).length;
+    const count = tabsRef.current.filter((tab) =>
+      tab.key.startsWith('local:'),
+    ).length;
     const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const label = t('Project-Terminal-Local');
-    setTabs((previous) => [
+    updateTabs((previous) => [
       ...previous,
       {
         id,
@@ -171,24 +184,27 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     ]);
     setActiveId(id);
     setCollapsed(false);
-  }, [homePath, setCollapsed, t, tabs]);
+  }, [homePath, setCollapsed, t, updateTabs]);
 
   const closeTab = useCallback(
     (id: string) => {
-      if (tabs.find((tab) => tab.id === id)?.persistent) return;
-      const index = tabs.findIndex((tab) => tab.id === id);
-      if (index === -1) return;
+      const current = tabsRef.current;
+      const target = current.find((tab) => tab.id === id);
+      if (!target || target.persistent) return;
+      const index = current.findIndex((tab) => tab.id === id);
       runnersRef.current.delete(id);
       pendingRunsRef.current.delete(id);
-      const next = tabs.filter((tab) => tab.id !== id);
-      setTabs(next);
-      if (activeId === id) {
-        setActiveId(
-          next.length ? next[Math.min(index, next.length - 1)]!.id : null,
-        );
-      }
+      const next = current.filter((tab) => tab.id !== id);
+      updateTabs(() => next);
+      setActiveId((currentActive) =>
+        currentActive === id
+          ? next.length
+            ? next[Math.min(index, next.length - 1)]!.id
+            : null
+          : currentActive,
+      );
     },
-    [activeId, tabs],
+    [updateTabs],
   );
 
   const value = useMemo(() => ({ openTerminal }), [openTerminal]);
@@ -299,6 +315,15 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
 
   const scripts =
     !isLocal && scriptData?.path === activePath ? scriptData.items : [];
+  // 旧数据里可能残留同一路径的重复项目，按 path 去重并优先保留带别名的条目
+  const projectByPath = new Map<string, Nvmd.Project>();
+  for (const project of projects) {
+    const existing = projectByPath.get(project.path);
+    if (!existing || (!existing.alias && project.alias)) {
+      projectByPath.set(project.path, project);
+    }
+  }
+  const visibleProjects = Array.from(projectByPath.values());
 
   const openProject = (project: Nvmd.Project) => {
     openTerminal({
@@ -415,8 +440,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
             </div>
             <div className='nvmd-terminal-side-list'>
               {isLocal ? (
-                projects.length ? (
-                  projects.map((project) => {
+                visibleProjects.length ? (
+                  visibleProjects.map((project) => {
                     const label = project.alias || project.name;
                     return (
                       <button
