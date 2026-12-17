@@ -29,7 +29,7 @@ export type EditorPrefs = {
   autoSuggest: boolean;
 };
 
-export const EDITOR_PREFS_KEY = 'nvmd.ide.editor-prefs';
+export const EDITOR_PREFS_KEY = 'nvmd.ide.editor-prefs.v2';
 
 export const DEFAULT_EDITOR_PREFS: Readonly<EditorPrefs> = {
   fontSize: 13,
@@ -37,7 +37,7 @@ export const DEFAULT_EDITOR_PREFS: Readonly<EditorPrefs> = {
   tabSize: 2,
   ligatures: true,
   wordWrap: false,
-  minimap: false,
+  minimap: true,
   stickyScroll: true,
   smoothScrolling: true,
   bracketColor: true,

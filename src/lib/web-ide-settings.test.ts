@@ -84,7 +84,7 @@ describe('editorOptionsForPrefs', () => {
       tabSize: 2,
       fontLigatures: true,
       wordWrap: 'off',
-      minimap: { enabled: false },
+      minimap: { enabled: true },
       stickyScroll: { enabled: true },
       smoothScrolling: true,
       cursorSmoothCaretAnimation: 'on',
@@ -101,7 +101,7 @@ describe('editorOptionsForPrefs', () => {
     const off = normalizeEditorPrefs({
       ligatures: false,
       wordWrap: true,
-      minimap: true,
+      minimap: false,
       stickyScroll: false,
       smoothScrolling: false,
       bracketColor: false,
@@ -110,7 +110,7 @@ describe('editorOptionsForPrefs', () => {
     });
     const options = editorOptionsForPrefs(off);
     expect(options.wordWrap).toBe('on');
-    expect(options.minimap).toEqual({ enabled: true });
+    expect(options.minimap).toEqual({ enabled: false });
     expect(options.stickyScroll).toEqual({ enabled: false });
     expect(options.fontLigatures).toBe(false);
     expect(options.smoothScrolling).toBe(false);
@@ -131,7 +131,7 @@ describe('isDefaultEditorPrefs', () => {
       isDefaultEditorPrefs({ ...DEFAULT_EDITOR_PREFS, fontSize: 15 }),
     ).toBe(false);
     expect(
-      isDefaultEditorPrefs({ ...DEFAULT_EDITOR_PREFS, minimap: true }),
+      isDefaultEditorPrefs({ ...DEFAULT_EDITOR_PREFS, minimap: false }),
     ).toBe(false);
   });
 });
