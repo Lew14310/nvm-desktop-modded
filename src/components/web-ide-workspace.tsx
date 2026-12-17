@@ -145,6 +145,7 @@ import {
   writeEditorPrefs,
   type EditorPrefs,
 } from '@/lib/web-ide-settings';
+import { classifyExternalChange } from '@/lib/ide-external-change';
 import { replaceAllMatches, replaceFirstInLine } from '@/lib/web-ide-search';
 import {
   pushRecentFile,
@@ -323,6 +324,13 @@ type CommitDialogState = {
   diff: { old: string; new: string; language: string } | null;
 };
 
+/** 外部修改覆盖提示：磁盘新内容与当前编辑冲突时让用户选择覆盖还是按当前保存 */
+type ExternalDialogState = {
+  path: string;
+  name: string;
+  diskContent: string;
+};
+
 /** 命令面板：mode=files 快速打开文件，mode=commands 执行命令 */
 type PaletteState = {
   mode: 'files' | 'commands';
@@ -395,6 +403,8 @@ function readSideWidth(): number {
 /** 差异渲染上限：超大文件整份新增时不把几万行 DOM 全塞进去 */
 const MAX_DIFF_LINES = 2000;
 const AUTO_SAVE_DELAY = 900;
+/** 轮询已打开文件的磁盘变化间隔（回到窗口 / 标签页可见时另外立即检查） */
+const EXTERNAL_CHANGE_POLL_MS = 2000;
 const QUICK_OPEN_LIMIT = 6000;
 const IGNORED_DIR_NAMES = new Set([
   'node_modules',
@@ -1149,6 +1159,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [commitDialog, setCommitDialog] = useState<CommitDialogState | null>(
     null,
   );
+  const [externalDialog, setExternalDialog] =
+    useState<ExternalDialogState | null>(null);
   const [sessionTick, setSessionTick] = useState(0);
   const [bootSession] = useState<IdeSession | null>(() => readSession(root));
   const gitKnownRef = useRef<Set<string>>(new Set());
@@ -1200,6 +1212,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const previewDismissedRef = useRef<Set<string>>(new Set());
   // 预留的自定义插件上传入口（仅选文件占位提示，安装逻辑待开发）
   const pluginUploadRef = useRef<HTMLInputElement>(null);
+  // 外部修改检测：上次读到的磁盘 stat 签名（mtime:size）、当前覆盖提示、是否正在检查
+  const diskStatRef = useRef(new Map<string, string>());
+  const externalDialogRef = useRef<ExternalDialogState | null>(null);
+  const externalCheckingRef = useRef(false);
   // 分隔线上次按下的时间：pointerdown 里 preventDefault 会让浏览器不再派发 dblclick，
   // 所以「双击还原默认宽度」自己按两次按下的间隔判断
   const sideDownAtRef = useRef(0);
@@ -1441,6 +1457,158 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     void savePath(path, silent);
   };
 
+  const clearAutoSaveTimer = useCallback((path: string) => {
+    const pending = autoSaveTimersRef.current.get(path);
+    if (pending) {
+      clearTimeout(pending);
+      autoSaveTimersRef.current.delete(path);
+    }
+  }, []);
+
+  const markPathClean = useCallback((path: string) => {
+    setTabs((previous) =>
+      previous.map((tab) =>
+        tab.path === path && tab.dirty ? { ...tab, dirty: false } : tab,
+      ),
+    );
+    setSplitPane((previous) =>
+      previous && previous.path === path && previous.dirty
+        ? { ...previous, dirty: false }
+        : previous,
+    );
+  }, []);
+
+  /** 用磁盘内容更新编辑器（保留撤销栈），同时把基线视为磁盘内容并清掉脏标记 */
+  const applyDiskContent = useCallback(
+    (path: string, content: string) => {
+      const model = modelsRef.current.get(path);
+      if (!model || model.isDisposed()) return;
+      clearAutoSaveTimer(path);
+      savedRef.current.set(path, content);
+      if (model.getValue() !== content) {
+        model.pushEditOperations(
+          [],
+          [{ range: model.getFullModelRange(), text: content }],
+          () => null,
+        );
+      }
+      markPathClean(path);
+    },
+    [clearAutoSaveTimer, markPathClean],
+  );
+
+  // 外部工具 / 终端 / git 改了已打开文件：没有本地改动就静默覆盖更新，
+  // 有未保存改动则弹窗让用户选择「确认覆盖」或「按当前保存」
+  const checkExternalChanges = useCallback(async () => {
+    if (externalCheckingRef.current || externalDialogRef.current) return;
+    if (document.visibilityState === 'hidden') return;
+    const paths = Array.from(modelsRef.current.keys());
+    if (!paths.length) return;
+    externalCheckingRef.current = true;
+    try {
+      for (const path of paths) {
+        if (externalDialogRef.current) break;
+        const model = modelsRef.current.get(path);
+        if (!model || model.isDisposed()) continue;
+        let stat: WebIdeStat;
+        try {
+          stat = await webIdeStat(path);
+        } catch {
+          continue;
+        }
+        const signature = `${stat.mtime}:${stat.size}`;
+        if (diskStatRef.current.get(path) === signature) continue;
+        let diskContent: string;
+        try {
+          diskContent = await webIdeRead(path);
+        } catch {
+          continue;
+        }
+        // 等待读取期间标签可能已被关闭 / 重命名
+        if (modelsRef.current.get(path) !== model || model.isDisposed()) {
+          continue;
+        }
+        diskStatRef.current.set(path, signature);
+        const savedContent = savedRef.current.get(path) ?? '';
+        const action = classifyExternalChange({
+          diskContent,
+          savedContent,
+          modelContent: model.getValue(),
+        });
+        if (action === 'unchanged') continue;
+        if (action === 'synced') {
+          savedRef.current.set(path, diskContent);
+          markPathClean(path);
+          continue;
+        }
+        if (action === 'apply') {
+          applyDiskContent(path, diskContent);
+          toast(t('WebIde-External-Updated', { name: baseName(path) }), {
+            duration: 1600,
+          });
+          continue;
+        }
+        clearAutoSaveTimer(path);
+        const pending: ExternalDialogState = {
+          path,
+          name: baseName(path),
+          diskContent,
+        };
+        externalDialogRef.current = pending;
+        setExternalDialog(pending);
+        break;
+      }
+    } finally {
+      externalCheckingRef.current = false;
+    }
+  }, [applyDiskContent, clearAutoSaveTimer, markPathClean, t]);
+
+  const overwriteFromDisk = useCallback(async () => {
+    const pending = externalDialogRef.current;
+    if (!pending) return;
+    externalDialogRef.current = null;
+    setExternalDialog(null);
+    let content = pending.diskContent;
+    try {
+      content = await webIdeRead(pending.path);
+    } catch {
+      // 读取失败（文件被删等）时退回弹窗时的快照
+    }
+    if (!modelsRef.current.has(pending.path)) return;
+    applyDiskContent(pending.path, content);
+    toast(t('WebIde-External-Overwritten', { name: pending.name }), {
+      duration: 1600,
+    });
+  }, [applyDiskContent, t]);
+
+  const keepCurrentContent = useCallback(async () => {
+    const pending = externalDialogRef.current;
+    if (!pending) return;
+    externalDialogRef.current = null;
+    setExternalDialog(null);
+    clearAutoSaveTimer(pending.path);
+    await savePath(pending.path);
+  }, [clearAutoSaveTimer, savePath]);
+
+  useEffect(() => {
+    const runCheck = () => {
+      void checkExternalChanges();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') runCheck();
+    };
+    window.addEventListener('focus', runCheck);
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') runCheck();
+    }, EXTERNAL_CHANGE_POLL_MS);
+    return () => {
+      window.removeEventListener('focus', runCheck);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [checkExternalChanges]);
+
   const saveActive = useCallback(() => {
     const path = activeRef.current;
     if (!path) return;
@@ -1468,6 +1636,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       if (!keptBySplit) {
         modelsRef.current.delete(path);
         savedRef.current.delete(path);
+        diskStatRef.current.delete(path);
       }
       viewStatesRef.current.delete(path);
       const nextTabs = list.filter((item) => item.path !== path);
@@ -1530,6 +1699,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const model = modelsRef.current.get(tab.path);
       modelsRef.current.delete(tab.path);
       savedRef.current.delete(tab.path);
+      diskStatRef.current.delete(tab.path);
       viewStatesRef.current.delete(tab.path);
       model?.dispose();
     }
@@ -1575,6 +1745,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           models.set(newPath, newModel);
           saved.delete(tab.path);
           saved.set(newPath, savedValue);
+          diskStatRef.current.delete(tab.path);
+          diskStatRef.current.delete(newPath);
           viewStates.delete(tab.path);
           viewStates.set(newPath, previousView);
           attachDirtyTracking(newPath, newModel);
@@ -1697,6 +1869,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   useEffect(() => {
     splitRef.current = splitPane;
   }, [splitPane]);
+  useEffect(() => {
+    externalDialogRef.current = externalDialog;
+  }, [externalDialog]);
   useEffect(() => {
     sideWidthRef.current = sideWidth;
     try {
@@ -2593,6 +2768,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       });
       modelsRef.current.set(entry.path, model);
       savedRef.current.set(entry.path, content);
+      diskStatRef.current.delete(entry.path);
       attachDirtyTracking(entry.path, model);
       setTabs((previous) => [
         ...previous,
@@ -6331,6 +6507,41 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 onClick={() => void submitPrompt()}
               >
                 {t('WebIde-OK')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {externalDialog && (
+        <div className='nvmd-ide-modal' role='presentation'>
+          <div
+            className='nvmd-ide-dialog'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-External-Title')}
+          >
+            <p className='nvmd-ide-dialog-title'>
+              {t('WebIde-External-Title')}
+            </p>
+            <p className='nvmd-ide-dialog-hint'>
+              {t('WebIde-External-Hint', { name: externalDialog.name })}
+            </p>
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action'
+                onClick={() => void keepCurrentContent()}
+              >
+                {t('WebIde-External-Keep')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                autoFocus
+                onClick={() => void overwriteFromDisk()}
+              >
+                {t('WebIde-External-Overwrite')}
               </button>
             </div>
           </div>
