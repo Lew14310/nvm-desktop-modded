@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  countMatches,
+  replaceAllMatches,
+  replaceFirstInLine,
+} from './web-ide-search';
+
+describe('replaceAllMatches', () => {
+  it('默认不区分大小写替换全部出现', () => {
+    const result = replaceAllMatches('Foo foo FOO', 'foo', 'bar');
+    expect(result.text).toBe('bar bar bar');
+    expect(result.count).toBe(3);
+  });
+
+  it('区分大小写时只替换大小写一致的位置', () => {
+    const result = replaceAllMatches('Foo foo FOO', 'foo', 'bar', {
+      caseSensitive: true,
+    });
+    expect(result.text).toBe('Foo bar FOO');
+    expect(result.count).toBe(1);
+  });
+
+  it('按字面量匹配，正则特殊字符不会当元字符', () => {
+    const result = replaceAllMatches('a.b axb a.b', 'a.b', 'X');
+    expect(result.text).toBe('X axb X');
+    expect(result.count).toBe(2);
+  });
+
+  it('替换文本里的 $ 不会被当成捕获组展开', () => {
+    const result = replaceAllMatches('price 10', '10', '$&$1$');
+    expect(result.text).toBe('price $&$1$');
+    expect(result.count).toBe(1);
+  });
+
+  it('空查询或没有匹配时不改动文本', () => {
+    expect(replaceAllMatches('abc', '', 'x')).toEqual({
+      text: 'abc',
+      count: 0,
+    });
+    expect(replaceAllMatches('abc', 'zzz', 'x')).toEqual({
+      text: 'abc',
+      count: 0,
+    });
+  });
+
+  it('替换为空串相当于删除匹配', () => {
+    const result = replaceAllMatches('a-b-c', '-', '');
+    expect(result.text).toBe('abc');
+    expect(result.count).toBe(2);
+  });
+});
+
+describe('replaceFirstInLine', () => {
+  it('只替换指定行里的第一处匹配，其余行不动', () => {
+    const text = 'foo\nbar foo foo\nfoo';
+    const result = replaceFirstInLine(text, 2, 'foo', 'baz');
+    expect(result.text).toBe('foo\nbar baz foo\nfoo');
+    expect(result.count).toBe(1);
+  });
+
+  it('保留 CRLF 换行与行尾内容', () => {
+    const text = 'one foo\r\ntwo foo\r\n';
+    const result = replaceFirstInLine(text, 1, 'foo', 'bar');
+    expect(result.text).toBe('one bar\r\ntwo foo\r\n');
+  });
+
+  it('该行没有匹配时返回原文本、次数 0', () => {
+    const result = replaceFirstInLine('abc\ndef', 1, 'zzz', 'x');
+    expect(result.text).toBe('abc\ndef');
+    expect(result.count).toBe(0);
+  });
+
+  it('行号越界或为空查询时安全返回', () => {
+    expect(replaceFirstInLine('abc', 5, 'a', 'x')).toEqual({
+      text: 'abc',
+      count: 0,
+    });
+    expect(replaceFirstInLine('abc', 0, 'a', 'x')).toEqual({
+      text: 'abc',
+      count: 0,
+    });
+    expect(replaceFirstInLine('abc', 1, '', 'x')).toEqual({
+      text: 'abc',
+      count: 0,
+    });
+  });
+});
+
+describe('countMatches', () => {
+  it('统计出现次数（默认不区分大小写）', () => {
+    expect(countMatches('Aa a', 'a')).toBe(3);
+    expect(countMatches('Aa a', 'a', { caseSensitive: true })).toBe(2);
+    expect(countMatches('abc', '')).toBe(0);
+  });
+});

@@ -3,14 +3,18 @@
 // 目录按需逐层展开，避免一上来递归整棵项目树把前端卡住；体量大或纯产物的
 // 目录在列表里默认隐藏（可在界面上切到显示），JSON 能看懂的文件全部保留。
 use std::{
+    collections::HashMap,
+    ffi::{OsStr, OsString},
     fs,
-    io::Write,
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{Arc, LazyLock, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
+use tauri::ipc::Channel;
 
 use super::{CmdResult, StringifyErr};
 use crate::utils::dirs as nvmd_dirs;
@@ -1097,6 +1101,431 @@ pub fn web_ide_git_push(root: String) -> CmdResult<String> {
 #[tauri::command]
 pub fn web_ide_git_pull(root: String) -> CmdResult<String> {
     git_network(&root, &["pull", "--no-edit"])
+}
+
+/// 与远端改动撞车的本地文件
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitConflictFile {
+    /// 绝对路径
+    pub path: String,
+    /// 相对仓库根目录（`/` 分隔）
+    pub rel: String,
+    /// 本地状态字母（M / A / D / U / R / C）
+    pub status: String,
+}
+
+/// 提交前的远端冲突检查结果
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitConflictCheck {
+    pub available: bool,
+    pub branch: String,
+    /// 跟踪的远端分支（origin/master 等）；没配 upstream 时为 None
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub local_changed: u32,
+    pub remote_changed: u32,
+    /// 远端新提交也改到、且本地有改动的文件（提交 / 推送时可能冲突）
+    pub conflicts: Vec<IdeGitConflictFile>,
+    /// 这次是否成功连上远端拉取了最新状态
+    pub fetched: bool,
+    /// fetch 或计算失败的原因（离线时仍有上次 fetch 的比对结果）
+    pub error: Option<String>,
+}
+
+fn git_first_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("git error")
+        .chars()
+        .take(240)
+        .collect()
+}
+
+/// 提交前检查远端更新：先 fetch，再比对「本地改动文件」与「远端新提交涉及的文件」，
+/// 两者的交集就是可能冲突的文件；顺带给出领先 / 落后提交数
+#[tauri::command]
+pub fn web_ide_git_check_conflicts(root: String) -> CmdResult<IdeGitConflictCheck> {
+    let blank = |branch: String| IdeGitConflictCheck {
+        available: true,
+        branch,
+        upstream: None,
+        ahead: 0,
+        behind: 0,
+        local_changed: 0,
+        remote_changed: 0,
+        conflicts: Vec::new(),
+        fetched: false,
+        error: None,
+    };
+    let Ok(status_out) = git_command(&root, &["status", "--porcelain=v1", "-z", "-uall"]).output()
+    else {
+        return Ok(IdeGitConflictCheck {
+            available: false,
+            ..blank(String::new())
+        });
+    };
+    if !status_out.status.success() {
+        return Ok(IdeGitConflictCheck {
+            available: false,
+            ..blank(String::new())
+        });
+    }
+    let branch = git_command(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| git_stdout_trim(&out))
+        .unwrap_or_default();
+
+    // 本地改动（含未跟踪文件）：相对路径 -> 状态字母
+    let mut locals: Vec<(String, String)> = Vec::new();
+    let raw = String::from_utf8_lossy(&status_out.stdout).to_string();
+    let mut records = raw.split('\0');
+    while let Some(record) = records.next() {
+        let bytes = record.as_bytes();
+        if bytes.len() < 4 {
+            continue;
+        }
+        let x = bytes[0] as char;
+        let y = bytes[1] as char;
+        let Some(letter) = git_status_letter(x, y) else {
+            continue;
+        };
+        locals.push((record[3..].to_string(), letter.to_string()));
+        if x == 'R' || y == 'R' || x == 'C' || y == 'C' {
+            records.next();
+        }
+    }
+
+    let upstream = git_command(
+        &root,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .output()
+    .ok()
+    .filter(|out| out.status.success())
+    .map(|out| git_stdout_trim(&out))
+    .filter(|text| !text.is_empty());
+
+    let Some(upstream_ref) = upstream else {
+        let mut result = blank(branch);
+        result.local_changed = locals.len() as u32;
+        return Ok(result);
+    };
+
+    let mut fetched = false;
+    let mut error: Option<String> = None;
+    match git_network(&root, &["fetch", "--prune"]) {
+        Ok(_) => fetched = true,
+        Err(message) => error = Some(git_first_line(&message)),
+    }
+
+    let merge_base = match git_run_ok(&root, &["merge-base", "HEAD", &upstream_ref]) {
+        Ok(text) => text,
+        Err(message) => {
+            let mut result = blank(branch);
+            result.upstream = Some(upstream_ref);
+            result.local_changed = locals.len() as u32;
+            result.fetched = fetched;
+            result.error = Some(error.unwrap_or_else(|| git_first_line(&message)));
+            return Ok(result);
+        }
+    };
+
+    let (mut ahead, mut behind) = (0u32, 0u32);
+    if let Ok(counts) = git_run_ok(
+        &root,
+        &[
+            "rev-list",
+            "--left-right",
+            "--count",
+            &format!("HEAD...{upstream_ref}"),
+        ],
+    ) {
+        let mut parts = counts.split_whitespace();
+        ahead = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        behind = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    }
+
+    let remote_files: Vec<String> = git_run_ok(
+        &root,
+        &["diff", "--name-only", &format!("{merge_base}..{upstream_ref}")],
+    )
+    .map(|text| {
+        text.lines()
+            .map(|line| line.trim().replace('\\', "/"))
+            .filter(|line| !line.is_empty())
+            .collect()
+    })
+    .unwrap_or_default();
+
+    let conflicts: Vec<IdeGitConflictFile> = locals
+        .iter()
+        .filter(|(rel, _)| remote_files.iter().any(|remote| remote == rel))
+        .map(|(rel, status)| IdeGitConflictFile {
+            path: join_root_path(&root, rel),
+            rel: rel.clone(),
+            status: status.clone(),
+        })
+        .collect();
+
+    Ok(IdeGitConflictCheck {
+        available: true,
+        branch,
+        upstream: Some(upstream_ref),
+        ahead,
+        behind,
+        local_changed: locals.len() as u32,
+        remote_changed: remote_files.len() as u32,
+        conflicts,
+        fetched,
+        error,
+    })
+}
+
+/// 语言服务器经 Channel 回传的事件：解析好的一整条 JSON-RPC 消息 / 进程退出码
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", content = "data")]
+pub enum LspEvent {
+    Message(String),
+    Exit(i32),
+}
+
+struct LspSession {
+    child: Child,
+    stdin: Arc<Mutex<ChildStdin>>,
+}
+
+static LSP_SESSIONS: LazyLock<Mutex<HashMap<String, LspSession>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// 仓库里随应用一起安装的语言服务：typescript-language-server 入口 + 经典 tsserver（TS7 原生包不带 lib/tsserver.js）
+fn find_lsp_install() -> Option<(PathBuf, PathBuf)> {
+    let mut roots: Vec<PathBuf> = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")];
+    if let Ok(resource) = nvmd_dirs::app_resources_dir() {
+        roots.push(resource);
+    }
+    for root in roots {
+        let cli = root
+            .join("node_modules")
+            .join("typescript-language-server")
+            .join("lib")
+            .join("cli.mjs");
+        if cli.is_file() {
+            let tsserver = root
+                .join("node_modules")
+                .join("ts-lsp")
+                .join("lib")
+                .join("tsserver.js");
+            return Some((cli, tsserver));
+        }
+    }
+    None
+}
+
+fn resolve_in_path(name: &str, path: &OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn stop_lsp_session(id: &str) {
+    let Some(mut session) = LSP_SESSIONS.lock().unwrap().remove(id) else {
+        return;
+    };
+    let _ = session.child.kill();
+    let _ = session.child.wait();
+}
+
+/// 拉起 `typescript-language-server --stdio`，按 `Content-Length` 解析 stdout 帧并经 Channel 回传；
+/// 返回 tsserver 路径供前端写进 initializationOptions（找不到时为空串）
+#[tauri::command]
+pub async fn web_ide_lsp_start(
+    id: String,
+    root: String,
+    on_message: Channel<LspEvent>,
+) -> CmdResult<String> {
+    let dir = PathBuf::from(&root);
+    if !dir.is_dir() {
+        return Err(format!("project folder no longer exists: {root}"));
+    }
+    let (cli, tsserver) = find_lsp_install()
+        .ok_or_else(|| "typescript-language-server is not installed".to_string())?;
+    stop_lsp_session(&id);
+
+    let path_env = crate::cmd::pty::search_path(&root).await;
+    let node_name = if cfg!(target_os = "windows") {
+        "node.exe"
+    } else {
+        "node"
+    };
+    let node = path_env
+        .as_deref()
+        .and_then(|path| resolve_in_path(node_name, path))
+        .unwrap_or_else(|| PathBuf::from(node_name));
+
+    let mut command = Command::new(node);
+    command
+        .arg(&cli)
+        .arg("--stdio")
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(path) = path_env {
+        command.env("PATH", path);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("failed to spawn typescript-language-server: {err}"))?;
+    let stdin =
+        Arc::new(Mutex::new(child.stdin.take().ok_or_else(|| {
+            "language server stdin unavailable".to_string()
+        })?));
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "language server stdout unavailable".to_string())?;
+    let stderr = child.stderr.take();
+
+    LSP_SESSIONS
+        .lock()
+        .unwrap()
+        .insert(id.clone(), LspSession { child, stdin });
+
+    let session_id = id.clone();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        loop {
+            // 响应头：若干 `Key: Value\r\n`，空行结束
+            let mut length: Option<usize> = None;
+            let mut eof = false;
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => {
+                        eof = true;
+                        break;
+                    }
+                    Ok(_) => {
+                        let trimmed = line.trim_end_matches(['\r', '\n']);
+                        if trimmed.is_empty() {
+                            break;
+                        }
+                        if let Some((key, value)) = trimmed.split_once(':') {
+                            if key.trim().eq_ignore_ascii_case("content-length") {
+                                length = value.trim().parse::<usize>().ok();
+                            }
+                        }
+                    }
+                }
+            }
+            if eof {
+                break;
+            }
+            let Some(length) = length else {
+                continue;
+            };
+            let mut payload = vec![0u8; length];
+            if reader.read_exact(&mut payload).is_err() {
+                break;
+            }
+            let message = String::from_utf8_lossy(&payload).to_string();
+            if on_message.send(LspEvent::Message(message)).is_err() {
+                break;
+            }
+        }
+
+        // stdout 关闭：回收进程并通知前端
+        let session = LSP_SESSIONS.lock().unwrap().remove(&session_id);
+        let code = match session {
+            Some(mut session) => {
+                let _ = session.child.kill();
+                session
+                    .child
+                    .wait()
+                    .ok()
+                    .and_then(|status| status.code())
+                    .unwrap_or(0)
+            }
+            None => 0,
+        };
+        let _ = on_message.send(LspEvent::Exit(code));
+    });
+
+    if let Some(stderr) = stderr {
+        let session_id = id.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                let text = line.trim();
+                if !text.is_empty() {
+                    log::warn!("[lsp:{session_id}] {text}");
+                }
+            }
+        });
+    }
+
+    Ok(if tsserver.is_file() {
+        tsserver.to_string_lossy().to_string()
+    } else {
+        String::new()
+    })
+}
+
+/// 往语言服务器 stdin 写一条 LSP 帧（`Content-Length` 头 + UTF-8 JSON）
+#[tauri::command]
+pub async fn web_ide_lsp_send(id: String, message: String) -> CmdResult<()> {
+    let stdin = {
+        let sessions = LSP_SESSIONS.lock().unwrap();
+        sessions
+            .get(&id)
+            .map(|session| Arc::clone(&session.stdin))
+            .ok_or_else(|| "language server is not running".to_string())?
+    };
+    let payload = message.into_bytes();
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+        let mut stdin = stdin.lock().map_err(|err| err.to_string())?;
+        stdin
+            .write_all(format!("Content-Length: {}\r\n\r\n", payload.len()).as_bytes())
+            .map_err(|err| err.to_string())?;
+        stdin.write_all(&payload).map_err(|err| err.to_string())?;
+        stdin.flush().map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// 停止语言服务器并回收会话
+#[tauri::command]
+pub async fn web_ide_lsp_stop(id: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || stop_lsp_session(&id))
+        .await
+        .map_err(|err| err.to_string())
+}
+
+/// 页面刷新/关闭时兜底终止所有语言服务会话
+#[tauri::command]
+pub fn web_ide_lsp_stop_all() {
+    let sessions: Vec<LspSession> = LSP_SESSIONS
+        .lock()
+        .unwrap()
+        .drain()
+        .map(|(_, session)| session)
+        .collect();
+    for mut session in sessions {
+        let _ = session.child.kill();
+        let _ = session.child.wait();
+    }
 }
 
 /// 在系统文件管理器中显示（macOS 访达里选中、Windows 资源管理器选中）

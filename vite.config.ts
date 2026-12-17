@@ -41,6 +41,13 @@ export default defineConfig(async ({ mode }) => ({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      // monaco-textmate 内部 require('onigasm')：指向用 vscode-oniguruma 实现的兼容层
+      onigasm: resolve(__dirname, './src/lib/ide-textmate/onig.ts'),
+      // vscode-languageclient 内部 require('vscode')：指向 monaco-languageclient 的 Monaco 适配层
+      vscode: resolve(
+        __dirname,
+        './node_modules/monaco-languageclient/lib/vscode-compatibility.js',
+      ),
     },
   },
 

@@ -89,6 +89,7 @@ pub fn restart(app_handle: &tauri::AppHandle) -> Result<()> {
     // Reloading the webview gives the same fresh start without breaking dev.
     if tauri::is_dev() {
         crate::cmd::pty::kill_all();
+        crate::cmd::web_ide::web_ide_lsp_stop_all();
         if let Some(window) = handle::Handle::global().get_main_window() {
             window.eval("window.location.reload()")?;
         }
@@ -96,12 +97,14 @@ pub fn restart(app_handle: &tauri::AppHandle) -> Result<()> {
     }
 
     crate::cmd::pty::kill_all();
+    crate::cmd::web_ide::web_ide_lsp_stop_all();
     handle::Handle::global().set_is_exiting();
     app_handle.restart()
 }
 
 pub fn exit_app() {
     crate::cmd::pty::kill_all();
+    crate::cmd::web_ide::web_ide_lsp_stop_all();
     handle::Handle::global().set_is_exiting();
 
     let app_handle = handle::Handle::app_handle();

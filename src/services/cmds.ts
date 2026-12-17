@@ -997,6 +997,42 @@ export function webIdeGitPull(root: string) {
   return invoke<string>('web_ide_git_pull', { root });
 }
 
+/** 与远端新提交撞车的本地改动文件 */
+export interface WebIdeGitConflictFile {
+  path: string;
+  /** 相对仓库根目录（`/` 分隔） */
+  rel: string;
+  /** 本地状态字母 M / A / D / U / R / C */
+  status: string;
+}
+
+/** 提交前远端冲突检查结果 */
+export interface WebIdeGitConflictCheck {
+  available: boolean;
+  branch: string;
+  /** 跟踪的远端分支（origin/master 等）；未关联远端为 null */
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  localChanged: number;
+  remoteChanged: number;
+  /** 远端新提交也改到、且本地有改动的文件 */
+  conflicts: WebIdeGitConflictFile[];
+  /** 这次是否成功连上远端拉取了最新状态 */
+  fetched: boolean;
+  /** fetch / 计算失败原因（离线时仍有上次同步的比对结果） */
+  error: string | null;
+}
+
+/**
+ * @description: 提交前检查远端更新：fetch 后比对本地改动与远端新提交涉及的文件，列出冲突文件
+ */
+export function webIdeGitCheckConflicts(root: string) {
+  return invoke<WebIdeGitConflictCheck>('web_ide_git_check_conflicts', {
+    root,
+  });
+}
+
 /**
  * @description: 在系统文件管理器中显示文件或目录
  */

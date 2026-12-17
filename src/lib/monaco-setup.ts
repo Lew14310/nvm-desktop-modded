@@ -11,6 +11,10 @@ import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 
 import { installIdeIntellisense } from './ide-intellisense';
 import { installIdeLanguages } from './ide-languages';
+import { installIdeTextMate } from './ide-textmate';
+import { vscodeThemeRules } from './ide-textmate/theme';
+import darkPlusTheme from './ide-textmate/themes/dark_plus.json';
+import lightPlusTheme from './ide-textmate/themes/light_plus.json';
 
 import csstypeTypes from '../../node_modules/csstype/index.d.ts?raw';
 import reactGlobalTypes from '../../node_modules/@types/react/global.d.ts?raw';
@@ -230,10 +234,33 @@ function installThemes() {
   monaco.editor.defineTheme(IDE_THEME_DARK, {
     base: 'vs-dark',
     inherit: true,
+    // 前半段是给仍走 Monarch 的语言用的兜底命名；后半段直接来自 VS Code Dark+ 主题 JSON 的 tokenColors
     rules: [
+      { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
+      { token: 'keyword', foreground: '569CD6' },
+      { token: 'keyword.control', foreground: 'C586C0' },
+      { token: 'keyword.operator', foreground: 'D4D4D4' },
+      { token: 'string', foreground: 'CE9178' },
+      { token: 'string.escape', foreground: 'D7BA7D' },
+      { token: 'number', foreground: 'B5CEA8' },
+      { token: 'regexp', foreground: 'D16969' },
+      { token: 'type', foreground: '4EC9B0' },
+      { token: 'type.identifier', foreground: '4EC9B0' },
+      { token: 'class', foreground: '4EC9B0' },
+      { token: 'namespace', foreground: '4EC9B0' },
       { token: 'function', foreground: 'DCDCAA' },
       { token: 'identifier', foreground: '9CDCFE' },
       { token: 'variable', foreground: '9CDCFE' },
+      { token: 'variable.predefined', foreground: '4FC1FF' },
+      { token: 'constant', foreground: '4FC1FF' },
+      { token: 'key', foreground: '9CDCFE' },
+      { token: 'tag', foreground: '569CD6' },
+      { token: 'metatag', foreground: '569CD6' },
+      { token: 'attribute.name', foreground: '9CDCFE' },
+      { token: 'attribute.value', foreground: 'CE9178' },
+      { token: 'delimiter', foreground: 'D4D4D4' },
+      { token: 'operator', foreground: 'D4D4D4' },
+      ...vscodeThemeRules(darkPlusTheme),
     ],
     colors: {
       'editor.background': '#0d131c',
@@ -267,10 +294,33 @@ function installThemes() {
   monaco.editor.defineTheme(IDE_THEME_LIGHT, {
     base: 'vs',
     inherit: true,
+    // Monarch 兜底命名 + VS Code Light+ 主题 JSON 的 tokenColors
     rules: [
+      { token: 'comment', foreground: '008000' },
+      { token: 'keyword', foreground: '0000FF' },
+      { token: 'keyword.control', foreground: 'AF00DB' },
+      { token: 'keyword.operator', foreground: '000000' },
+      { token: 'string', foreground: 'A31515' },
+      { token: 'string.escape', foreground: 'EE0000' },
+      { token: 'number', foreground: '098658' },
+      { token: 'regexp', foreground: '811F3F' },
+      { token: 'type', foreground: '267F99' },
+      { token: 'type.identifier', foreground: '267F99' },
+      { token: 'class', foreground: '267F99' },
+      { token: 'namespace', foreground: '267F99' },
       { token: 'function', foreground: '795E26' },
       { token: 'identifier', foreground: '001080' },
       { token: 'variable', foreground: '001080' },
+      { token: 'variable.predefined', foreground: '0070C1' },
+      { token: 'constant', foreground: '0070C1' },
+      { token: 'key', foreground: '0451A5' },
+      { token: 'tag', foreground: '800000' },
+      { token: 'metatag', foreground: '800000' },
+      { token: 'attribute.name', foreground: 'E50000' },
+      { token: 'attribute.value', foreground: '0451A5' },
+      { token: 'delimiter', foreground: '000000' },
+      { token: 'operator', foreground: '000000' },
+      ...vscodeThemeRules(lightPlusTheme),
     ],
     colors: {
       'editor.background': '#ffffff',
@@ -306,6 +356,8 @@ export function setupMonaco(): Monaco {
     installTypeScript();
     installThemes();
     installIdeIntellisense();
+    // TextMate 语法（onigasm WASM 异步加载）就绪后接管主要 Web 语言的分词
+    void installIdeTextMate(monaco);
   }
   return monaco;
 }

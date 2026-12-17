@@ -24,7 +24,7 @@ import {
 } from '@/services/pty';
 
 const MONO_FONT =
-  "'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace";
+  "'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /** xterm 用 canvas 着色，必须拿到具体色值；直接读当前主题的 CSS 变量。 */
 /** 终端统一使用深色配色，和 VS Code 内置终端风格一致。 */

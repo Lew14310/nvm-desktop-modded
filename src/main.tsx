@@ -1,8 +1,11 @@
 // 自带字体，不依赖系统安装：中日韩 + 拉丁 + 数字统一走 MiSans VF
 // （小米可变字重 150-700，原生官方 woff2 unicode-range 分片，本地按需加载），
-// 代码区保留 JetBrains Mono；CSP 的 default-src 'self' 已放行。
+// 代码区首选 Maple Mono（含连字），未命中时回落 JetBrains Mono；CSP 的 default-src 'self' 已放行。
 import '@luzixu/mi-sans';
 import '@fontsource-variable/jetbrains-mono';
+import '@fontsource/maple-mono/400.css';
+import '@fontsource/maple-mono/400-italic.css';
+import '@fontsource/maple-mono/700.css';
 
 import '@/services/i18n';
 

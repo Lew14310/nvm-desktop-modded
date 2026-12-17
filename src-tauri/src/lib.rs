@@ -199,10 +199,15 @@ pub fn run() {
             cmd::web_ide::web_ide_git_branch_create,
             cmd::web_ide::web_ide_git_push,
             cmd::web_ide::web_ide_git_pull,
+            cmd::web_ide::web_ide_git_check_conflicts,
             cmd::web_ide::web_ide_reveal,
             cmd::web_ide::web_ide_open_terminal,
             cmd::web_ide::web_ide_packages,
             cmd::web_ide::web_ide_package_types,
+            cmd::web_ide::web_ide_lsp_start,
+            cmd::web_ide::web_ide_lsp_send,
+            cmd::web_ide::web_ide_lsp_stop,
+            cmd::web_ide::web_ide_lsp_stop_all,
             // bookmarks (saved web links + Chrome import)
             cmd::bookmark::bookmark_list,
             cmd::bookmark::bookmark_upsert,
@@ -320,6 +325,7 @@ pub fn run() {
                 api.prevent_close();
                 // 关闭窗口（含缩到托盘）前先结束所有终端进程，避免后台残留
                 cmd::pty::kill_all();
+                cmd::web_ide::web_ide_lsp_stop_all();
 
                 AsyncHandler::spawn(move || async move {
                     let closer = Config::settings()

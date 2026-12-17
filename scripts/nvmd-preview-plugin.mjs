@@ -27,8 +27,11 @@ import {
   resolve as resolvePath,
   sep,
 } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PREFIX = '/__nvmd__/';
+/** 仓库根目录：预览模式的 LSP 直接跑仓库里装的 typescript-language-server */
+const REPO_ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 /** 与 src/lib/appearance-prefs.ts 的 APPEARANCE_EVENT 一致 */
 const APPEARANCE_EVENT = '__nvmd_prefs__';
 
@@ -601,6 +604,12 @@ const handlers = {
     const root = params.get('root') ?? '';
     if (!root || !isAbsolute(root)) throw new Error('bad root');
     return ideGitBranches(root);
+  },
+
+  web_ide_git_check_conflicts: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideGitCheckConflicts(root);
   },
 
   web_ide_reveal: (params) => {
@@ -1340,6 +1349,105 @@ function ideGitPull(root) {
   return out.stdout.trim();
 }
 
+/** 提交前远端冲突检查：与 Rust 侧 web_ide_git_check_conflicts 语义对齐 */
+function ideGitCheckConflicts(root) {
+  const result = {
+    available: false,
+    branch: '',
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    localChanged: 0,
+    remoteChanged: 0,
+    conflicts: [],
+    fetched: false,
+    error: null,
+  };
+  const status = ideGitRun(root, ['status', '--porcelain=v1', '-z', '-uall']);
+  if (!status.ok) return result;
+  result.available = true;
+  const branch = ideGitRun(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  result.branch = branch.ok ? branch.stdout.trim() : '';
+  const locals = new Map();
+  const records = status.stdout.split('\0');
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (record.length < 4) continue;
+    const x = record[0];
+    const y = record[1];
+    let letter = 'M';
+    if (x === '?') letter = 'U';
+    else if (
+      x === 'U' ||
+      y === 'U' ||
+      (x === 'A' && y === 'A') ||
+      (x === 'D' && y === 'D')
+    ) {
+      letter = 'C';
+    } else if (x === 'R' || y === 'R' || x === 'C' || y === 'C') letter = 'R';
+    else if (x === 'A' || y === 'A') letter = 'A';
+    else if (x === 'D' || y === 'D') letter = 'D';
+    locals.set(record.slice(3), letter);
+    if (x === 'R' || y === 'R' || x === 'C' || y === 'C') index += 1;
+  }
+  result.localChanged = locals.size;
+  const upstream = ideGitRun(root, [
+    'rev-parse',
+    '--abbrev-ref',
+    '--symbolic-full-name',
+    '@{u}',
+  ]);
+  const up = upstream.ok ? upstream.stdout.trim() : '';
+  if (!up) return result;
+  result.upstream = up;
+  const fetched = ideGitRun(root, ['fetch', '--prune'], 20000);
+  result.fetched = fetched.ok;
+  const error = fetched.ok
+    ? null
+    : (fetched.stderr.split('\n')[0] || 'git fetch failed').slice(0, 240);
+  const base = ideGitRun(root, ['merge-base', 'HEAD', up]);
+  if (!base.ok) {
+    result.error =
+      error ||
+      (base.stderr.split('\n')[0] || 'git merge-base failed').slice(0, 240);
+    return result;
+  }
+  result.error = error;
+  const counts = ideGitRun(root, [
+    'rev-list',
+    '--left-right',
+    '--count',
+    `HEAD...${up}`,
+  ]);
+  if (counts.ok) {
+    const [ahead, behind] = counts.stdout.trim().split(/\s+/);
+    result.ahead = Number.parseInt(ahead ?? '', 10) || 0;
+    result.behind = Number.parseInt(behind ?? '', 10) || 0;
+  }
+  const diff = ideGitRun(root, [
+    'diff',
+    '--name-only',
+    `${base.stdout.trim()}..${up}`,
+  ]);
+  const remoteFiles = new Set(
+    diff.ok
+      ? diff.stdout
+          .split('\n')
+          .map((line) => line.trim().replace(/\\/g, '/'))
+          .filter(Boolean)
+      : [],
+  );
+  result.remoteChanged = remoteFiles.size;
+  result.conflicts = [...locals.entries()]
+    .filter(([rel]) => remoteFiles.has(rel))
+    .map(([rel, code]) => ({
+      path: join(root, rel),
+      rel,
+      status: code,
+    }));
+  return result;
+}
+
 function ideSpawnDetached(command, args) {
   const child = spawn(command, args, { detached: true, stdio: 'ignore' });
   child.on('error', () => {});
@@ -1658,6 +1766,118 @@ export default function nvmdPreviewPlugin() {
 
       // ---- 浏览器预览的轻量终端：无 PTY，按整行执行命令并流式回传输出 ----
       const terminals = new Map();
+      // ---- 浏览器预览里的 LSP 桥：typescript-language-server --stdio 与前端之间转发 JSON-RPC ----
+      const lspSessions = new Map();
+      // 与终端一样全页共用一条 SSE，帧形如 { id, message } / { id, exit }
+      const lspHub = new Set();
+      const pushLspEvent = (event) => {
+        const frame = `data: ${JSON.stringify(event)}\n\n`;
+        for (const client of lspHub) {
+          try {
+            client.write(frame);
+          } catch {
+            lspHub.delete(client);
+          }
+        }
+      };
+      const stopLspSession = (id) => {
+        const session = lspSessions.get(id);
+        if (!session) return;
+        lspSessions.delete(id);
+        try {
+          session.child.kill();
+        } catch {
+          // 进程可能已经退出
+        }
+      };
+      const startLspSession = (id, root) => {
+        let isDir = false;
+        try {
+          isDir = statSync(root).isDirectory();
+        } catch {
+          isDir = false;
+        }
+        if (!isDir) throw new Error(`project folder no longer exists: ${root}`);
+        stopLspSession(id);
+        const cli = join(
+          REPO_ROOT,
+          'node_modules',
+          'typescript-language-server',
+          'lib',
+          'cli.mjs',
+        );
+        if (!existsSync(cli)) {
+          throw new Error('typescript-language-server is not installed');
+        }
+        const nodeBinDir = dirname(process.execPath);
+        const pathKey =
+          Object.keys(process.env).find(
+            (key) => key.toLowerCase() === 'path',
+          ) ?? 'PATH';
+        const env = {
+          ...process.env,
+          [pathKey]: [
+            join(REPO_ROOT, 'node_modules', '.bin'),
+            nodeBinDir,
+            process.env[pathKey] ?? '',
+          ]
+            .filter(Boolean)
+            .join(isWindows ? ';' : ':'),
+        };
+        const child = spawn(process.execPath, [cli, '--stdio'], {
+          cwd: root,
+          env,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true,
+        });
+        const session = { child, buffer: Buffer.alloc(0) };
+        lspSessions.set(id, session);
+        child.stdout.on('data', (chunk) => {
+          session.buffer = Buffer.concat([session.buffer, chunk]);
+          // LSP 帧：Content-Length: N\r\n\r\n<N 字节 UTF-8 JSON>
+          for (;;) {
+            const headerEnd = session.buffer.indexOf('\r\n\r\n');
+            if (headerEnd < 0) break;
+            const header = session.buffer
+              .subarray(0, headerEnd)
+              .toString('utf8');
+            const match = /content-length:\s*(\d+)/i.exec(header);
+            if (!match) {
+              session.buffer = session.buffer.subarray(headerEnd + 4);
+              continue;
+            }
+            const length = Number(match[1]);
+            const start = headerEnd + 4;
+            if (session.buffer.length < start + length) break;
+            const message = session.buffer
+              .subarray(start, start + length)
+              .toString('utf8');
+            session.buffer = session.buffer.subarray(start + length);
+            pushLspEvent({ id, message });
+          }
+        });
+        child.stderr.on('data', (chunk) => {
+          // 语言服务器的日志进 dev server 控制台，不混进 LSP 协议流
+          const text = chunk.toString('utf8').trim();
+          if (text) console.warn('[nvmd-lsp]', text);
+        });
+        child.on('error', (error) => {
+          if (lspSessions.get(id) === session) lspSessions.delete(id);
+          pushLspEvent({ id, error: String(error?.message ?? error) });
+        });
+        child.on('close', (code) => {
+          if (lspSessions.get(id) === session) lspSessions.delete(id);
+          pushLspEvent({ id, exit: typeof code === 'number' ? code : 1 });
+        });
+      };
+      const sendLspMessage = (id, message) => {
+        const session = lspSessions.get(id);
+        if (!session) throw new Error('lsp session is not running');
+        const payload = Buffer.from(message, 'utf8');
+        session.child.stdin.write(`Content-Length: ${payload.length}\r\n\r\n`);
+        session.child.stdin.write(payload);
+      };
+
       // 每个终端各开一条 SSE 会把浏览器同源 6 条连接占满 → 额外提供一条共享流，按 { id, seq, event } 分发
       const ptyHub = new Set();
       const writePtyHub = (frame) => {
@@ -2264,6 +2484,83 @@ export default function nvmdPreviewPlugin() {
             sendJson(res, 404, { error: `unknown pty route: ${rest}` });
           } catch (error) {
             sendJson(res, 500, { error: String(error) });
+          }
+          return;
+        }
+
+        // ---- 浏览器预览的 LSP 桥（typescript-language-server --stdio，HTTP + 共享 SSE） ----
+        if (rest.startsWith('lsp/')) {
+          if (!allowedOrigin(req)) {
+            sendJson(res, 403, { error: 'origin not allowed' });
+            return;
+          }
+          try {
+            if (rest === 'lsp/events' && req.method === 'GET') {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.setHeader('Connection', 'keep-alive');
+              res.setHeader('X-Accel-Buffering', 'no');
+              res.flushHeaders?.();
+              res.write(': connected\n\n');
+              const ping = setInterval(() => {
+                try {
+                  res.write(': ping\n\n');
+                } catch {
+                  // 连接已关闭
+                }
+              }, 15_000);
+              lspHub.add(res);
+              res.on('close', () => {
+                clearInterval(ping);
+                lspHub.delete(res);
+              });
+              return;
+            }
+            if (rest === 'lsp/start' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const id = typeof body.id === 'string' ? body.id : '';
+              const root = typeof body.root === 'string' ? body.root : '';
+              if (!id || !root || !isAbsolute(root)) {
+                sendJson(res, 400, { error: 'missing id or root' });
+                return;
+              }
+              const tsserverPath = join(
+                REPO_ROOT,
+                'node_modules',
+                'ts-lsp',
+                'lib',
+                'tsserver.js',
+              );
+              startLspSession(id, root);
+              sendJson(res, 200, {
+                ok: true,
+                tsserverPath: existsSync(tsserverPath) ? tsserverPath : null,
+              });
+              return;
+            }
+            if (rest === 'lsp/send' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              const id = typeof body.id === 'string' ? body.id : '';
+              const message =
+                typeof body.message === 'string' ? body.message : '';
+              if (!id || !message) {
+                sendJson(res, 400, { error: 'missing id or message' });
+                return;
+              }
+              sendLspMessage(id, message);
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+            if (rest === 'lsp/stop' && req.method === 'POST') {
+              const body = await readJsonBody(req);
+              stopLspSession(String(body.id ?? ''));
+              sendJson(res, 200, { ok: true });
+              return;
+            }
+            sendJson(res, 404, { error: `unknown lsp route: ${rest}` });
+          } catch (error) {
+            sendJson(res, 500, { error: String(error?.message ?? error) });
           }
           return;
         }

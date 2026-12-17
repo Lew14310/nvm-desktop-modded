@@ -1815,8 +1815,8 @@ html[data-theme='dark'] .nvmd-node-chip {
   --nv-term-violet: #a78bfa;
   --nv-term-border: rgba(255, 255, 255, 0.07);
   --nv-term-mono:
-    'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas,
-    monospace;
+    'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
   /* 悬浮覆盖在内容之上：绝对定位，不参与文档流，展开/收起都不会挤压页面 */
   position: absolute;
   right: 10px;
