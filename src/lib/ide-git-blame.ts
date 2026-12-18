@@ -134,6 +134,8 @@ export const gitBlameFeature: IdeEditorFeature = {
             endColumn,
           ),
           options: {
+            // 行尾注入装饰是折叠区间，必须显式允许，否则 Monaco 会把注入文本过滤掉
+            showIfCollapsed: true,
             after: {
               content: `  ${inlineText(blame)}  `,
               inlineClassName: 'nvmd-git-blame-annotation',

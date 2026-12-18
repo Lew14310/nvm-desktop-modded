@@ -63,6 +63,8 @@ export const errorLensFeature: IdeEditorFeature = {
         list.push({
           range: new monaco.Range(line, endColumn, line, endColumn),
           options: {
+            // 行尾注入装饰是折叠区间，必须显式允许，否则 Monaco 会把注入文本过滤掉
+            showIfCollapsed: true,
             after: {
               content: `  ${message}  `,
               inlineClassName: `nvmd-error-lens-msg nvmd-error-lens-msg-${kind}`,

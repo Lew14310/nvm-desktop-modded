@@ -6,6 +6,17 @@ import type * as MonacoNs from 'monaco-editor';
 
 let workspaceRoot = '';
 const modelPaths = new WeakMap<object, string>();
+type FileOpener = (path: string) => void | Promise<void>;
+let fileOpener: FileOpener | null = null;
+
+/** 工作区打开指定磁盘文件（相对路径 import 点击跳转用） */
+export function setIdeFileOpener(opener: FileOpener | null) {
+  fileOpener = opener;
+}
+
+export function openIdeFile(path: string) {
+  return fileOpener?.(path);
+}
 
 export function setIdeWorkspaceRoot(root: string) {
   workspaceRoot = root;

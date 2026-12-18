@@ -180,6 +180,7 @@ pub fn run() {
             cmd::web_ide::open_web_ide_window,
             cmd::web_ide::web_ide_list,
             cmd::web_ide::web_ide_read,
+            cmd::web_ide::web_ide_read_asset,
             cmd::web_ide::web_ide_write,
             cmd::web_ide::web_ide_create,
             cmd::web_ide::web_ide_mkdir,
@@ -318,18 +319,18 @@ pub fn run() {
         .expect("error while running tauri application");
 
     app.run(|_, evt| match evt {
-        tauri::RunEvent::WindowEvent { label, event, .. } if label == "main" => match event {
-            tauri::WindowEvent::Focused(false) => {
+        tauri::RunEvent::WindowEvent { label, event, .. } => match (label.as_str(), event) {
+            ("main", tauri::WindowEvent::Focused(false)) => {
                 // 点击面板外部即收起；开 devtools 调试时由 should_hide_on_blur 让路
                 if utils::resolve::should_hide_on_blur() {
                     utils::resolve::hide_panel();
                 }
             }
-            tauri::WindowEvent::CloseRequested { api, .. } => {
+            ("main", tauri::WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
-                // 关闭窗口（含缩到托盘）前先结束所有终端进程，避免后台残留
+                // 关闭窗口（含缩到托盘）前先结束终端进程与主窗口的语言服务，避免后台残留
                 cmd::pty::kill_all();
-                cmd::web_ide::web_ide_lsp_stop_all();
+                cmd::web_ide::web_ide_lsp_stop_for_window("main");
 
                 AsyncHandler::spawn(move || async move {
                     let closer = Config::settings()
@@ -343,6 +344,13 @@ pub fn run() {
                         app::hide();
                     }
                 });
+            }
+            (
+                _,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed,
+            ) => {
+                // 独立 IDE 窗口关闭/销毁：停掉该窗口名下的语言服务，避免 tsserver 变孤儿继续吃 CPU
+                cmd::web_ide::web_ide_lsp_stop_for_window(&label);
             }
             _ => {}
         },

@@ -484,13 +484,19 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
 }
 
 /** 常驻应用底部的多标签终端，挂载在内容区外层，切换页面不销毁。 */
-export function TerminalDock() {
+export function TerminalDock({ docked = false }: { docked?: boolean }) {
   const state = useContext(TerminalDockStateContext);
   if (!state) return null;
-  return <TerminalDockView state={state} />;
+  return <TerminalDockView state={state} docked={docked} />;
 }
 
-function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
+function TerminalDockView({
+  state,
+  docked,
+}: {
+  state: TerminalDockStateValue;
+  docked: boolean;
+}) {
   const { t } = useTranslation();
   const {
     tabs,
@@ -577,6 +583,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
 
   // 拖动工具栏空白处移动终端浮窗位置，限制在视口内并落 localStorage
   const onMoveStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // 项目内（Web IDE）终端固定贴底，不允许拖动浮窗，只保留顶部横杠调高度
+    if (docked) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const target = event.target;
     if (
@@ -894,6 +902,7 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
         ref={dockRef}
         className={cn(
           'nvmd-terminal-dock',
+          docked && 'is-docked',
           collapsed && 'is-collapsed',
           resizing && 'is-resizing',
           moving && 'is-dragging',
@@ -901,8 +910,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
         style={
           {
             '--nvmd-term-h': `${termHeight}px`,
-            '--nvmd-term-x': `${offset.x}px`,
-            '--nvmd-term-y': `${offset.y}px`,
+            '--nvmd-term-x': `${docked ? 0 : offset.x}px`,
+            '--nvmd-term-y': `${docked ? 0 : offset.y}px`,
           } as CSSProperties
         }
         aria-hidden={collapsed}

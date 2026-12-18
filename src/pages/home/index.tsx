@@ -631,7 +631,7 @@ const Home: React.FC = () => {
               <Outlet />
             </div>
           </div>
-          <TerminalDock />
+          <TerminalDock docked={isWebIde} />
         </section>
       </div>
 

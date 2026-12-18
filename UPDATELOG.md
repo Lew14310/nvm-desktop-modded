@@ -1,5 +1,31 @@
 # 更新日志
 
+## v3.8.8
+
+完善网页版 IDE 的问题诊断与开发效率：新增问题面板、Vue SFC 结构检查、图片 / SVG 预览、行书签、终端搜索 / 清屏 / 复制选中与本地端口一键预览；修复模块解析、行内 blame、Markdown 相对图片与语言服务占用资源的问题。
+
+### 新增
+
+- 新增「问题」面板：汇总已打开文件的错误与警告（TS / Vue / ESLint），左侧竖条显示角标、状态栏显示错误 / 警告计数，按文件分组，点击条目跳转到对应行列
+- 新增 Vue SFC 结构诊断：校验顶层块、未闭合的 `<template>` / `<script>` / `<style>`、多余结束标签与模板内标签配平，直接显示在问题面板与编辑器
+- 文件树点开 png / jpg / jpeg / gif / webp / bmp / ico / svg / avif 时使用图片预览标签：显示文件名与尺寸，支持缩小、放大、适应窗口、1:1 与透明棋盘格，读取上限 16MB
+- 行书签：点击行号左侧或按 Alt+B 添加 / 取消（右键菜单与命令面板同步支持），gutter 显示书签图标，新增书签侧栏与上一个 / 下一个书签跳转，刷新后保留
+- 终端标签新增搜索、清屏与复制选中：Ctrl/Cmd+F 打开搜索条（高亮全部匹配、计数、Enter / Shift+Enter 上下跳转），橡皮按钮清屏，复制按钮复制选区
+- 端口探测：终端输出 `http://localhost:端口`、`127.0.0.1`、`0.0.0.0`、`[::1]` 等本地地址后，状态栏出现预览按钮，点击用系统默认浏览器打开
+- 依赖 Import 补全插件：`from 'pkg'` 补全 package.json 里的依赖包名，`import { }` 内补全包导出成员（含 Vant 内置兜底）
+- 相对路径 import 点击跳转：鼠标移到 `./foo.vue`、`@/`、`~/` 路径上点击直接打开目标文件，自动补齐扩展名与 `/index`
+- 每个独立开发窗口显示各自的「已安全运行时间」，从秒起按最大非零单位展示
+
+### 修复
+
+- 修复 `Cannot find module '@/utils/bridge'`、`Cannot find module 'axios'` 及 antd / vant 子路径等模块解析误报：读取 tsconfig.json / jsconfig.json 的 baseUrl 与 paths 注入 TS worker，并按需把依赖类型注入项目真实 node_modules 路径
+- 修复打开项目卡顿与控制台窗口吃满 CPU：语言服务子进程隐藏控制台窗口、结束时连同进程树一起清理、关闭独立窗口时停止对应语言服务；tsserver 堆内存限制为 1GB，并关闭 syntax server 与自动导入全量索引
+- 修复 GitLens 行内 blame 与 Error Lens 行内诊断不显示：Monaco 注入文本装饰补 `showIfCollapsed`
+- 修复 Markdown 预览里 `./docs/images/...` 等本地相对图片（含 HTML `<img>`）无法显示：按当前 md 所在目录解析为磁盘路径并转为 data URL 渲染
+- 修复 Vue ESLint 未使用变量误报：模板中使用的组件（含 kebab-case）与嵌套 `<template>` 块也计入使用次数
+- 项目内终端固定贴底显示，不再随首页终端悬浮拖动（仍可拖动顶部横杠调整高度）
+- 修复 TextMate 语法启动时一次性加载全部 grammar 造成的开销：改为按实际打开的语言按需加载
+
 ## v3.8.7
 
 修复打包版网页版 IDE 的类型检查与项目运行问题：补齐语言服务资源、区分 TSX/JSX 语言模式、支持真实项目脚本；新增仿 WebStorm 的右上角运行控件并强制暗黑模式。

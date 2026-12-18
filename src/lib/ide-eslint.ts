@@ -79,12 +79,34 @@ export function maskCode(source: string): string {
   return out;
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function countIdentifier(masked: string, name: string): number {
-  const pattern = new RegExp(`\\b${name.replace(/\$/g, '\\$')}\\b`, 'g');
+  const pattern = new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`, 'g');
   return (masked.match(pattern) ?? []).length;
 }
 
-function collectHits(masked: string): RuleHit[] {
+function toKebabCase(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
+    .toLowerCase();
+}
+
+/** Vue 模板里组件可以写成 <ManagerHeader> 或 <manager-header> */
+function countUsage(masked: string, template: string, name: string): number {
+  let count = countIdentifier(masked, name);
+  if (!template) return count;
+  const kebab = toKebabCase(name);
+  count += countIdentifier(template, name);
+  if (kebab !== name) count += countIdentifier(template, kebab);
+  return count;
+}
+
+export function collectHits(masked: string, template = ''): RuleHit[] {
+  const tpl = template.replace(/<!--[\s\S]*?-->/g, ' ');
   const hits: RuleHit[] = [];
 
   for (const match of masked.matchAll(/\bconsole\s*\.\s*\w+/g)) {
@@ -158,7 +180,7 @@ function collectHits(masked: string): RuleHit[] {
       if (cleaned && /^[A-Za-z_$][\w$]*$/.test(cleaned)) names.push(cleaned);
     }
     for (const name of names) {
-      if (countIdentifier(masked, name) <= 1) {
+      if (countUsage(masked, tpl, name) <= 1) {
         const offsetInMatch = masked.indexOf(name, match.index);
         hits.push({
           rule: 'no-unused-vars',
@@ -172,6 +194,95 @@ function collectHits(masked: string): RuleHit[] {
   }
 
   return hits;
+}
+
+/** 找到 `<template ...>` 开标签结束的 `>`，跳过属性里的引号内容 */
+function findTagEnd(source: string, from: number): number {
+  let quote = '';
+  for (let i = from; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function isTemplateTag(source: string, lower: string, index: number): boolean {
+  if (index < 0 || !lower.startsWith('<template', index)) return false;
+  const after = source[index + '<template'.length];
+  return after === undefined || /[\s>]/.test(after);
+}
+
+/**
+ * 提取所有顶层 `<template>` 区块内容。
+ * 不能用 `/<\/template>/` 非贪婪匹配：模板里常见的嵌套 `<template v-if>` / `<template #default>`
+ * 会让匹配提前结束，后面的组件标签被漏掉，从而误报 no-unused-vars。
+ */
+export function extractTemplateBlocks(source: string): string[] {
+  const blocks: string[] = [];
+  const lower = source.toLowerCase();
+  let index = 0;
+  while (index < source.length) {
+    const open = lower.indexOf('<template', index);
+    if (open < 0) break;
+    if (!isTemplateTag(source, lower, open)) {
+      index = open + '<template'.length;
+      continue;
+    }
+    const openEnd = findTagEnd(source, open + '<template'.length);
+    if (openEnd < 0) break;
+    const contentStart = openEnd + 1;
+    if (source[openEnd - 1] === '/') {
+      index = contentStart;
+      continue;
+    }
+    let depth = 1;
+    let cursor = contentStart;
+    let contentEnd = -1;
+    while (cursor < source.length) {
+      const nextOpen = lower.indexOf('<template', cursor);
+      const nextClose = lower.indexOf('</template', cursor);
+      if (nextClose < 0) break;
+      if (
+        nextOpen >= 0 &&
+        nextOpen < nextClose &&
+        isTemplateTag(source, lower, nextOpen)
+      ) {
+        const nestedEnd = findTagEnd(source, nextOpen + '<template'.length);
+        if (nestedEnd < 0) break;
+        if (source[nestedEnd - 1] !== '/') depth += 1;
+        cursor = nestedEnd + 1;
+        continue;
+      }
+      depth -= 1;
+      if (depth === 0) {
+        contentEnd = nextClose;
+        break;
+      }
+      const closeEnd = source.indexOf('>', nextClose + '</template'.length);
+      cursor = closeEnd < 0 ? source.length : closeEnd + 1;
+    }
+    if (contentEnd < 0) break;
+    blocks.push(source.slice(contentStart, contentEnd));
+    const closeEnd = source.indexOf('>', contentEnd + '</template'.length);
+    index = closeEnd < 0 ? source.length : closeEnd + 1;
+  }
+  return blocks;
+}
+
+/**
+ * Vue 模板内容（去掉 HTML 注释）：<script setup> 里 import 的组件只在模板使用，
+ * 未使用检查需要把模板也算进去，否则会误报 no-unused-vars。
+ */
+function templateForModel(model: monaco.editor.ITextModel): string {
+  if (model.getLanguageId() !== 'vue') return '';
+  const source = model.getValue().replace(/<!--[\s\S]*?-->/g, ' ');
+  return extractTemplateBlocks(source).join('\n');
 }
 
 function maskForModel(model: monaco.editor.ITextModel): string {
@@ -196,7 +307,7 @@ function maskForModel(model: monaco.editor.ITextModel): string {
 
 function lintModel(model: monaco.editor.ITextModel) {
   const masked = maskForModel(model);
-  const hits = collectHits(masked);
+  const hits = collectHits(masked, templateForModel(model));
   const markers: monaco.editor.IMarkerData[] = hits.map((hit) => {
     const start = model.getPositionAt(hit.index);
     const end = model.getPositionAt(hit.index + Math.max(1, hit.length));

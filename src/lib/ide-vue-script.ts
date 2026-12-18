@@ -7,6 +7,12 @@
 import * as monaco from 'monaco-editor';
 
 import { vueBlockAt, vueBlockRanges } from './vue-sfc-context';
+import { analyzeVueSfc } from './ide-vue-diagnostics';
+import {
+  findModuleSpecifierContext,
+  findNamedImportContext,
+} from './ide-import-context';
+import { isIdeImportCompletionActive } from './ide-import-completion';
 
 type ShadowEntry = {
   shadow: monaco.editor.ITextModel;
@@ -170,15 +176,255 @@ function documentationText(details: TsCompletionDetails): string {
 let provider: monaco.languages.CompletionItemProvider | null = null;
 let providerDisposable: { dispose(): void } | null = null;
 
+// ---- <script> 语义诊断：把 TS worker 对 shadow 模型的诊断映射回 .vue 模型 ----
+
+const VUE_DIAGNOSTIC_OWNER = 'typescript';
+const DIAGNOSTIC_DEBOUNCE_MS = 450;
+/** shadow 模型看不到项目内 .ts / .vue 文件与模板，这些诊断会误报，直接忽略 */
+const IGNORED_DIAGNOSTIC_CODES = new Set([
+  2307, // Cannot find module
+  2792, // Cannot find module（拼写建议）
+  7016, // Could not find a declaration file for module
+  6133, // 声明未使用（组件可能只在模板里使用）
+  6192, // 声明未使用（JS）
+  6196, // 声明未使用
+  6198, // 声明未使用
+  6199, // 声明未使用
+]);
+const IGNORED_MISSING_NAMES = new Set([
+  'defineProps',
+  'defineEmits',
+  'defineExpose',
+  'withDefaults',
+  'defineOptions',
+  'defineSlots',
+  'defineModel',
+]);
+
+type WorkerDiagnostic = {
+  start?: number;
+  length?: number;
+  code: number;
+  category?: number;
+  messageText:
+    | string
+    | { messageText: string; next?: unknown; message?: string };
+};
+
+function flattenDiagnosticMessage(
+  message: WorkerDiagnostic['messageText'],
+): string {
+  if (typeof message === 'string') return message;
+  if (!message || typeof message !== 'object') return '';
+  let text = message.messageText ?? message.message ?? '';
+  let next = message.next as WorkerDiagnostic['messageText'] | undefined;
+  while (next) {
+    if (typeof next === 'string') {
+      text += ` ${next}`;
+      break;
+    }
+    text += ` ${next.messageText ?? ''}`;
+    next = next.next as WorkerDiagnostic['messageText'] | undefined;
+  }
+  return text.trim();
+}
+
+async function collectVueDiagnostics(
+  model: monaco.editor.ITextModel,
+  block: ScriptBlock,
+): Promise<monaco.editor.IMarkerData[]> {
+  const shadow = getShadowModel(model, block);
+  const worker = await awaitableWorker()(shadow.uri);
+  const shadowUri = shadow.uri.toString();
+  const [syntactic, semantic] = await Promise.all([
+    worker.getSyntacticDiagnostics(shadowUri) as unknown as Promise<
+      WorkerDiagnostic[]
+    >,
+    worker.getSemanticDiagnostics(shadowUri) as unknown as Promise<
+      WorkerDiagnostic[]
+    >,
+  ]);
+  const markers: monaco.editor.IMarkerData[] = [];
+  const seen = new Set<string>();
+  for (const item of [...(syntactic ?? []), ...(semantic ?? [])]) {
+    if (!item || typeof item.code !== 'number') continue;
+    if (IGNORED_DIAGNOSTIC_CODES.has(item.code)) continue;
+    const start = item.start;
+    if (typeof start !== 'number' || start < 0 || start > block.text.length)
+      continue;
+    const message = flattenDiagnosticMessage(item.messageText);
+    if (!message) continue;
+    if (item.code === 2304) {
+      const nameMatch = /^Cannot find name '([^']+)'/.exec(message);
+      if (nameMatch && IGNORED_MISSING_NAMES.has(nameMatch[1]!)) continue;
+    }
+    const length = Math.max(1, item.length ?? 1);
+    const endOffset = Math.min(block.text.length, start + length);
+    const from = model.getPositionAt(block.start + start);
+    const to = model.getPositionAt(block.start + endOffset);
+    const key = `${item.code}|${start}|${message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    markers.push({
+      severity:
+        item.category === 1
+          ? monaco.MarkerSeverity.Error
+          : monaco.MarkerSeverity.Warning,
+      message,
+      source: 'typescript',
+      code: String(item.code),
+      startLineNumber: from.lineNumber,
+      startColumn: from.column,
+      endLineNumber: to.lineNumber,
+      endColumn: to.column,
+    });
+  }
+  return markers;
+}
+
+const diagnosticTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const diagnosticVersions = new Map<string, number>();
+const diagnosticModels = new Map<string, monaco.editor.ITextModel>();
+const diagnosticSubs = new Map<string, { dispose(): void }[]>();
+let diagnosticCreateSub: { dispose(): void } | null = null;
+
+/** SFC 结构错误（模板/脚本块未闭合、多余结束标签、模板标签不配对）映射成 markers */
+function collectStructureMarkers(
+  model: monaco.editor.ITextModel,
+): monaco.editor.IMarkerData[] {
+  const source = model.getValue();
+  return analyzeVueSfc(source).map((item) => {
+    const start = Math.min(Math.max(0, item.offset), source.length);
+    const end = Math.min(source.length, start + Math.max(1, item.length));
+    const from = model.getPositionAt(start);
+    const to = model.getPositionAt(end);
+    return {
+      severity:
+        item.severity === 'warning'
+          ? monaco.MarkerSeverity.Warning
+          : monaco.MarkerSeverity.Error,
+      message: item.message,
+      source: 'vue',
+      code: item.code,
+      startLineNumber: from.lineNumber,
+      startColumn: from.column,
+      endLineNumber: to.lineNumber,
+      endColumn: to.column,
+    };
+  });
+}
+
+function scheduleVueDiagnostics(model: monaco.editor.ITextModel) {
+  const key = model.uri.toString();
+  const version = (diagnosticVersions.get(key) ?? 0) + 1;
+  diagnosticVersions.set(key, version);
+  const previous = diagnosticTimers.get(key);
+  if (previous) clearTimeout(previous);
+  diagnosticTimers.set(
+    key,
+    setTimeout(() => {
+      diagnosticTimers.delete(key);
+      if (model.isDisposed()) return;
+      const structureMarkers = collectStructureMarkers(model);
+      const block = findScriptBlock(model);
+      if (!block || !block.text.trim()) {
+        monaco.editor.setModelMarkers(
+          model,
+          VUE_DIAGNOSTIC_OWNER,
+          structureMarkers,
+        );
+        return;
+      }
+      void collectVueDiagnostics(model, block)
+        .then((markers) => {
+          if (model.isDisposed()) return;
+          if (diagnosticVersions.get(key) !== version) return;
+          monaco.editor.setModelMarkers(model, VUE_DIAGNOSTIC_OWNER, [
+            ...structureMarkers,
+            ...markers,
+          ]);
+        })
+        .catch(() => {
+          // worker 尚未就绪 / 被销毁时至少保留结构错误，语法诊断下次编辑再试
+          if (model.isDisposed()) return;
+          if (diagnosticVersions.get(key) !== version) return;
+          monaco.editor.setModelMarkers(
+            model,
+            VUE_DIAGNOSTIC_OWNER,
+            structureMarkers,
+          );
+        });
+    }, DIAGNOSTIC_DEBOUNCE_MS),
+  );
+}
+
+function attachVueDiagnostics(model: monaco.editor.ITextModel) {
+  if (model.getLanguageId() !== 'vue') return;
+  const key = model.uri.toString();
+  if (diagnosticModels.has(key)) return;
+  diagnosticModels.set(key, model);
+  const contentSub = model.onDidChangeContent(() => {
+    scheduleVueDiagnostics(model);
+  });
+  const disposeSub = model.onWillDispose(() => {
+    const timer = diagnosticTimers.get(key);
+    if (timer) clearTimeout(timer);
+    diagnosticTimers.delete(key);
+    diagnosticVersions.delete(key);
+    diagnosticModels.delete(key);
+    const subs = diagnosticSubs.get(key);
+    if (subs) {
+      for (const sub of subs) sub.dispose();
+      diagnosticSubs.delete(key);
+    }
+  });
+  diagnosticSubs.set(key, [contentSub, disposeSub]);
+  scheduleVueDiagnostics(model);
+}
+
+function installVueDiagnostics() {
+  if (diagnosticCreateSub) return;
+  diagnosticCreateSub = monaco.editor.onDidCreateModel(attachVueDiagnostics);
+  for (const model of monaco.editor.getModels()) attachVueDiagnostics(model);
+}
+
+function uninstallVueDiagnostics() {
+  diagnosticCreateSub?.dispose();
+  diagnosticCreateSub = null;
+  for (const timer of diagnosticTimers.values()) clearTimeout(timer);
+  diagnosticTimers.clear();
+  diagnosticVersions.clear();
+  for (const subs of diagnosticSubs.values()) {
+    for (const sub of subs) sub.dispose();
+  }
+  diagnosticSubs.clear();
+  for (const model of diagnosticModels.values()) {
+    if (!model.isDisposed()) {
+      monaco.editor.setModelMarkers(model, VUE_DIAGNOSTIC_OWNER, []);
+    }
+  }
+  diagnosticModels.clear();
+}
+
 export function installIdeVueScript() {
   if (providerDisposable) return;
+  installVueDiagnostics();
   const getWorker = awaitableWorker();
   provider = {
     triggerCharacters: ['.'],
     async provideCompletionItems(model, position) {
       if (model.getLanguageId() !== 'vue') return { suggestions: [] };
+      const text = model.getValue();
       const offset = model.getOffsetAt(position);
-      if (vueBlockAt(model.getValue(), offset) !== 'script') {
+      if (vueBlockAt(text, offset) !== 'script') {
+        return { suggestions: [] };
+      }
+      // import 路径与命名导入交给依赖导入补全插件（否则会和 TS worker 结果各出一份）
+      if (
+        isIdeImportCompletionActive() &&
+        (findNamedImportContext(text, offset) ||
+          findModuleSpecifierContext(text, offset))
+      ) {
         return { suggestions: [] };
       }
       const block = findScriptBlock(model);
@@ -277,6 +523,7 @@ export function uninstallIdeVueScript() {
   providerDisposable?.dispose();
   providerDisposable = null;
   provider = null;
+  uninstallVueDiagnostics();
 }
 
 function awaitableWorker() {

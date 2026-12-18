@@ -2,11 +2,13 @@
  * 网页版 IDE 主界面：左侧按需展开的文件树 + 右侧 Monaco 多标签编辑器。
  * 只在第一次打开浮层时通过 React.lazy 加载（连带 Monaco 一起），不拖慢主包。
  */
+import { open as openExternal } from '@tauri-apps/plugin-shell';
 import {
   AlignLeft,
   ArrowDownToLine,
   ArrowUpFromLine,
   Atom,
+  Bookmark,
   Braces,
   Boxes,
   Check,
@@ -32,6 +34,7 @@ import {
   Eye,
   GitBranch,
   GitCommitHorizontal,
+  Globe,
   History,
   Info,
   Keyboard,
@@ -41,6 +44,7 @@ import {
   LocateFixed,
   MessageSquareText,
   Minus,
+  PackageSearch,
   Paintbrush,
   PanelBottom,
   PanelRight,
@@ -62,6 +66,7 @@ import {
   SquareTerminal,
   Tags,
   Trash2,
+  TriangleAlert,
   Undo2,
   Upload,
   WifiOff,
@@ -75,6 +80,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
@@ -83,26 +89,53 @@ import {
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
+import { IdeImageView } from '@/components/ide-image-view';
+import { IdeMarkdownImage } from '@/components/ide-markdown-image';
+import { IdeUptime } from '@/components/ide-uptime';
 import { useTerminalDockLayout } from '@/components/terminal-dock';
 import { attachIdeEditorFeatures } from '@/lib/ide-editor-features';
 import { fileIconUrl, folderIconUrl } from '@/lib/file-icons';
 import { formatIdeSource } from '@/lib/ide-format';
+import { attachIdeImportLinks } from '@/lib/ide-import-links';
 import { setIdePluginEnabled } from '@/lib/ide-intellisense';
 import { connectIdeLsp, disconnectIdeLsp } from '@/lib/ide-lsp';
 import {
+  loadIdeProjectCompilerOptions,
+  scheduleIdeModulePrime,
+} from '@/lib/ide-module-resolution';
+import {
   registerIdeModelPath,
+  setIdeFileOpener,
   setIdeWorkspaceRoot,
 } from '@/lib/ide-workspace-context';
+import { isImagePath } from '@/lib/ide-media';
+import {
+  clearIdeBookmarks,
+  getIdeBookmarks,
+  removeIdeBookmark,
+  subscribeIdeBookmarks,
+  toggleIdeBookmark,
+  type IdeBookmark,
+} from '@/lib/ide-bookmarks';
+import {
+  groupIdeProblems,
+  countIdeProblems,
+  type IdeProblem,
+} from '@/lib/ide-problems';
 import {
   extractOutlineSymbols,
   symbolsAtLine,
   type OutlineSymbol,
 } from '@/lib/ide-outline';
+import {
+  getIdePreviewUrls,
+  subscribeIdePreviewUrls,
+} from '@/lib/ide-preview-urls';
 import {
   DEFAULT_IDE_PLUGIN_PREFS,
   IDE_PLUGIN_IDS,
@@ -217,6 +250,8 @@ const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
     automaticLayout: true,
     // 缩进宽度由设置面板统一控制，不按文件内容自动改写
     detectIndentation: false,
+    // 行书签渲染在 glyph margin
+    glyphMargin: true,
     // 随包内置 Maple Mono（连字字体），没命中时回落 JetBrains Mono
     fontFamily:
       "'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
@@ -427,8 +462,9 @@ function readSideWidth(): number {
 /** 差异渲染上限：超大文件整份新增时不把几万行 DOM 全塞进去 */
 const MAX_DIFF_LINES = 2000;
 const AUTO_SAVE_DELAY = 900;
+
 /** 轮询已打开文件的磁盘变化间隔（回到窗口 / 标签页可见时另外立即检查） */
-const EXTERNAL_CHANGE_POLL_MS = 2000;
+const EXTERNAL_CHANGE_POLL_MS = 3000;
 const QUICK_OPEN_LIMIT = 6000;
 const IGNORED_DIR_NAMES = new Set([
   'node_modules',
@@ -462,6 +498,7 @@ const PLUGIN_LABEL_KEYS: Record<IdePluginId, string> = {
   'path-intellisense': 'WebIde-Plugin-PathIntellisense-Label',
   'auto-tag': 'WebIde-Plugin-AutoTag-Label',
   gitlens: 'WebIde-Plugin-GitLens-Label',
+  'import-completion': 'WebIde-Plugin-ImportCompletion-Label',
   lsp: 'WebIde-Plugin-Lsp-Label',
 };
 
@@ -482,6 +519,7 @@ const PLUGIN_HINT_KEYS: Record<IdePluginId, string> = {
   'path-intellisense': 'WebIde-Plugin-PathIntellisense-Hint',
   'auto-tag': 'WebIde-Plugin-AutoTag-Hint',
   gitlens: 'WebIde-Plugin-GitLens-Hint',
+  'import-completion': 'WebIde-Plugin-ImportCompletion-Hint',
   lsp: 'WebIde-Plugin-Lsp-Hint',
 };
 
@@ -503,6 +541,7 @@ const PLUGIN_ICONS: Record<IdePluginId, typeof Puzzle> = {
   'path-intellisense': FolderSearch,
   'auto-tag': Tags,
   gitlens: GitCommitHorizontal,
+  'import-completion': PackageSearch,
   lsp: Radio,
 };
 
@@ -549,7 +588,14 @@ function diffLineKind(line: string): string {
 
 type RowAction = 'new-file' | 'rename' | 'delete';
 
-type ActivityId = 'explorer' | 'source' | 'search' | 'plugins' | 'settings';
+type ActivityId =
+  | 'explorer'
+  | 'problems'
+  | 'bookmarks'
+  | 'source'
+  | 'search'
+  | 'plugins'
+  | 'settings';
 
 /** explorer 的排序方式与是否显示 node_modules 等忽略目录，落 localStorage */
 const EXPLORER_PREFS_KEY = 'nvmd.ide.explorer-prefs';
@@ -1011,6 +1057,8 @@ const ACTIVITIES: {
   bottom?: boolean;
 }[] = [
   { id: 'explorer', icon: Files, labelKey: 'WebIde-Activity-Explorer' },
+  { id: 'problems', icon: CircleAlert, labelKey: 'WebIde-Activity-Problems' },
+  { id: 'bookmarks', icon: Bookmark, labelKey: 'WebIde-Activity-Bookmarks' },
   { id: 'source', icon: GitCommitHorizontal, labelKey: 'WebIde-Activity-Git' },
   { id: 'search', icon: Search, labelKey: 'WebIde-Activity-Search' },
   { id: 'plugins', icon: Puzzle, labelKey: 'WebIde-Activity-Plugins' },
@@ -1029,7 +1077,7 @@ const FOLDER_TEMPLATE =
 const MENU_WIDTH = 196;
 const MENU_ROW_HEIGHT = 30;
 const EDITOR_MENU_WIDTH = 224;
-const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 6 + 18 + 16;
+const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 8 + 44;
 
 /** 把弹出菜单夹到 IDE 可见范围内（不被终端停靠区或视口边缘裁掉） */
 function clampIdeMenuPosition(
@@ -1486,6 +1534,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [externalDialog, setExternalDialog] =
     useState<ExternalDialogState | null>(null);
   const [sessionTick, setSessionTick] = useState(0);
+  const [problems, setProblems] = useState<IdeProblem[]>([]);
+  const previewUrls = useSyncExternalStore(subscribeIdePreviewUrls, () =>
+    getIdePreviewUrls(root),
+  );
+  const bookmarks = useSyncExternalStore(
+    subscribeIdeBookmarks,
+    getIdeBookmarks,
+  );
   const [bootSession] = useState<IdeSession | null>(() => readSession(root));
   const gitKnownRef = useRef<Set<string>>(new Set());
   const rootRef = useRef(root);
@@ -1513,6 +1569,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const splitEditorRef = useRef<CodeEditor | null>(null);
   const splitViewStatesRef = useRef(new Map<string, ViewState | null>());
   const splitRef = useRef<SplitPaneState | null>(null);
+  const bookmarkCollectionRef =
+    useRef<MonacoNs.editor.IEditorDecorationsCollection | null>(null);
+  const splitBookmarkCollectionRef =
+    useRef<MonacoNs.editor.IEditorDecorationsCollection | null>(null);
   // 头部标签拖动排序的实时状态（drop 事件没触发时，dragend 靠它兜底落位）
   const tabDragRef = useRef<TabDragState | null>(null);
   // 悬停提示临时从元素上摘下的原生 title（离开时还原，避免两套提示叠在一起）
@@ -1641,8 +1701,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           }, AUTO_SAVE_DELAY),
         );
       }
+      // 新加的 import 也要补进 TS worker，否则会误报 Cannot find module
+      scheduleIdeModulePrime(model);
     };
     model.onDidChangeContent(onChange);
+    scheduleIdeModulePrime(model);
   }, []);
 
   const loadDir = useCallback(
@@ -1691,15 +1754,28 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
   }, [root]);
 
-  // 接入 LSP（typescript-language-server）：根目录或插件开关变化时重连，卸载时断开
+  // 接入 LSP（typescript-language-server）：编辑器挂载完成后立即启动，不再人为延迟
   useEffect(() => {
     if (!pluginPrefs.lsp) {
       void disconnectIdeLsp();
       return;
     }
     const monaco = setupMonaco();
-    void connectIdeLsp(monaco, root);
+    let cancelled = false;
+    let raf = 0;
+    const start = () => {
+      if (cancelled) return;
+      // 编辑器实例可能在下一个渲染帧才挂到 ref 上
+      if (!editorRef.current) {
+        raf = window.requestAnimationFrame(start);
+        return;
+      }
+      void connectIdeLsp(monaco, root);
+    };
+    raf = window.requestAnimationFrame(start);
     return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
       void disconnectIdeLsp();
     };
   }, [root, pluginPrefs.lsp]);
@@ -1925,7 +2001,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     window.addEventListener('focus', runCheck);
     document.addEventListener('visibilitychange', onVisibility);
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') runCheck();
+      // 只有当前聚焦且可见的窗口才轮询；切回窗口时 focus 事件会立即补一次检查
+      if (document.visibilityState !== 'hidden' && document.hasFocus())
+        runCheck();
     }, EXTERNAL_CHANGE_POLL_MS);
     return () => {
       window.removeEventListener('focus', runCheck);
@@ -2225,6 +2303,65 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       openEditorContextMenu(editor, event.event.browserEvent);
     });
 
+  /** 通过编辑器当前挂载的 model 反查它对应的文件路径（主编辑器 / 拆分编辑器都适用） */
+  const pathForEditorModel = useCallback((model: TextModel): string | null => {
+    for (const [path, candidate] of modelsRef.current) {
+      if (candidate === model) return path;
+    }
+    return null;
+  }, []);
+
+  const toggleBookmarkAtLine = useCallback(
+    (editor: CodeEditor, lineNumber: number) => {
+      const model = editor.getModel();
+      if (!model || model === placeholderRef.current) return;
+      const path = pathForEditorModel(model);
+      if (!path) return;
+      const line = Math.min(Math.max(1, lineNumber), model.getLineCount());
+      toggleIdeBookmark(path, line, model.getLineContent(line));
+    },
+    [pathForEditorModel],
+  );
+
+  const toggleBookmarkAtCursor = useCallback(
+    (editor: CodeEditor) => {
+      const position = editor.getPosition();
+      toggleBookmarkAtLine(editor, position?.lineNumber ?? 1);
+    },
+    [toggleBookmarkAtLine],
+  );
+
+  const jumpBookmark = useCallback(
+    (direction: 1 | -1) => {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!editor || !model || model === placeholderRef.current) return;
+      const path = pathForEditorModel(model);
+      if (!path) return;
+      const list = getIdeBookmarks()
+        .filter(
+          (item) => item.path === path && item.line <= model.getLineCount(),
+        )
+        .sort((a, b) => a.line - b.line);
+      if (!list.length) return;
+      const current = editor.getPosition()?.lineNumber ?? 1;
+      let target: IdeBookmark;
+      if (direction > 0) {
+        target = list.find((item) => item.line > current) ?? list[0]!;
+      } else {
+        const before = list.filter((item) => item.line < current);
+        target = before.length
+          ? before[before.length - 1]!
+          : list[list.length - 1]!;
+      }
+      const position = { lineNumber: target.line, column: 1 };
+      editor.setPosition(position);
+      editor.revealPositionInCenterIfOutsideViewport(position);
+      editor.focus();
+    },
+    [pathForEditorModel],
+  );
+
   // 创建一次编辑器实例（容器始终挂着，空状态提示叠在它上面）
   useEffect(() => {
     const container = containerRef.current;
@@ -2241,7 +2378,27 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     editorRef.current = editor;
     // Error Lens / Better Comments / Indent Rainbow / Git Blame / Auto Close Tag
     attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
+    const importLinksSub = attachIdeImportLinks(editor);
     const contextMenuSub = bindEditorContextMenu(editor);
+    bookmarkCollectionRef.current = editor.createDecorationsCollection([]);
+    const bookmarkClickSub = editor.onMouseDown((event) => {
+      const { type, position } = event.target;
+      if (
+        type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
+        type !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
+      ) {
+        return;
+      }
+      if (!position) return;
+      event.event.preventDefault();
+      toggleBookmarkAtLine(editor, position.lineNumber);
+    });
+    const bookmarkActionSub = editor.addAction({
+      id: 'nvmd.toggleBookmark',
+      label: 'Toggle Line Bookmark',
+      keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyB],
+      run: (target) => toggleBookmarkAtCursor(target as CodeEditor),
+    });
     // 清理阶段不能再读 ref.current（拿到的可能是已被替换的新值），先把当前这几张表抓住
     const models = modelsRef.current;
     const savedFiles = savedRef.current;
@@ -2253,8 +2410,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       });
     });
     return () => {
+      bookmarkClickSub.dispose();
+      bookmarkActionSub.dispose();
+      bookmarkCollectionRef.current?.clear();
+      bookmarkCollectionRef.current = null;
       cursorSub.dispose();
       contextMenuSub.dispose();
+      importLinksSub.dispose();
       editor.dispose();
       editorRef.current = null;
       for (const model of models.values()) model.dispose();
@@ -2270,7 +2432,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       setTabs([]);
       setActivePath(null);
     };
-  }, []);
+  }, [toggleBookmarkAtCursor, toggleBookmarkAtLine]);
 
   // 编辑器全局主题：开发模式固定暗色，不跟随界面 / 系统主题切换
   useEffect(() => {
@@ -2378,8 +2540,30 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       });
       splitEditorRef.current = editor;
       attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
+      const importLinksSub = attachIdeImportLinks(editor);
       const contextMenuSub = bindEditorContextMenu(editor);
-      editor.onDidDispose(() => contextMenuSub.dispose());
+      splitBookmarkCollectionRef.current = editor.createDecorationsCollection(
+        [],
+      );
+      const bookmarkClickSub = editor.onMouseDown((event) => {
+        const { type, position } = event.target;
+        if (
+          type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
+          type !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
+        ) {
+          return;
+        }
+        if (!position) return;
+        event.event.preventDefault();
+        toggleBookmarkAtLine(editor, position.lineNumber);
+      });
+      editor.onDidDispose(() => {
+        bookmarkClickSub.dispose();
+        splitBookmarkCollectionRef.current?.clear();
+        splitBookmarkCollectionRef.current = null;
+        contextMenuSub.dispose();
+        importLinksSub.dispose();
+      });
     }
     const previous = splitPreviousPathRef.current;
     if (previous && previous !== splitPane.path) {
@@ -2397,7 +2581,50 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const view = splitViewStatesRef.current.get(splitPane.path);
       if (view) editor.restoreViewState(view);
     }
-  }, [splitPane]);
+  }, [splitPane, toggleBookmarkAtLine]);
+
+  // 行书签装饰：按当前挂载的 model 高亮 glyph margin 与滚动条
+  useEffect(() => {
+    const monaco = setupMonaco();
+    const apply = (
+      editor: CodeEditor | null,
+      collection: MonacoNs.editor.IEditorDecorationsCollection | null,
+      path: string | null,
+    ) => {
+      if (!editor || !collection) return;
+      const model = editor.getModel();
+      if (!model || model === placeholderRef.current || !path) {
+        collection.clear();
+        return;
+      }
+      const lineCount = model.getLineCount();
+      const decorations: MonacoNs.editor.IModelDeltaDecoration[] = bookmarks
+        .filter((item) => item.path === path && item.line <= lineCount)
+        .map((item) => ({
+          range: new monaco.Range(item.line, 1, item.line, 1),
+          options: {
+            isWholeLine: true,
+            glyphMarginClassName: 'nvmd-ide-bookmark',
+            glyphMarginHoverMessage: {
+              value: item.label
+                ? `${t('WebIde-Bookmark')} · ${item.label}`
+                : t('WebIde-Bookmark'),
+            },
+            overviewRuler: {
+              color: '#f59e0b',
+              position: monaco.editor.OverviewRulerLane.Left,
+            },
+          },
+        }));
+      collection.set(decorations);
+    };
+    apply(editorRef.current, bookmarkCollectionRef.current, activePath);
+    apply(
+      splitEditorRef.current,
+      splitBookmarkCollectionRef.current,
+      splitPane?.path ?? null,
+    );
+  }, [bookmarks, activePath, splitPane, sessionTick, t]);
 
   // 标签页右键菜单打开时：点空白处、按 Esc、窗口失焦或缩放都关闭
   useEffect(() => {
@@ -2616,6 +2843,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   useEffect(() => {
     // 打开项目时把它的 node_modules 里 vue 系列类型声明注入 TS worker（没有就静默跳过）
     void loadProjectTypes(root);
+    // 应用项目 tsconfig / jsconfig 的路径别名（@/ 等）
+    void loadIdeProjectCompilerOptions(root);
     void refreshGit();
     // 放到下一个微任务再开始：避免在 effect 里同步 setState（顺带让空态先画出来）
     let alive = true;
@@ -2897,6 +3126,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     if (!path) return;
     const tab = tabsRef.current.find((item) => item.path === path);
     if (!tab) return;
+    // 图片预览标签只有预览视图，不参与编辑器拆分
+    if (tab.language === 'image') return;
     const existing = splitRef.current;
     if (
       existing &&
@@ -3128,15 +3359,33 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const openFile = async (entry: WebIdeEntry) => {
     setSelectedPaths(new Set([entry.path]));
     lastSelectedRef.current = entry.path;
-    if (modelsRef.current.has(entry.path)) {
+    const alreadyOpen =
+      modelsRef.current.has(entry.path) ||
+      tabsRef.current.some((tab) => tab.path === entry.path);
+    if (alreadyOpen) {
       setActivePath(entry.path);
+      if (sessionRestoredRef.current) pushRecentFile(root, entry.path);
+      return;
+    }
+    // 图片 / SVG：不走文本读取，标签页里直接渲染预览
+    if (isImagePath(entry.path)) {
+      const language = 'image';
+      setTabs((previous) => [
+        ...previous,
+        { path: entry.path, name: entry.name, language, dirty: false },
+      ]);
+      setActivePath(entry.path);
+      setCursor({ line: 1, column: 1 });
       if (sessionRestoredRef.current) pushRecentFile(root, entry.path);
       return;
     }
     try {
       const content = await webIdeRead(entry.path);
       // 等待期间可能已经被另一个入口打开了
-      if (modelsRef.current.has(entry.path)) {
+      if (
+        modelsRef.current.has(entry.path) ||
+        tabsRef.current.some((tab) => tab.path === entry.path)
+      ) {
         setActivePath(entry.path);
         return;
       }
@@ -3188,6 +3437,76 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     };
   }, [activePath, activeTab?.path, sessionTick]);
 
+  // 问题面板：汇总所有已打开 Monaco model 的错误 / 警告 markers（TS / Vue / ESLint）
+  const refreshProblems = useCallback(() => {
+    const monaco = setupMonaco();
+    const next: IdeProblem[] = [];
+    for (const [path, model] of modelsRef.current) {
+      if (model.isDisposed()) continue;
+      const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+      for (const marker of markers) {
+        let severity: IdeProblem['severity'] | null = null;
+        if (marker.severity === monaco.MarkerSeverity.Error) {
+          severity = 'error';
+        } else if (marker.severity === monaco.MarkerSeverity.Warning) {
+          severity = 'warning';
+        }
+        if (!severity) continue;
+        const message = marker.message.trim();
+        if (!message) continue;
+        next.push({
+          path,
+          line: marker.startLineNumber,
+          column: marker.startColumn,
+          severity,
+          message,
+          source: marker.source ?? '',
+        });
+      }
+    }
+    setProblems((previous) => {
+      if (
+        previous.length === next.length &&
+        previous.every((item, index) => {
+          const other = next[index];
+          return (
+            other !== undefined &&
+            item.path === other.path &&
+            item.line === other.line &&
+            item.column === other.column &&
+            item.severity === other.severity &&
+            item.message === other.message &&
+            item.source === other.source
+          );
+        })
+      ) {
+        return previous;
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const monaco = setupMonaco();
+    let timer = 0;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refreshProblems, 180);
+    };
+    const sub = monaco.editor.onDidChangeMarkers(schedule);
+    schedule();
+    return () => {
+      sub.dispose();
+      window.clearTimeout(timer);
+    };
+  }, [refreshProblems]);
+
+  // 标签页打开 / 关闭后模型集合变化，补一次汇总
+  useEffect(() => {
+    const timer = window.setTimeout(refreshProblems, 60);
+    return () => window.clearTimeout(timer);
+  }, [tabs, sessionTick, refreshProblems]);
+
   // 自动保存定时器在卸载时清理
   useEffect(
     () => () => {
@@ -3205,6 +3524,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   openFileRef.current = openFile;
   useEffect(() => {
     const monaco = setupMonaco();
+    setIdeFileOpener(async (path) => {
+      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+      await openFileRef.current({ name, path, isDir: false, mtime: 0 });
+    });
     const focusTarget = (
       path: string,
       selectionOrPosition?: MonacoNs.IRange | MonacoNs.IPosition,
@@ -3244,7 +3567,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         return true;
       },
     });
-    return () => disposable.dispose();
+    return () => {
+      setIdeFileOpener(null);
+      disposable.dispose();
+    };
   }, []);
 
   // 恢复上次会话：展开目录 + 重新打开标签页并回到上次激活的文件
@@ -3277,7 +3603,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         });
       }
       if (cancelled) return;
-      if (bootSession.active && modelsRef.current.has(bootSession.active)) {
+      if (
+        bootSession.active &&
+        (modelsRef.current.has(bootSession.active) ||
+          isImagePath(bootSession.active))
+      ) {
         setActivePath(bootSession.active);
       }
       sessionRestoredRef.current = true;
@@ -3784,6 +4114,27 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     if (!rootEl) return;
     rootEl.classList.toggle('is-flow', editorPrefs.flowAnimation);
   }, [editorPrefs.flowAnimation]);
+
+  // 窗口失焦 / 隐藏时挂 is-idle：暂停全部 CSS 动画，多个开发窗口不会一起空转烧 CPU
+  useEffect(() => {
+    const rootEl = document.querySelector('.nvmd-ide-root');
+    if (!rootEl) return;
+    const sync = () => {
+      const idle =
+        document.visibilityState === 'hidden' || !document.hasFocus();
+      rootEl.classList.toggle('is-idle', idle);
+    };
+    sync();
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+      document.removeEventListener('visibilitychange', sync);
+      rootEl.classList.remove('is-idle');
+    };
+  }, []);
 
   // 实时预览开关：Markdown 手动关掉后记下路径，这次会话内不再自动弹出
   const togglePreview = () => {
@@ -4524,6 +4875,68 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     editor.focus();
   };
 
+  /** 终端里检测到的本地服务地址：交给系统默认浏览器打开 */
+  const openPreviewUrl = (url: string) => {
+    void openExternal(url).catch(() => {
+      try {
+        if (!window.open(url, '_blank', 'noopener,noreferrer')) {
+          toast.error(t('WebIde-Preview-Url-Failed'));
+        }
+      } catch {
+        toast.error(t('WebIde-Preview-Url-Failed'));
+      }
+    });
+  };
+
+  /** 问题面板条目：打开对应文件并定位到诊断所在行列 */
+  const revealLocation = async (
+    path: string,
+    lineNumber: number,
+    columnNumber = 1,
+  ) => {
+    if (
+      path !== activeRef.current ||
+      !tabsRef.current.some((tab) => tab.path === path)
+    ) {
+      setSelectedPaths(new Set([path]));
+      lastSelectedRef.current = path;
+      await openFile({
+        name: baseName(path),
+        path,
+        isDir: false,
+        mtime: 0,
+      });
+    }
+    let attempts = 0;
+    const apply = () => {
+      const editor = editorRef.current;
+      const model = modelsRef.current.get(path);
+      if (editor && model && editor.getModel() === model) {
+        const line = Math.min(Math.max(1, lineNumber), model.getLineCount());
+        const column = Math.min(
+          Math.max(1, columnNumber),
+          model.getLineMaxColumn(line),
+        );
+        const position = { lineNumber: line, column };
+        editor.setPosition(position);
+        editor.revealPositionInCenterIfOutsideViewport(position);
+        editor.focus();
+        return;
+      }
+      if (attempts < 30) {
+        attempts += 1;
+        window.requestAnimationFrame(apply);
+      }
+    };
+    window.requestAnimationFrame(apply);
+  };
+
+  const openProblem = (problem: IdeProblem) =>
+    revealLocation(problem.path, problem.line, problem.column);
+
+  const openBookmark = (bookmark: IdeBookmark) =>
+    revealLocation(bookmark.path, bookmark.line, 1);
+
   const openCommitDialog = async (commit: WebIdeGitCommit) => {
     setCommitDialog({
       hash: commit.hash,
@@ -4881,7 +5294,40 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const diffTruncated = diffLines.length > MAX_DIFF_LINES;
 
   const activeLanguage = activeTab?.language ?? '';
+  const activeIsImage = activeLanguage === 'image';
   const previewable = isPreviewableLanguage(activeLanguage);
+  // Markdown 里的相对图片按当前文件所在目录解析成本地资源
+  const markdownPath = activeTab?.path ?? '';
+  const markdownComponents = useMemo<Components>(
+    () => ({
+      img: (props) => (
+        <IdeMarkdownImage markdownPath={markdownPath} {...props} />
+      ),
+    }),
+    [markdownPath],
+  );
+  const latestPreviewUrl = previewUrls.length
+    ? previewUrls[previewUrls.length - 1]!
+    : null;
+  const problemGroups = useMemo(() => groupIdeProblems(problems), [problems]);
+  const problemCounts = useMemo(() => countIdeProblems(problems), [problems]);
+  const totalProblems = problemCounts.errors + problemCounts.warnings;
+  const bookmarkGroups = useMemo(() => {
+    const groups: { path: string; name: string; items: IdeBookmark[] }[] = [];
+    for (const bookmark of bookmarks) {
+      const last = groups[groups.length - 1];
+      if (last && last.path === bookmark.path) {
+        last.items.push(bookmark);
+      } else {
+        groups.push({
+          path: bookmark.path,
+          name: baseName(bookmark.path),
+          items: [bookmark],
+        });
+      }
+    }
+    return groups;
+  }, [bookmarks]);
   const outlineSymbols: OutlineSymbol[] = activeTab
     ? extractOutlineSymbols(activeLanguage, activeText)
     : [];
@@ -5007,6 +5453,37 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         switchActivity('search');
         window.setTimeout(() => searchInputRef.current?.focus(), 80);
       },
+    },
+    {
+      id: 'problems',
+      label: t('WebIde-Activity-Problems'),
+      run: () => switchActivity('problems'),
+    },
+    {
+      id: 'toggle-bookmark',
+      label: t('WebIde-Cmd-ToggleBookmark'),
+      shortcut: 'Alt+B',
+      run: () => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        editor.focus();
+        toggleBookmarkAtCursor(editor);
+      },
+    },
+    {
+      id: 'next-bookmark',
+      label: t('WebIde-Cmd-NextBookmark'),
+      run: () => jumpBookmark(1),
+    },
+    {
+      id: 'prev-bookmark',
+      label: t('WebIde-Cmd-PrevBookmark'),
+      run: () => jumpBookmark(-1),
+    },
+    {
+      id: 'bookmarks',
+      label: t('WebIde-Activity-Bookmarks'),
+      run: () => switchActivity('bookmarks'),
     },
     {
       id: 'git',
@@ -5174,6 +5651,22 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       >
         <Icon aria-hidden='true' />
         <span className='nvmd-ide-rail-text'>{label}</span>
+        {item.id === 'problems' && totalProblems > 0 && (
+          <span
+            className={cn(
+              'nvmd-ide-rail-badge',
+              problemCounts.errors > 0 ? 'is-error' : 'is-warning',
+            )}
+            aria-hidden='true'
+          >
+            {totalProblems}
+          </span>
+        )}
+        {item.id === 'bookmarks' && bookmarks.length > 0 && (
+          <span className='nvmd-ide-rail-badge is-bookmark' aria-hidden='true'>
+            {bookmarks.length}
+          </span>
+        )}
       </button>
     );
   };
@@ -5486,6 +5979,166 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     </p>
                   )}
                 </div>
+              </div>
+            ) : activity === 'problems' ? (
+              <div className='nvmd-ide-problems'>
+                {problems.length ? (
+                  <>
+                    <p className='nvmd-ide-problems-count'>
+                      {t('WebIde-Problems-Summary', {
+                        errors: problemCounts.errors,
+                        warnings: problemCounts.warnings,
+                      })}
+                    </p>
+                    <div className='nvmd-ide-problems-list'>
+                      {problemGroups.map((group) => (
+                        <section
+                          key={group.path}
+                          className='nvmd-ide-problem-group'
+                        >
+                          <div
+                            className='nvmd-ide-problem-file'
+                            title={group.path}
+                          >
+                            <FileTypeIcon name={group.name} />
+                            <span className='nvmd-ide-problem-file-name'>
+                              {group.name}
+                            </span>
+                            <span className='nvmd-ide-problem-file-path'>
+                              {relativeTo(root, group.path)}
+                            </span>
+                          </div>
+                          {group.items.map((item, index) => (
+                            <button
+                              key={`${item.line}:${item.column}:${index}:${item.message}`}
+                              type='button'
+                              className='nvmd-ide-problem-item'
+                              title={item.message}
+                              onClick={() => void openProblem(item)}
+                            >
+                              <span
+                                className={cn(
+                                  'nvmd-ide-problem-badge',
+                                  item.severity === 'error'
+                                    ? 'is-error'
+                                    : 'is-warning',
+                                )}
+                                aria-hidden='true'
+                              >
+                                {item.severity === 'error' ? (
+                                  <CircleAlert />
+                                ) : (
+                                  <TriangleAlert />
+                                )}
+                              </span>
+                              <span className='nvmd-ide-problem-body'>
+                                <span className='nvmd-ide-problem-message'>
+                                  {item.message}
+                                </span>
+                                <span className='nvmd-ide-problem-meta'>
+                                  {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
+                                </span>
+                              </span>
+                            </button>
+                          ))}
+                        </section>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className='nvmd-ide-problems-empty'>
+                    {t('WebIde-Problems-Empty')}
+                  </p>
+                )}
+              </div>
+            ) : activity === 'bookmarks' ? (
+              <div className='nvmd-ide-bookmarks'>
+                {bookmarks.length ? (
+                  <>
+                    <div className='nvmd-ide-bookmarks-head'>
+                      <span>
+                        {t('WebIde-Bookmarks-Count', {
+                          count: bookmarks.length,
+                        })}
+                      </span>
+                      <button
+                        type='button'
+                        className='nvmd-ide-bookmarks-clear'
+                        onClick={() => clearIdeBookmarks()}
+                      >
+                        {t('WebIde-Bookmarks-Clear')}
+                      </button>
+                    </div>
+                    <div className='nvmd-ide-bookmarks-list'>
+                      {bookmarkGroups.map((group) => (
+                        <section
+                          key={group.path}
+                          className='nvmd-ide-problem-group'
+                        >
+                          <div
+                            className='nvmd-ide-problem-file'
+                            title={group.path}
+                          >
+                            <FileTypeIcon name={group.name} />
+                            <span className='nvmd-ide-problem-file-name'>
+                              {group.name}
+                            </span>
+                            <span className='nvmd-ide-problem-file-path'>
+                              {relativeTo(root, group.path)}
+                            </span>
+                          </div>
+                          {group.items.map((item) => (
+                            <div
+                              key={`${item.path}:${item.line}`}
+                              className='nvmd-ide-bookmark-row'
+                            >
+                              <button
+                                type='button'
+                                className='nvmd-ide-problem-item nvmd-ide-bookmark-item'
+                                title={
+                                  item.label
+                                    ? `L${item.line} · ${item.label}`
+                                    : t('WebIde-Bookmark')
+                                }
+                                onClick={() => void openBookmark(item)}
+                              >
+                                <span
+                                  className='nvmd-ide-bookmark-badge'
+                                  aria-hidden='true'
+                                >
+                                  <Bookmark />
+                                </span>
+                                <span className='nvmd-ide-problem-body'>
+                                  <span className='nvmd-ide-problem-message'>
+                                    {item.label || t('WebIde-Bookmark')}
+                                  </span>
+                                  <span className='nvmd-ide-problem-meta'>
+                                    {`L${item.line}`}
+                                  </span>
+                                </span>
+                              </button>
+                              <button
+                                type='button'
+                                className='nvmd-ide-bookmark-remove'
+                                title={t('WebIde-Bookmarks-Remove')}
+                                aria-label={t('WebIde-Bookmarks-Remove')}
+                                onClick={() =>
+                                  removeIdeBookmark(item.path, item.line)
+                                }
+                              >
+                                <X aria-hidden='true' />
+                              </button>
+                            </div>
+                          ))}
+                        </section>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className='nvmd-ide-problems-empty'>
+                    {t('WebIde-Bookmarks-Empty')}
+                  </p>
+                )}
               </div>
             ) : activity === 'settings' ? (
               <div className='nvmd-ide-settings'>
@@ -6184,7 +6837,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       <Eye aria-hidden='true' />
                     </button>
                   )}
-                  {activeTab && (
+                  {activeTab && !activeIsImage && (
                     <button
                       type='button'
                       className={cn(
@@ -6277,6 +6930,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               <div className='nvmd-ide-work'>
                 <div className='nvmd-ide-stage'>
                   <div ref={containerRef} className='nvmd-ide-editor' />
+                  {activeTab && activeIsImage && (
+                    <IdeImageView
+                      key={activeTab.path}
+                      path={activeTab.path}
+                      name={activeTab.name}
+                    />
+                  )}
                   {!activeTab && (
                     <div className='nvmd-ide-empty'>
                       <span className='nvmd-ide-empty-mark' aria-hidden='true'>
@@ -6286,7 +6946,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       <span>{t('WebIde-Empty-Hint')}</span>
                     </div>
                   )}
-                  {outlineOpen && activeTab && (
+                  {outlineOpen && activeTab && !activeIsImage && (
                     <aside
                       className='nvmd-ide-outline'
                       aria-label={t('WebIde-Outline')}
@@ -6364,6 +7024,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             rehypePlugins={[rehypeRaw]}
+                            components={markdownComponents}
                           >
                             {activeText}
                           </ReactMarkdown>
@@ -6445,13 +7106,61 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               {activeRelPath}
             </span>
             <span className='nvmd-ide-status-spacer' />
+            {latestPreviewUrl && (
+              <button
+                type='button'
+                className='nvmd-ide-status-btn nvmd-ide-status-preview'
+                title={t('WebIde-Preview-Url-Open', {
+                  url: latestPreviewUrl.url,
+                })}
+                aria-label={t('WebIde-Preview-Url-Open', {
+                  url: latestPreviewUrl.url,
+                })}
+                onClick={() => openPreviewUrl(latestPreviewUrl.url)}
+              >
+                <Globe aria-hidden='true' />
+                <span>{latestPreviewUrl.host}</span>
+              </button>
+            )}
+            <button
+              type='button'
+              className={cn(
+                'nvmd-ide-status-btn nvmd-ide-status-problems',
+                activity === 'problems' && 'is-active',
+              )}
+              title={t('WebIde-Problems-Summary', {
+                errors: problemCounts.errors,
+                warnings: problemCounts.warnings,
+              })}
+              aria-label={t('WebIde-Activity-Problems')}
+              onClick={() => switchActivity('problems')}
+            >
+              <span
+                className={cn(
+                  'nvmd-ide-status-count',
+                  problemCounts.errors > 0 ? 'is-error' : 'is-zero',
+                )}
+              >
+                <CircleAlert aria-hidden='true' />
+                <span>{problemCounts.errors}</span>
+              </span>
+              <span
+                className={cn(
+                  'nvmd-ide-status-count',
+                  problemCounts.warnings > 0 ? 'is-warning' : 'is-zero',
+                )}
+              >
+                <TriangleAlert aria-hidden='true' />
+                <span>{problemCounts.warnings}</span>
+              </span>
+            </button>
             {activeTab?.dirty && (
               <span className='nvmd-ide-status-dirty'>
                 {t('WebIde-Unsaved')}
               </span>
             )}
             {activeTab && <span>{languageLabel(activeTab.language)}</span>}
-            {activeTab && (
+            {activeTab && !activeIsImage && (
               <span>
                 {t('WebIde-Status-Position', {
                   line: cursor.line,
@@ -6468,6 +7177,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               {editorPrefs.fontSize}px
             </button>
             <span>UTF-8</span>
+            <IdeUptime />
           </footer>
         </section>
       </div>
@@ -6492,6 +7202,25 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             onClick={() =>
               runEditorContextAction('editor.action.formatDocument')
             }
+          />
+          <div className='nvmd-ide-menu-sep' role='separator' />
+          <MenuButton
+            label={t('WebIde-Cmd-ToggleBookmark')}
+            icon={menuGlyph(Bookmark)}
+            shortcut='Alt+B'
+            onClick={() => {
+              const editor = editorMenu.editor;
+              setEditorMenu(null);
+              toggleBookmarkAtCursor(editor);
+            }}
+          />
+          <MenuButton
+            label={t('WebIde-Cmd-NextBookmark')}
+            icon={menuGlyph(Bookmark)}
+            onClick={() => {
+              setEditorMenu(null);
+              jumpBookmark(1);
+            }}
           />
           <div className='nvmd-ide-menu-sep' role='separator' />
           <MenuButton

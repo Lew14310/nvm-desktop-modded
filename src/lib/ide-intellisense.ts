@@ -17,6 +17,10 @@ import { installIdeEmmet, uninstallIdeEmmet } from './ide-emmet';
 import { installIdeEslint, uninstallIdeEslint } from './ide-eslint';
 import { installIdeFormat, uninstallIdeFormat } from './ide-format';
 import {
+  installIdeImportCompletion,
+  uninstallIdeImportCompletion,
+} from './ide-import-completion';
+import {
   installIdePathCompletion,
   uninstallIdePathCompletion,
 } from './ide-path-completion';
@@ -50,6 +54,7 @@ export function installIdeIntellisense() {
   installIdeFormat();
   installIdePathCompletion();
   installIdeAutoTag();
+  installIdeImportCompletion();
   // 按本机保存的插件开关恢复停用项
   const saved = readPluginPrefs();
   for (const id of IDE_PLUGIN_IDS) {
@@ -119,6 +124,10 @@ export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
     case 'format':
       if (enabled) installIdeFormat();
       else uninstallIdeFormat();
+      break;
+    case 'import-completion':
+      if (enabled) installIdeImportCompletion();
+      else uninstallIdeImportCompletion();
       break;
     case 'lsp':
       break;

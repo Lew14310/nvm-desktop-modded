@@ -13,6 +13,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 
@@ -21,6 +22,9 @@ use crate::utils::dirs as nvmd_dirs;
 
 /// 单个文件可打开的上限：再大就不是「看一眼改一行」的场景，交给本地编辑器
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// 图片 / SVG 预览读取上限：base64 后约 21MB，超出让用户用外部程序打开
+const MAX_ASSET_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 列表里直接隐藏的目录：依赖缓存与构建产物，展开没有意义
 const HIDDEN_DIRS: &[&str] = &[
@@ -119,6 +123,20 @@ pub fn web_ide_read(path: String) -> CmdResult<String> {
         return Err("binary files are not editable here".into());
     }
     String::from_utf8(bytes).map_err(|_| "file is not valid UTF-8 text".to_string())
+}
+
+#[tauri::command]
+pub fn web_ide_read_asset(path: String) -> CmdResult<String> {
+    let file = Path::new(&path);
+    let meta = fs::metadata(file).stringify_err()?;
+    if !meta.is_file() {
+        return Err("not a regular file".into());
+    }
+    if meta.len() > MAX_ASSET_BYTES {
+        return Err("image is larger than 16 MB, open it in a local app".into());
+    }
+    let bytes = fs::read(file).stringify_err()?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 #[tauri::command]
@@ -1472,10 +1490,65 @@ pub enum LspEvent {
 struct LspSession {
     child: Child,
     stdin: Arc<Mutex<ChildStdin>>,
+    /// 发起该会话的窗口 label：窗口关闭/重载时按窗口清理，避免 tsserver 变孤儿
+    window: String,
 }
 
 static LSP_SESSIONS: LazyLock<Mutex<HashMap<String, LspSession>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// 预加载给 typescript-language-server 进程的补丁：强制它 fork/spawn 的子进程带 `windowsHide: true`。
+/// cli 本身由 CREATE_NO_WINDOW 启动，但它内部 fork tsserver 时没传 windowsHide，
+/// Windows 下每个 tsserver 会弹一个独立控制台窗口，任务管理器里就是一堆「控制台窗口主进程」。
+const LSP_HIDE_CONSOLE_JS: &str = r#"const cp = require('child_process');
+function hide(args) {
+  const last = args[args.length - 1];
+  if (last && typeof last === 'object' && !Array.isArray(last)) {
+    args[args.length - 1] = Object.assign({}, last, { windowsHide: true });
+  } else {
+    args.push({ windowsHide: true });
+  }
+  return args;
+}
+for (const name of ['fork', 'spawn']) {
+  const original = cp[name];
+  if (typeof original !== 'function') continue;
+  cp[name] = function (...args) {
+    return original.apply(this, hide(args));
+  };
+}
+"#;
+
+/// 把上面的补丁写到应用数据目录，返回 `NODE_OPTIONS` 需要的值（内容没变时不重复写盘）
+fn lsp_node_options() -> Option<String> {
+    let path = nvmd_dirs::nvmd_home_dir()
+        .ok()?
+        .join("lsp-hide-console.cjs");
+    let unchanged = fs::read(&path)
+        .map(|current| current == LSP_HIDE_CONSOLE_JS.as_bytes())
+        .unwrap_or(false);
+    if !unchanged {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::write(&path, LSP_HIDE_CONSOLE_JS).is_err() {
+            return None;
+        }
+    }
+    let raw = path.to_string_lossy();
+    let quoted = if raw.contains(' ') {
+        format!("\"{raw}\"")
+    } else {
+        raw.to_string()
+    };
+    let mut value = std::env::var("NODE_OPTIONS").unwrap_or_default();
+    if !value.trim().is_empty() {
+        value.push(' ');
+    }
+    value.push_str("--require ");
+    value.push_str(&quoted);
+    Some(value)
+}
 
 /// 仓库里随应用一起安装的语言服务：typescript-language-server 入口 + 经典 tsserver（TS7 原生包不带 lib/tsserver.js）
 fn find_lsp_install() -> Option<(PathBuf, PathBuf)> {
@@ -1507,18 +1580,49 @@ fn resolve_in_path(name: &str, path: &OsStr) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// 连同子进程（cli fork 出来的 tsserver）一起结束：Windows 上只 kill 父进程会留下孤儿 tsserver 继续吃 CPU
+fn kill_lsp_process(child: &mut Child) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/F", "/T", "/PID", &pid])
+            .creation_flags(0x0800_0000)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 fn stop_lsp_session(id: &str) {
     let Some(mut session) = LSP_SESSIONS.lock().unwrap().remove(id) else {
         return;
     };
-    let _ = session.child.kill();
-    let _ = session.child.wait();
+    kill_lsp_process(&mut session.child);
+}
+
+/// 停止某个窗口名下的全部语言服务会话（窗口关闭、页面重载时调用）
+pub fn web_ide_lsp_stop_for_window(label: &str) {
+    let ids: Vec<String> = LSP_SESSIONS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, session)| session.window == label)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in ids {
+        stop_lsp_session(&id);
+    }
 }
 
 /// 拉起 `typescript-language-server --stdio`，按 `Content-Length` 解析 stdout 帧并经 Channel 回传；
 /// 返回 tsserver 路径供前端写进 initializationOptions（找不到时为空串）
 #[tauri::command]
 pub async fn web_ide_lsp_start(
+    window: tauri::WebviewWindow,
     id: String,
     root: String,
     on_message: Channel<LspEvent>,
@@ -1529,7 +1633,10 @@ pub async fn web_ide_lsp_start(
     }
     let (cli, tsserver) = find_lsp_install()
         .ok_or_else(|| "typescript-language-server is not installed".to_string())?;
+    let window_label = window.label().to_string();
+    // 同一个窗口重复 start（页面刷新 / 重新打开项目）时先回收旧会话，避免语言服务越积越多
     stop_lsp_session(&id);
+    web_ide_lsp_stop_for_window(&window_label);
 
     let path_env = crate::cmd::pty::search_path(&root).await;
     let node_name = if cfg!(target_os = "windows") {
@@ -1553,6 +1660,10 @@ pub async fn web_ide_lsp_start(
     if let Some(path) = path_env {
         command.env("PATH", path);
     }
+    // 让 cli 内部 fork 出来的 tsserver 也隐藏控制台窗口（Windows）
+    if let Some(node_options) = lsp_node_options() {
+        command.env("NODE_OPTIONS", node_options);
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -1571,10 +1682,14 @@ pub async fn web_ide_lsp_start(
         .ok_or_else(|| "language server stdout unavailable".to_string())?;
     let stderr = child.stderr.take();
 
-    LSP_SESSIONS
-        .lock()
-        .unwrap()
-        .insert(id.clone(), LspSession { child, stdin });
+    LSP_SESSIONS.lock().unwrap().insert(
+        id.clone(),
+        LspSession {
+            child,
+            stdin,
+            window: window_label,
+        },
+    );
 
     let session_id = id.clone();
     std::thread::spawn(move || {
@@ -1697,8 +1812,7 @@ pub fn web_ide_lsp_stop_all() {
         .map(|(_, session)| session)
         .collect();
     for mut session in sessions {
-        let _ = session.child.kill();
-        let _ = session.child.wait();
+        kill_lsp_process(&mut session.child);
     }
 }
 

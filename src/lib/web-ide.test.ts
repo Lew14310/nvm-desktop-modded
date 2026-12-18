@@ -143,10 +143,10 @@ describe('dockOverlayInset', () => {
     expect(dockOverlayInset(true, 300)).toBe(0);
   });
 
-  it('终端展开时让出留边 + 工具栏 + 正文高度', () => {
-    expect(dockOverlayInset(false, 300)).toBe(350);
-    expect(dockOverlayInset(false, 0)).toBe(50);
-    expect(dockOverlayInset(false, -20)).toBe(50);
+  it('终端展开时让出工具栏 + 正文高度（贴底无留边）', () => {
+    expect(dockOverlayInset(false, 300)).toBe(340);
+    expect(dockOverlayInset(false, 0)).toBe(40);
+    expect(dockOverlayInset(false, -20)).toBe(40);
   });
 });
 

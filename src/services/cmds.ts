@@ -785,6 +785,13 @@ export function webIdeRead(path: string) {
 }
 
 /**
+ * @description: 网页版 IDE 读取图片 / SVG 等资源（base64，上限 16MB），供图片预览标签使用
+ */
+export function webIdeReadAsset(path: string) {
+  return invoke<string>('web_ide_read_asset', { path });
+}
+
+/**
  * @description: 网页版 IDE 保存文本文件（整份覆盖写回）
  */
 export function webIdeWrite(path: string, content: string) {

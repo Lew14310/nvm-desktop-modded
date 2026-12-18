@@ -3559,7 +3559,7 @@ dependencies = [
 
 [[package]]
 name = "nvm-desktop"
-version = "3.8.7"
+version = "3.8.8"
 dependencies = [
  "anyhow",
  "arboard",

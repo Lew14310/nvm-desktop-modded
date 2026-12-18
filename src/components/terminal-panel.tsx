@@ -3,10 +3,21 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { RotateCcw, Square, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Eraser,
+  RotateCcw,
+  Search,
+  Square,
+  X,
+} from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui';
+import { recordTerminalPreviewOutput } from '@/lib/ide-preview-urls';
 import {
   filterTerminalSuggestions,
   readTerminalHistory,
@@ -190,6 +201,37 @@ export function TerminalPanel({
   const [suggestions, setSuggestions] = useState<TerminalSuggestion[]>([]);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [running, setRunning] = useState(Boolean(script));
+  // 终端内搜索 / 清屏 / 复制选中
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResult, setSearchResult] = useState({ index: 0, total: 0 });
+  const [hasSelection, setHasSelection] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchOpenRef = useRef(false);
+  searchOpenRef.current = searchOpen;
+  const searchApiRef = useRef<{
+    find: (
+      query: string,
+      mode: 'reset' | 'next' | 'prev',
+    ) => { index: number; total: number };
+    clear: () => void;
+  } | null>(null);
+  const clearTermRef = useRef<() => void>(() => {});
+  const copySelectionRef = useRef<() => void>(() => {});
+  const copiedTimerRef = useRef<number | null>(null);
+  const flashCopiedRef = useRef<() => void>(() => {});
+  flashCopiedRef.current = () => {
+    setCopied(true);
+    if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
+  };
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -203,6 +245,8 @@ export function TerminalPanel({
       cursorBlink: true,
       scrollback: 5000,
       theme: TERMINAL_THEME,
+      // 搜索高亮用到 registerDecoration（xterm 目前仍标记为 proposed API）
+      allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -783,6 +827,7 @@ export function TerminalPanel({
         if (desktop) {
           if (bytes.length) {
             const text = new TextDecoder().decode(bytes);
+            recordTerminalPreviewOutput(path, text);
             term.write(bytes);
             outputTail = (outputTail + text).slice(-2000);
             const visible = stripTerminalControl(text).trim();
@@ -806,7 +851,10 @@ export function TerminalPanel({
           return;
         }
         const text = decoder.decode(bytes, { stream: true });
-        if (text) writeNormalized(text);
+        if (text) {
+          recordTerminalPreviewOutput(path, text);
+          writeNormalized(text);
+        }
         return;
       }
       if (event.type === 'Cwd') {
@@ -857,6 +905,160 @@ export function TerminalPanel({
       term.focus();
     };
 
+    // ---- 终端内搜索 / 清屏 / 复制选中 ----
+    type TerminalSearchHit = { line: number; col: number; width: number };
+    let searchHits: TerminalSearchHit[] = [];
+    let searchIndex = -1;
+    let activeSearchTerm = '';
+    let searchDecorations: Array<{ dispose: () => void }> = [];
+
+    const clearSearchDecorations = () => {
+      for (const item of searchDecorations) {
+        try {
+          item.dispose();
+        } catch {
+          // 终端释放过程中的清理忽略异常
+        }
+      }
+      searchDecorations = [];
+    };
+
+    const scanSearchHits = (query: string): TerminalSearchHit[] => {
+      const needle = query.toLowerCase();
+      const buffer = term.buffer.active;
+      const hits: TerminalSearchHit[] = [];
+      for (let y = 0; y < buffer.length && hits.length < 200; y += 1) {
+        const line = buffer.getLine(y);
+        if (!line) continue;
+        const raw = line.translateToString(true);
+        const text = raw.toLowerCase();
+        if (!text || !text.includes(needle)) continue;
+        // 字符串下标 → 单元格列（宽字符按 2 列算），保证高亮对齐
+        const columnOf: number[] = [];
+        const endOf: number[] = [];
+        for (let x = 0; x < line.length; x += 1) {
+          const cell = line.getCell(x);
+          if (!cell) break;
+          const chars = cell.getChars();
+          if (!chars) continue;
+          const cellWidth = Math.max(1, cell.getWidth());
+          for (let i = 0; i < chars.length; i += 1) {
+            columnOf.push(x);
+            endOf.push(x + cellWidth);
+          }
+        }
+        let from = 0;
+        while (hits.length < 200) {
+          const found = text.indexOf(needle, from);
+          if (found < 0) break;
+          const col = columnOf[found];
+          const end = endOf[found + needle.length - 1];
+          if (col !== undefined && end !== undefined && end > col) {
+            hits.push({ line: y, col, width: end - col });
+          }
+          from = found + Math.max(1, needle.length);
+        }
+      }
+      return hits;
+    };
+
+    const renderSearchDecorations = () => {
+      clearSearchDecorations();
+      if (!activeSearchTerm || !searchHits.length) return;
+      const buffer = term.buffer.active;
+      const cursorLine = buffer.baseY + buffer.cursorY;
+      searchHits.forEach((hit, index) => {
+        const marker = term.registerMarker(hit.line - cursorLine);
+        if (!marker) return;
+        const active = index === searchIndex;
+        const decoration = term.registerDecoration({
+          marker,
+          x: hit.col,
+          width: Math.max(1, hit.width),
+          backgroundColor: active ? '#f59e0b' : '#3b4a5e',
+          foregroundColor: active ? '#111827' : undefined,
+          layer: active ? 'top' : 'bottom',
+        });
+        if (!decoration) {
+          if (!marker.isDisposed) marker.dispose();
+          return;
+        }
+        searchDecorations.push({
+          dispose: () => {
+            decoration.dispose();
+            if (!marker.isDisposed) marker.dispose();
+          },
+        });
+      });
+    };
+
+    const findInTerminal = (
+      query: string,
+      mode: 'reset' | 'next' | 'prev',
+    ): { index: number; total: number } => {
+      if (!query) {
+        activeSearchTerm = '';
+        searchHits = [];
+        searchIndex = -1;
+        clearSearchDecorations();
+        return { index: 0, total: 0 };
+      }
+      if (mode === 'reset' || query !== activeSearchTerm) {
+        activeSearchTerm = query;
+        searchHits = scanSearchHits(query);
+        if (mode === 'reset') {
+          const viewportTop = term.buffer.active.viewportY;
+          const start = searchHits.findIndex((hit) => hit.line >= viewportTop);
+          searchIndex = start >= 0 ? start - 1 : searchHits.length - 1;
+        } else {
+          searchIndex = mode === 'prev' ? searchHits.length : -1;
+        }
+      }
+      if (!searchHits.length) {
+        clearSearchDecorations();
+        return { index: 0, total: 0 };
+      }
+      const delta = mode === 'prev' ? -1 : 1;
+      searchIndex =
+        (searchIndex + delta + searchHits.length) % searchHits.length;
+      const hit = searchHits[searchIndex]!;
+      term.scrollToLine(hit.line);
+      renderSearchDecorations();
+      return { index: searchIndex + 1, total: searchHits.length };
+    };
+
+    const copyTerminalSelection = () => {
+      const selection = term.getSelection();
+      if (!selection) return;
+      void navigator.clipboard
+        .writeText(selection)
+        .then(() => flashCopiedRef.current())
+        .catch(() => {});
+    };
+
+    clearTermRef.current = () => {
+      activeSearchTerm = '';
+      searchHits = [];
+      searchIndex = -1;
+      clearSearchDecorations();
+      term.clear();
+      term.focus();
+    };
+    copySelectionRef.current = copyTerminalSelection;
+    searchApiRef.current = {
+      find: findInTerminal,
+      clear: () => {
+        activeSearchTerm = '';
+        searchHits = [];
+        searchIndex = -1;
+        clearSearchDecorations();
+      },
+    };
+    const selectionSub = term.onSelectionChange(() => {
+      if (!disposed) setHasSelection(Boolean(term.getSelection()));
+    });
+    setHasSelection(false);
+
     term.onData((data) => {
       if (disposed) return;
       if (desktop) handleDesktopInput(data);
@@ -866,15 +1068,30 @@ export function TerminalPanel({
       void ptyResize(id, cols, rows).catch(() => {});
     });
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type !== 'keydown' || !(event.ctrlKey || event.metaKey)) {
-        return true;
+      if (event.type !== 'keydown') return true;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.code === 'KeyF'
+      ) {
+        event.preventDefault();
+        setSearchOpen(true);
+        window.requestAnimationFrame(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        });
+        return false;
       }
+      if (event.key === 'Escape' && searchOpenRef.current) {
+        event.preventDefault();
+        setSearchOpen(false);
+        return false;
+      }
+      if (!(event.ctrlKey || event.metaKey)) return true;
       const copy = event.code === 'KeyC' && (event.metaKey || event.shiftKey);
       if (copy) {
-        const selection = term.getSelection();
-        if (selection) {
-          void navigator.clipboard.writeText(selection).catch(() => {});
-        }
+        event.preventDefault();
+        copyTerminalSelection();
         return false;
       }
       const paste =
@@ -960,6 +1177,11 @@ export function TerminalPanel({
       focusRef.current = () => {};
       stopRef.current = () => {};
       positionSuggestRef.current = () => {};
+      clearTermRef.current = () => {};
+      copySelectionRef.current = () => {};
+      searchApiRef.current = null;
+      clearSearchDecorations();
+      selectionSub.dispose();
       renderSubscription?.dispose();
       resizeObserver.disconnect();
       session?.close();
@@ -971,6 +1193,40 @@ export function TerminalPanel({
   useEffect(() => {
     if (focused) focusRef.current();
   }, [focused]);
+
+  // 搜索框打开时自动聚焦；输入变化或终端重建时重新扫描
+  useEffect(() => {
+    if (!searchOpen) return;
+    const frame = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const query = searchOpen ? searchQuery.trim() : '';
+    if (!query) {
+      searchApiRef.current?.clear();
+      // oxlint-disable-next-line react/set-state-in-effect
+      setSearchResult({ index: 0, total: 0 });
+      return;
+    }
+    const result = searchApiRef.current?.find(query, 'reset');
+    if (result) setSearchResult(result);
+  }, [searchOpen, searchQuery, generation, path, script]);
+
+  const stepSearch = (direction: 'next' | 'prev') => {
+    const query = searchQuery.trim();
+    if (!query) return;
+    const result = searchApiRef.current?.find(query, direction);
+    if (result) setSearchResult(result);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    focusRef.current();
+  };
 
   // 运行状态同步给上层（IDE 顶部运行控件）
   useEffect(() => {
@@ -1005,12 +1261,75 @@ export function TerminalPanel({
           data-running={running}
           aria-hidden='true'
         />
-        <span
-          className='nvmd-terminal-path min-w-0 flex-1 truncate font-mono text-[0.625rem]'
-          title={path}
-        >
-          {path}
-        </span>
+        {searchOpen ? (
+          <div className='nvmd-terminal-search min-w-0 flex-1'>
+            <Search
+              className='nvmd-terminal-search-icon size-3 shrink-0'
+              aria-hidden='true'
+            />
+            <input
+              ref={searchInputRef}
+              type='text'
+              className='nvmd-terminal-search-input'
+              value={searchQuery}
+              placeholder={t('Project-Terminal-Search-Placeholder')}
+              aria-label={t('Project-Terminal-Search')}
+              spellCheck={false}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  closeSearch();
+                  return;
+                }
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  stepSearch(event.shiftKey ? 'prev' : 'next');
+                }
+              }}
+            />
+            <span className='nvmd-terminal-search-count' aria-live='polite'>
+              {`${searchResult.index}/${searchResult.total}`}
+            </span>
+            <button
+              type='button'
+              className='nvmd-terminal-search-btn'
+              title={t('Project-Terminal-Search-Prev')}
+              aria-label={t('Project-Terminal-Search-Prev')}
+              disabled={!searchResult.total}
+              onClick={() => stepSearch('prev')}
+            >
+              <ChevronUp className='size-3' />
+            </button>
+            <button
+              type='button'
+              className='nvmd-terminal-search-btn'
+              title={t('Project-Terminal-Search-Next')}
+              aria-label={t('Project-Terminal-Search-Next')}
+              disabled={!searchResult.total}
+              onClick={() => stepSearch('next')}
+            >
+              <ChevronDown className='size-3' />
+            </button>
+            <button
+              type='button'
+              className='nvmd-terminal-search-btn'
+              title={t('Project-Terminal-Close')}
+              aria-label={t('Project-Terminal-Close')}
+              onClick={closeSearch}
+            >
+              <X className='size-3' />
+            </button>
+          </div>
+        ) : (
+          <span
+            className='nvmd-terminal-path min-w-0 flex-1 truncate font-mono text-[0.625rem]'
+            title={path}
+          >
+            {path}
+          </span>
+        )}
         {running && (
           <Button
             variant='ghost'
@@ -1024,6 +1343,48 @@ export function TerminalPanel({
             {t('Project-Terminal-Stop')}
           </Button>
         )}
+        <Button
+          variant='ghost'
+          size='icon-xs'
+          className='nvmd-terminal-icon-btn size-6 shrink-0'
+          title={t('Project-Terminal-Search')}
+          aria-label={t('Project-Terminal-Search')}
+          onClick={() => {
+            if (searchOpen) {
+              closeSearch();
+              return;
+            }
+            setSearchOpen(true);
+          }}
+        >
+          <Search className='size-3' />
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon-xs'
+          className='nvmd-terminal-icon-btn size-6 shrink-0'
+          title={
+            copied ? t('Project-Terminal-Copied') : t('Project-Terminal-Copy')
+          }
+          aria-label={t('Project-Terminal-Copy')}
+          disabled={!hasSelection}
+          onClick={() => copySelectionRef.current()}
+        >
+          {copied ? <Check className='size-3' /> : <Copy className='size-3' />}
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon-xs'
+          className='nvmd-terminal-icon-btn size-6 shrink-0'
+          title={t('Project-Terminal-Clear')}
+          aria-label={t('Project-Terminal-Clear')}
+          onClick={() => {
+            clearTermRef.current();
+            setSearchResult({ index: 0, total: 0 });
+          }}
+        >
+          <Eraser className='size-3' />
+        </Button>
         <Button
           variant='ghost'
           size='icon-xs'

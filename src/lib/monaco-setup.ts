@@ -27,12 +27,12 @@ export type Monaco = typeof monaco;
 export const IDE_THEME_DARK = 'nvmd-ide-dark';
 export const IDE_THEME_LIGHT = 'nvmd-ide-light';
 
-/** React 类型在虚拟文件系统里的位置：TS worker 从任意文件向上找 /node_modules 都能命中 */
-const EXTRA_LIBS: [content: string, path: string][] = [
-  [reactGlobalTypes, 'file:///node_modules/@types/react/global.d.ts'],
-  [reactIndexTypes, 'file:///node_modules/@types/react/index.d.ts'],
-  [reactJsxRuntimeTypes, 'file:///node_modules/@types/react/jsx-runtime.d.ts'],
-  [csstypeTypes, 'file:///node_modules/csstype/index.d.ts'],
+/** React 类型在虚拟文件系统里的相对位置：打开项目后会再按项目根目录注入一份（Windows 盘符下才解析得到） */
+export const IDE_EXTRA_LIBS: [content: string, relativePath: string][] = [
+  [reactGlobalTypes, 'node_modules/@types/react/global.d.ts'],
+  [reactIndexTypes, 'node_modules/@types/react/index.d.ts'],
+  [reactJsxRuntimeTypes, 'node_modules/@types/react/jsx-runtime.d.ts'],
+  [csstypeTypes, 'node_modules/csstype/index.d.ts'],
 ];
 
 /** Vue SFC 的 Monarch 语法：模板标签 + script / style 段按 lang 选择对应语言高亮 */
@@ -214,33 +214,61 @@ function installVueLanguage() {
   });
 }
 
+const BASE_COMPILER_OPTIONS = {
+  target: monaco.typescript.ScriptTarget.ESNext,
+  module: monaco.typescript.ModuleKind.ESNext,
+  moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
+  jsx: monaco.typescript.JsxEmit.ReactJSX,
+  // 让 .vue / .tsx 这类非 .ts 后缀的 model 也进 TS 服务
+  allowNonTsExtensions: true,
+  allowJs: true,
+  esModuleInterop: true,
+  allowSyntheticDefaultImports: true,
+  resolveJsonModule: true,
+  skipLibCheck: true,
+  strict: true,
+};
+
+export type IdeProjectCompilerOptions = {
+  baseUrl?: string;
+  paths?: Record<string, string[]>;
+};
+
+/** 写入 TS / JS worker 的编译选项（setCompilerOptions 是整份替换，必须带齐基础项） */
+function setIdeCompilerOptions(project: IdeProjectCompilerOptions = {}) {
+  const { typescriptDefaults, javascriptDefaults } = monaco.typescript;
+  typescriptDefaults.setCompilerOptions({
+    ...BASE_COMPILER_OPTIONS,
+    ...project,
+  });
+  // JS 也要报未声明变量 / 修改 const 等语义错误；关掉 strict 避免隐式 any 刷屏
+  javascriptDefaults.setCompilerOptions({
+    ...BASE_COMPILER_OPTIONS,
+    ...project,
+    checkJs: true,
+    strict: false,
+  });
+}
+
+/** 项目 tsconfig / jsconfig 的 baseUrl 与 paths（由项目加载逻辑读到后应用） */
+export function applyIdeProjectCompilerOptions(
+  project: IdeProjectCompilerOptions,
+): void {
+  setIdeCompilerOptions(project);
+}
+
 function installTypeScript() {
   const { typescriptDefaults, javascriptDefaults } = monaco.typescript;
-  const compilerOptions = {
-    target: monaco.typescript.ScriptTarget.ESNext,
-    module: monaco.typescript.ModuleKind.ESNext,
-    moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
-    jsx: monaco.typescript.JsxEmit.ReactJSX,
-    // 让 .vue / .tsx 这类非 .ts 后缀的 model 也进 TS 服务
-    allowNonTsExtensions: true,
-    allowJs: true,
-    checkJs: false,
-    esModuleInterop: true,
-    allowSyntheticDefaultImports: true,
-    resolveJsonModule: true,
-    skipLibCheck: true,
-    strict: true,
-  };
+  setIdeCompilerOptions();
   for (const defaults of [typescriptDefaults, javascriptDefaults]) {
-    defaults.setCompilerOptions(compilerOptions);
     defaults.setDiagnosticsOptions({
       noSemanticValidation: false,
       noSyntaxValidation: false,
     });
     // 打开的文件没聚焦时也同步给 worker，跨文件 import 才能解析
     defaults.setEagerModelSync(true);
-    for (const [content, path] of EXTRA_LIBS) {
-      defaults.addExtraLib(content, path);
+    for (const [content, relativePath] of IDE_EXTRA_LIBS) {
+      defaults.addExtraLib(content, `file:///${relativePath}`);
     }
   }
 }
@@ -430,8 +458,8 @@ export function setupMonaco(): Monaco {
     installThemes();
     installIdeIntellisense();
     watchFontMetrics();
-    // TextMate 语法（onigasm WASM 异步加载）就绪后接管主要 Web 语言的分词
-    void installIdeTextMate(monaco);
+    // TextMate 语法（onigasm WASM）按需加载：只对打开过的语言加载 grammar，其余先用 Monarch 高亮
+    installIdeTextMate(monaco);
   }
   return monaco;
 }

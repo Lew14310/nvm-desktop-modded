@@ -555,6 +555,17 @@ const handlers = {
     return bytes.toString('utf8');
   },
 
+  web_ide_read_asset: (params) => {
+    const file = params.get('path') ?? '';
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    const stats = statSync(file);
+    if (!stats.isFile()) throw new Error('not a regular file');
+    if (stats.size > 16 * 1024 * 1024) {
+      throw new Error('image is larger than 16 MB, open it in a local app');
+    }
+    return readFileSync(file).toString('base64');
+  },
+
   web_ide_stat: (params) => {
     const file = params.get('path') ?? '';
     if (!file || !isAbsolute(file)) throw new Error('bad path');

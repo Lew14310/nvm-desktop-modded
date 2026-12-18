@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('插件开关偏好', () => {
   it('默认全部开启', () => {
-    expect(IDE_PLUGIN_IDS.length).toBe(17);
+    expect(IDE_PLUGIN_IDS.length).toBe(18);
     expect(isDefaultPluginPrefs({ ...DEFAULT_IDE_PLUGIN_PREFS })).toBe(true);
     expect(IDE_PLUGIN_IDS.every((id) => DEFAULT_IDE_PLUGIN_PREFS[id])).toBe(
       true,
@@ -33,6 +33,7 @@ describe('插件开关偏好', () => {
         'path-intellisense',
         'auto-tag',
         'gitlens',
+        'import-completion',
       ]),
     );
   });

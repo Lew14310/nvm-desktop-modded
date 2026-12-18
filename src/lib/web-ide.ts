@@ -209,9 +209,9 @@ export function fileBadge(path: string): FileBadge {
   return BADGE_BY_EXT[ext] ?? { label: 'TXT', tone: 'text' };
 }
 
-/** 终端停靠区展开时占用的高度：底部留边 10 + 工具栏 40 + 正文高度 */
+/** 终端停靠区展开时占用的高度：工具栏 40 + 正文高度（项目内贴底，无底部留边） */
 export function dockOverlayInset(collapsed: boolean, termHeight: number) {
-  return collapsed ? 0 : 10 + 40 + Math.max(0, termHeight);
+  return collapsed ? 0 : 40 + Math.max(0, termHeight);
 }
 
 /** 项目展示名：别名（可写中文名）优先，其次项目名，最后兜底目录名 */

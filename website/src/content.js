@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.7';
+export const VERSION = 'v3.8.8';
 
 export const copy = {
   zh: {
@@ -135,6 +135,40 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.8',
+          date: '2026-12-18',
+          summary:
+            '完善网页版 IDE 的问题诊断与开发效率：新增问题面板、Vue SFC 结构检查、图片 / SVG 预览、行书签、终端搜索 / 清屏 / 复制选中与本地端口一键预览；修复模块解析、行内 blame、Markdown 相对图片与语言服务占用资源的问题。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '问题面板：汇总已打开文件的错误与警告（TS / Vue / ESLint），左侧竖条角标、状态栏计数，按文件分组并点击跳转到行列',
+                'Vue SFC 结构诊断：校验顶层块、未闭合的 template / script / style、多余结束标签与模板标签配平',
+                '图片 / SVG 预览标签：支持 png / jpg / gif / webp / bmp / ico / svg / avif，缩放、适应窗口、1:1 与透明棋盘格',
+                '行书签：行号左侧点击或 Alt+B 添加 / 取消，gutter 书签图标、书签侧栏与上下跳转，刷新后保留',
+                '终端标签搜索、清屏与复制选中：Ctrl/Cmd+F 搜索并高亮匹配、计数与上下跳转',
+                '端口探测：终端输出 localhost 地址后状态栏出现预览按钮，一键用系统浏览器打开',
+                '依赖 Import 补全插件：补全 package.json 依赖包名与包导出成员',
+                '相对路径 import 点击跳转，自动补齐扩展名与 /index',
+                '每个独立开发窗口显示各自的已安全运行时间',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复 Cannot find module @/utils/bridge、axios 及 antd / vant 子路径等模块解析误报：读取 tsconfig / jsconfig 的 baseUrl 与 paths，按需注入依赖类型到真实 node_modules 路径',
+                '修复打开项目卡顿与控制台窗口吃满 CPU：隐藏语言服务子进程控制台窗口、结束进程树、按窗口清理语言服务，tsserver 堆上限 1GB',
+                '修复 GitLens 行内 blame 与 Error Lens 行内诊断不显示',
+                '修复 Markdown 预览本地相对图片（含 HTML img）无法显示',
+                '修复 Vue ESLint 未使用变量误报：模板中使用的组件（含 kebab-case）与嵌套 template 计入使用',
+                '项目内终端固定贴底，不再随首页终端悬浮拖动',
+                'TextMate 语法改为按实际打开的语言按需加载',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.7',
           date: '2026-12-18',
@@ -950,6 +984,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.8',
+          date: '2026-12-18',
+          summary:
+            'Improved diagnostics and daily workflow in the Web IDE: Problems panel, Vue SFC structure checks, image / SVG preview, line bookmarks, terminal search / clear / copy selection and one-click local preview URLs; fixed module resolution, inline blame, relative Markdown images and language service resource usage.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Problems panel: collects errors and warnings from opened files (TS / Vue / ESLint) with rail badge, status bar counts, per-file grouping and click-to-jump',
+                'Vue SFC structure diagnostics: validates top-level blocks, unclosed template / script / style, stray closing tags and template tag balance',
+                'Image / SVG preview tabs for png / jpg / gif / webp / bmp / ico / svg / avif with zoom, fit, 1:1 and transparency checkerboard',
+                'Line bookmarks: click the gutter or press Alt+B, bookmark icons, bookmarks sidebar and previous / next navigation, persisted across reloads',
+                'Terminal tab search, clear and copy selection: Ctrl/Cmd+F highlights matches with counters and next / previous navigation',
+                'Port detection: when the terminal prints a localhost URL, the status bar shows a preview button that opens it in the system browser',
+                'Import completion plugin: completes package.json dependencies and package exports',
+                'Clickable relative import paths with automatic extension and /index resolution',
+                'Each standalone dev window shows its own safe uptime',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed Cannot find module @/utils/bridge, axios and antd / vant subpath resolution by loading baseUrl and paths from tsconfig / jsconfig and injecting dependency types into the real node_modules path on demand',
+                'Fixed project-open lag and console windows eating CPU: hidden console windows for spawned language service processes, process-tree cleanup, per-window language service shutdown and a 1GB tsserver heap cap',
+                'Fixed GitLens inline blame and Error Lens inline diagnostics not rendering',
+                'Fixed local relative images (including HTML img) in Markdown preview',
+                'Fixed Vue ESLint unused variable false positives by counting components used in templates (including kebab-case) and nested template blocks',
+                'The in-project terminal is now docked to the bottom instead of floating like the home terminal',
+                'TextMate grammars now load on demand per opened language',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.7',
           date: '2026-12-18',

@@ -2563,6 +2563,83 @@ html[data-theme='dark'] .nvmd-node-chip {
   color: #ffffff;
 }
 
+.nvmd-terminal-head .nvmd-terminal-icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.nvmd-terminal-head .nvmd-terminal-icon-btn:disabled:hover {
+  background: transparent;
+  color: #8b9aae;
+}
+
+/* 终端内搜索条（替换标题栏里的路径） */
+.nvmd-terminal-search {
+  display: flex;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 7px;
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  border-radius: 6px;
+  background: rgba(11, 16, 23, 0.72);
+  color: #8b9aae;
+}
+
+.nvmd-terminal-search-icon {
+  color: #7dd3fc;
+}
+
+.nvmd-terminal-search-input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  outline: none;
+}
+
+.nvmd-terminal-search-input::placeholder {
+  color: #5b6b80;
+}
+
+.nvmd-terminal-search-count {
+  flex: none;
+  color: #8b9aae;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nvmd-terminal-search-btn {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #8b9aae;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.nvmd-terminal-search-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.nvmd-terminal-search-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .nvmd-terminal-stop {
   height: 22px;
   flex: none;

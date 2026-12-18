@@ -20,6 +20,7 @@ import { URI } from 'vscode-uri';
 
 import { isTauriRuntime } from '@/services/pty';
 
+import { buildLspInitializationOptions } from './ide-lsp-options';
 import { createSharedEventStream } from './shared-event-stream';
 
 // 有些 LSP 能力 monaco-languageclient 1.0 还没实现，调用即抛 unsupported（如 linkedEditingRange），
@@ -397,13 +398,9 @@ export async function connectIdeLsp(
     }) as { dispose(): void };
     servicesOwnerId = ++ownerSequence;
     servicesOwner = servicesOwnerId;
-    // 语言服务器需要一份经典 tsserver（TS7 原生包没有 lib/tsserver.js），由后端定位后经初始化参数传入
-    const initializationOptions: Record<string, unknown> = {
-      hostInfo: 'nvmd-web-ide',
-    };
-    if (started.tsserverPath) {
-      initializationOptions.tsserver = { path: started.tsserverPath };
-    }
+    const initializationOptions = buildLspInitializationOptions(
+      started.tsserverPath,
+    );
     client = new MonacoLanguageClient({
       name: 'TypeScript Language Server',
       clientOptions: {

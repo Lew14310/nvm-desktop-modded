@@ -19,6 +19,7 @@ export type IdePluginId =
   | 'path-intellisense'
   | 'auto-tag'
   | 'gitlens'
+  | 'import-completion'
   | 'lsp';
 
 export type IdePluginPrefs = Record<IdePluginId, boolean>;
@@ -42,6 +43,7 @@ export const IDE_PLUGIN_IDS: readonly IdePluginId[] = [
   'path-intellisense',
   'auto-tag',
   'gitlens',
+  'import-completion',
   'lsp',
 ];
 
@@ -62,6 +64,7 @@ export const DEFAULT_IDE_PLUGIN_PREFS: Readonly<IdePluginPrefs> = {
   'path-intellisense': true,
   'auto-tag': true,
   gitlens: true,
+  'import-completion': true,
   lsp: true,
 };
 
