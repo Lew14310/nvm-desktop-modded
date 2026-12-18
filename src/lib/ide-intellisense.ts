@@ -8,6 +8,7 @@ import {
   uninstallIdeAntDesignVue,
 } from './ide-ant-design-vue';
 import { installIdeAutoTag, uninstallIdeAutoTag } from './ide-auto-tag';
+import { installIdeCodeActions } from './ide-code-actions';
 import { refreshIdeEditorFeature } from './ide-editor-features';
 import {
   installIdeElementPlus,
@@ -55,6 +56,7 @@ export function installIdeIntellisense() {
   installIdePathCompletion();
   installIdeAutoTag();
   installIdeImportCompletion();
+  installIdeCodeActions();
   // 按本机保存的插件开关恢复停用项
   const saved = readPluginPrefs();
   for (const id of IDE_PLUGIN_IDS) {

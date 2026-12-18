@@ -5554,3 +5554,557 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   width: 12px;
   height: 12px;
 }
+
+/* ---------- 二/三期增强：Quick Fix / 重命名 / 引用 / 冲突 / 图谱 / 任务 / 端口 / Markdown ---------- */
+
+.nvmd-ide-dialog--rename {
+  width: min(380px, 100%);
+}
+
+.nvmd-ide-symbol-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 7px;
+  background: var(--ide-bar);
+  color: var(--ide-ink);
+  font-family: var(--ide-mono);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.nvmd-ide-symbol-input:focus {
+  border-color: var(--ide-accent-ink);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--ide-accent-ink) 22%, transparent);
+}
+
+.nvmd-ide-reference-list,
+.nvmd-ide-task-list {
+  display: flex;
+  max-height: 52vh;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.nvmd-ide-reference-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-reference-item:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-reference-loc {
+  color: var(--ide-accent-ink);
+  font-family: var(--ide-mono);
+  font-size: 11px;
+}
+
+.nvmd-ide-reference-preview {
+  overflow: hidden;
+  color: var(--ide-muted);
+  font-family: var(--ide-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-diff-hunks {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.nvmd-ide-diff-hunk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: var(--ide-bar);
+  padding: 6px;
+}
+
+.nvmd-ide-diff-hunk-head,
+.nvmd-ide-conflict-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ide-faint);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-diff-hunk-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.nvmd-ide-chiplink {
+  padding: 2px 8px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ide-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.nvmd-ide-chiplink:hover {
+  background: var(--ide-hover);
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-chiplink.is-danger {
+  border-color: color-mix(in srgb, #ef4444 50%, transparent);
+  color: #f87171;
+}
+
+.nvmd-ide-chiplink.is-danger:hover {
+  background: color-mix(in srgb, #ef4444 16%, transparent);
+}
+
+.nvmd-ide-diff-hunk .nvmd-ide-diff {
+  max-height: 32vh;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+}
+
+.nvmd-ide-conflict-blocks {
+  display: flex;
+  max-height: 56vh;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+
+.nvmd-ide-conflict-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: var(--ide-bar);
+}
+
+.nvmd-ide-conflict-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.nvmd-ide-conflict-side {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 6px;
+  font-family: var(--ide-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.nvmd-ide-conflict-side > span {
+  display: block;
+  margin-bottom: 4px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.nvmd-ide-conflict-side.is-ours {
+  border: 1px solid color-mix(in srgb, #22c55e 45%, transparent);
+  background: color-mix(in srgb, #22c55e 10%, transparent);
+}
+
+.nvmd-ide-conflict-side.is-theirs {
+  border: 1px solid color-mix(in srgb, #38bdf8 45%, transparent);
+  background: color-mix(in srgb, #38bdf8 10%, transparent);
+}
+
+.nvmd-ide-graph-body {
+  display: flex;
+  min-height: 0;
+  max-height: 60vh;
+  gap: 6px;
+  overflow: auto;
+}
+
+.nvmd-ide-graph-svg {
+  flex: none;
+}
+
+.nvmd-ide-graph-edge {
+  fill: none;
+  stroke: var(--ide-line-strong);
+  stroke-width: 1.6;
+}
+
+.nvmd-ide-graph-node {
+  fill: var(--ide-muted);
+  stroke: var(--ide-bg);
+  stroke-width: 1.5;
+}
+
+.nvmd-ide-graph-node.is-head {
+  fill: var(--ide-accent-ink);
+}
+
+.nvmd-ide-graph-list {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nvmd-ide-graph-row {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-graph-row:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-graph-hash {
+  flex: none;
+  color: var(--ide-accent-ink);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-graph-refs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.nvmd-ide-graph-ref {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ide-active);
+  color: var(--ide-accent-ink);
+  font-size: 10px;
+}
+
+.nvmd-ide-graph-subject {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-graph-meta {
+  flex: none;
+  color: var(--ide-faint);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 7px;
+}
+
+.nvmd-ide-task-row:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-task-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nvmd-ide-task-name {
+  color: var(--ide-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nvmd-ide-task-script {
+  overflow: hidden;
+  color: var(--ide-faint);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ide-task-status {
+  color: var(--ide-muted);
+  font-size: 10.5px;
+}
+
+.nvmd-ide-task-status.is-running {
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-task-status.is-done {
+  color: #4ade80;
+}
+
+.nvmd-ide-task-status.is-error {
+  color: #f87171;
+}
+
+.nvmd-ide-task-actions {
+  flex: none;
+}
+
+.nvmd-ide-split-pick {
+  max-width: 140px;
+  height: 24px;
+  margin-left: auto;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--ide-line);
+  border-radius: 6px;
+  background: var(--ide-bar);
+  color: var(--ide-muted);
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.nvmd-ide-status-ports {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nvmd-ide-status-ports-toggle {
+  display: grid;
+  width: 20px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-muted);
+  cursor: pointer;
+}
+
+.nvmd-ide-status-ports-toggle:hover {
+  background: var(--ide-hover);
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-status-ports-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+
+.nvmd-ide-port-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  display: flex;
+  min-width: 200px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 8px;
+  background: var(--ide-panel, var(--ide-bg));
+  box-shadow: 0 12px 30px -12px #000000aa;
+}
+
+.nvmd-ide-port-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-ide-port-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-ink);
+  font-family: var(--ide-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ide-port-open:hover {
+  background: var(--ide-hover);
+}
+
+.nvmd-ide-port-open svg,
+.nvmd-ide-port-kill svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.nvmd-ide-port-kill {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ide-faint);
+  cursor: pointer;
+}
+
+.nvmd-ide-port-kill:hover {
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  color: #f87171;
+}
+
+/* Markdown 预览：TOC + 代码块复制 */
+.nvmd-ide-preview-body {
+  display: flex;
+  overflow: hidden;
+}
+
+.nvmd-ide-preview-body > .nvmd-ide-preview-frame {
+  min-width: 0;
+  flex: 1;
+}
+
+.nvmd-ide-preview-markdown {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.nvmd-ide-md-toc {
+  display: flex;
+  width: 132px;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 6px;
+  overflow: auto;
+  border-right: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-md-toc-item {
+  width: 100%;
+  padding: 4px 6px;
+  overflow: hidden;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ide-muted);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nvmd-ide-md-toc-item.is-h2 {
+  padding-left: 12px;
+}
+
+.nvmd-ide-md-toc-item.is-h3,
+.nvmd-ide-md-toc-item.is-h4 {
+  padding-left: 18px;
+  font-size: 10.5px;
+}
+
+.nvmd-ide-md-toc-item:hover {
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-md-toc-item.is-active {
+  border-left-color: var(--ide-accent-ink);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-md-pre-wrap {
+  position: relative;
+}
+
+.nvmd-ide-md-pre-wrap > pre {
+  margin: 0;
+}
+
+.nvmd-ide-md-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--ide-line);
+  border-radius: 6px;
+  background: var(--ide-bar);
+  color: var(--ide-muted);
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.nvmd-ide-md-copy:hover {
+  color: var(--ide-ink);
+  opacity: 1;
+}
+
+.nvmd-ide-md-copy svg {
+  width: 13px;
+  height: 13px;
+}

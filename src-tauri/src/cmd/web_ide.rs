@@ -4,7 +4,7 @@
 // 目录在列表里默认隐藏（可在界面上切到显示），JSON 能看懂的文件全部保留。
 use std::{
     collections::HashMap,
-    ffi::{OsStr, OsString},
+    ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -1121,6 +1121,284 @@ pub fn web_ide_git_log(
         })
         .collect();
     Ok(commits)
+}
+
+/// 提交图谱节点：包含父提交与分支装饰，前端按拓扑顺序绘制分支合并线
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitGraphCommit {
+    pub hash: String,
+    pub short_hash: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+    pub refs: Vec<String>,
+}
+
+/// 全部分支的提交图谱（拓扑顺序，带父提交与分支/标签装饰）
+#[tauri::command]
+pub fn web_ide_git_graph(root: String, limit: Option<u32>) -> CmdResult<Vec<IdeGitGraphCommit>> {
+    let max = limit.unwrap_or(80).clamp(1, 300).to_string();
+    let args = [
+        "log",
+        "--all",
+        "--topo-order",
+        "-n",
+        &max,
+        "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ar%x1f%s%x1f%D%x1e",
+    ];
+    let Ok(output) = git_command(&root, &args).output() else {
+        return Ok(Vec::new());
+    };
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let commits = raw
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let record = record.trim();
+            if record.is_empty() {
+                return None;
+            }
+            let fields: Vec<&str> = record.split('\u{1f}').collect();
+            if fields.len() < 7 {
+                return None;
+            }
+            let parents = fields[2]
+                .split_whitespace()
+                .map(|value| value.to_string())
+                .collect();
+            let refs = fields[6]
+                .split(',')
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(|value| value.trim_start_matches("HEAD -> ").trim_start_matches("tag: ").to_string())
+                .collect();
+            Some(IdeGitGraphCommit {
+                hash: fields[0].to_string(),
+                short_hash: fields[1].to_string(),
+                parents,
+                author: fields[3].to_string(),
+                date: fields[4].to_string(),
+                subject: fields[5].to_string(),
+                refs,
+            })
+        })
+        .collect();
+    Ok(commits)
+}
+
+/// 将补丁（区块级 diff）应用到仓库：cached=true 只改暂存区，reverse=true 反向应用（放弃修改）
+#[tauri::command]
+pub fn web_ide_git_apply_patch(
+    root: String,
+    patch: String,
+    cached: Option<bool>,
+    reverse: Option<bool>,
+) -> CmdResult<()> {
+    if patch.trim().is_empty() {
+        return Err("empty patch".into());
+    }
+    let mut args: Vec<&str> = vec!["apply", "--whitespace=nowarn"];
+    if cached.unwrap_or(false) {
+        args.push("--cached");
+    }
+    if reverse.unwrap_or(false) {
+        args.push("-R");
+    }
+    args.push("-");
+    let mut child = git_command(&root, &args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .stringify_err()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(patch.as_bytes()).stringify_err()?;
+    }
+    let output = child.wait_with_output().stringify_err()?;
+    if !output.status.success() {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if message.is_empty() {
+            "git apply failed".into()
+        } else {
+            message
+        });
+    }
+    Ok(())
+}
+
+/// 正在运行的脚本任务：key = root + NUL + script，value = 进程 pid
+static RUNNING_SCRIPTS: LazyLock<Mutex<HashMap<String, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeScriptRunResult {
+    pub code: i32,
+    pub duration_ms: u64,
+    pub output: String,
+}
+
+fn ide_package_manager(root: &Path) -> String {
+    if root.join("pnpm-lock.yaml").exists() {
+        "pnpm".into()
+    } else if root.join("yarn.lock").exists() {
+        "yarn".into()
+    } else if root.join("bun.lockb").exists() || root.join("bun.lock").exists() {
+        "bun".into()
+    } else {
+        "npm".into()
+    }
+}
+
+/// 任务面板运行 package.json 脚本：阻塞等待退出并返回退出码 / 耗时 / 输出
+#[tauri::command]
+pub async fn web_ide_script_run(root: String, name: String) -> CmdResult<IdeScriptRunResult> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('-')
+        || !trimmed
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '_' | '-' | '.' | '/'))
+    {
+        return Err("invalid script name".into());
+    }
+    let manager = ide_package_manager(Path::new(&root));
+    let key = format!("{root}\0{trimmed}");
+    let started = SystemTime::now();
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", &format!("{manager} run {trimmed}")]);
+        cmd
+    };
+    #[cfg(not(target_os = "windows"))]
+    let mut command = {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &format!("{manager} run {trimmed}")]);
+        cmd
+    };
+    let child = command
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .stringify_err()?;
+    if let Ok(mut map) = RUNNING_SCRIPTS.lock() {
+        map.insert(key.clone(), child.id());
+    }
+    let output = child.wait_with_output().stringify_err()?;
+    if let Ok(mut map) = RUNNING_SCRIPTS.lock() {
+        map.remove(&key);
+    }
+    let duration_ms = started
+        .elapsed()
+        .ok()
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    if !stderr.trim().is_empty() {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    let text: String = text.chars().take(64_000).collect();
+    Ok(IdeScriptRunResult {
+        code: output.status.code().unwrap_or(-1),
+        duration_ms,
+        output: text,
+    })
+}
+
+/// 结束任务面板里正在运行的脚本
+#[tauri::command]
+pub fn web_ide_script_stop(root: String, name: String) -> CmdResult<()> {
+    let key = format!("{root}\0{}", name.trim());
+    let pid = RUNNING_SCRIPTS
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&key).copied());
+    let Some(pid) = pid else {
+        return Ok(());
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .status();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status();
+    }
+    Ok(())
+}
+
+/// 结束监听指定端口的进程（端口面板一键释放）
+#[tauri::command]
+pub fn web_ide_kill_port(port: u16) -> CmdResult<String> {
+    if port < 1024 {
+        return Err("refusing to kill privileged port".into());
+    }
+    let port_text = port.to_string();
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("netstat")
+            .args(["-ano", "-p", "tcp"])
+            .output()
+            .stringify_err()?;
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        let suffix = format!(":{}", port);
+        let mut pids: Vec<String> = Vec::new();
+        for line in raw.lines() {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 5 {
+                continue;
+            }
+            if cols[1].ends_with(&suffix) && cols[3].eq_ignore_ascii_case("LISTENING") {
+                pids.push(cols[4].to_string());
+            }
+        }
+        pids.sort();
+        pids.dedup();
+        if pids.is_empty() {
+            return Err(format!("no process listening on port {port}"));
+        }
+        for pid in &pids {
+            let _ = Command::new("taskkill")
+                .args(["/PID", pid, "/T", "/F"])
+                .status();
+        }
+        return Ok(format!("killed pid {}", pids.join(",")));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let output = Command::new("lsof")
+            .args(["-ti", &format!("tcp:{}", port_text), "-sTCP:LISTEN"])
+            .output()
+            .stringify_err()?;
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        let pids: Vec<String> = raw
+            .split_whitespace()
+            .filter(|value| value.chars().all(|ch| ch.is_ascii_digit()))
+            .map(|value| value.to_string())
+            .collect();
+        if pids.is_empty() {
+            return Err(format!("no process listening on port {port}"));
+        }
+        for pid in &pids {
+            let _ = Command::new("kill").args(["-9", pid]).status();
+        }
+        Ok(format!("killed pid {}", pids.join(",")))
+    }
 }
 
 #[derive(Serialize)]

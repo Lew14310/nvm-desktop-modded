@@ -629,6 +629,13 @@ const handlers = {
     );
   },
 
+  web_ide_git_graph: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    const limit = Number.parseInt(params.get('limit') ?? '', 10);
+    return ideGitGraph(root, Number.isFinite(limit) ? limit : 80);
+  },
+
   web_ide_git_blame: (params) => {
     const root = params.get('root') ?? '';
     const file = params.get('path') ?? '';
@@ -1403,6 +1410,179 @@ function ideGitLog(root, limit, file) {
       };
     })
     .filter(Boolean);
+}
+
+function ideGitGraph(root, limit) {
+  const max = Math.min(Math.max(Number.isFinite(limit) ? limit : 80, 1), 300);
+  const result = ideGitRun(root, [
+    'log',
+    '--all',
+    '--topo-order',
+    '-n',
+    String(max),
+    '--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ar%x1f%s%x1f%D%x1e',
+  ]);
+  if (!result.ok) return [];
+  return result.stdout
+    .split('\x1e')
+    .map((record) => record.trim())
+    .filter(Boolean)
+    .map((record) => {
+      const fields = record.split('\x1f');
+      if (fields.length < 7) return null;
+      return {
+        hash: fields[0],
+        shortHash: fields[1],
+        parents: fields[2].split(/\s+/).filter(Boolean),
+        author: fields[3],
+        date: fields[4],
+        subject: fields[5],
+        refs: fields[6]
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .map((value) => value.replace(/^HEAD -> /, '').replace(/^tag: /, '')),
+      };
+    })
+    .filter(Boolean);
+}
+
+function ideGitApplyPatch(root, patch, cached, reverse) {
+  if (typeof patch !== 'string' || !patch.trim()) {
+    throw new Error('empty patch');
+  }
+  const args = ['-C', root, 'apply', '--whitespace=nowarn'];
+  if (cached) args.push('--cached');
+  if (reverse) args.push('-R');
+  args.push('-');
+  try {
+    execFileSync('git', args, {
+      encoding: 'utf8',
+      env: IDE_GIT_ENV,
+      timeout: 15000,
+      input: patch,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    const stderr = error && error.stderr ? String(error.stderr).trim() : '';
+    throw new Error(stderr || String((error && error.message) || error));
+  }
+}
+
+function ideKillPort(port) {
+  const value = Number(port);
+  if (!Number.isInteger(value) || value < 1024 || value > 65535) {
+    throw new Error('invalid port');
+  }
+  if (process.platform === 'win32') {
+    const raw = execFileSync('netstat', ['-ano', '-p', 'tcp'], {
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    const pids = new Set();
+    for (const line of raw.split(/\r?\n/)) {
+      const cols = line.trim().split(/\s+/);
+      if (
+        cols.length >= 5 &&
+        cols[1].endsWith(`:${value}`) &&
+        cols[3].toUpperCase() === 'LISTENING'
+      ) {
+        pids.add(cols[4]);
+      }
+    }
+    if (!pids.size) throw new Error(`no process listening on port ${value}`);
+    for (const pid of pids) {
+      editTry(() => execFileSync('taskkill', ['/PID', pid, '/T', '/F']));
+    }
+    return `killed pid ${Array.from(pids).join(',')}`;
+  }
+  const raw = execFileSync('lsof', ['-ti', `tcp:${value}`, '-sTCP:LISTEN'], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  const pids = raw.split(/\s+/).filter((item) => /^\d+$/.test(item));
+  if (!pids.length) throw new Error(`no process listening on port ${value}`);
+  for (const pid of pids) {
+    editTry(() => execFileSync('kill', ['-9', pid]));
+  }
+  return `killed pid ${pids.join(',')}`;
+}
+
+function editTry(fn) {
+  try {
+    fn();
+  } catch {
+    // 进程可能已退出
+  }
+}
+
+const ideScriptChildren = new Map();
+
+function ideScriptManager(root) {
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(join(root, 'yarn.lock'))) return 'yarn';
+  if (
+    existsSync(join(root, 'bun.lockb')) ||
+    existsSync(join(root, 'bun.lock'))
+  ) {
+    return 'bun';
+  }
+  return 'npm';
+}
+
+function ideScriptRun(root, name) {
+  const scriptName = String(name ?? '').trim();
+  if (
+    !scriptName ||
+    scriptName.startsWith('-') ||
+    !/^[A-Za-z0-9:_.\-/]+$/.test(scriptName)
+  ) {
+    throw new Error('invalid script name');
+  }
+  const manager = ideScriptManager(root);
+  const key = `${root}\u0000${scriptName}`;
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const child = spawn(manager, ['run', scriptName], {
+      cwd: root,
+      env: process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: process.platform === 'win32',
+    });
+    ideScriptChildren.set(key, child);
+    let output = '';
+    const append = (chunk) => {
+      if (output.length >= 64000) return;
+      output += chunk.toString('utf8');
+    };
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
+    child.on('error', (error) => {
+      if (ideScriptChildren.get(key) === child) ideScriptChildren.delete(key);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      if (ideScriptChildren.get(key) === child) ideScriptChildren.delete(key);
+      resolve({
+        code: typeof code === 'number' ? code : -1,
+        durationMs: Date.now() - started,
+        output: output.slice(0, 64000),
+      });
+    });
+  });
+}
+
+function ideScriptStop(root, name) {
+  const key = `${root}\u0000${String(name ?? '').trim()}`;
+  const child = ideScriptChildren.get(key);
+  if (!child) return;
+  if (process.platform === 'win32' && child.pid) {
+    editTry(() =>
+      execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F']),
+    );
+  } else {
+    editTry(() => child.kill('SIGKILL'));
+  }
 }
 
 function ideGitBranches(root) {
@@ -2261,7 +2441,11 @@ export default function nvmdPreviewPlugin() {
             rest === 'web_ide_git_push' ||
             rest === 'web_ide_git_pull' ||
             rest === 'web_ide_git_checkout' ||
-            rest === 'web_ide_git_branch_create') &&
+            rest === 'web_ide_git_branch_create' ||
+            rest === 'web_ide_git_apply_patch' ||
+            rest === 'web_ide_kill_port' ||
+            rest === 'web_ide_script_run' ||
+            rest === 'web_ide_script_stop') &&
           req.method === 'POST'
         ) {
           if (!allowedOrigin(req)) {
@@ -2277,7 +2461,30 @@ export default function nvmdPreviewPlugin() {
               return value;
             };
             let result = null;
-            if (rest.startsWith('web_ide_git_')) {
+            if (rest === 'web_ide_script_stop') {
+              ideScriptStop(body.root, body.name);
+            } else if (rest === 'web_ide_script_run') {
+              const root = absolutePath(body.root);
+              if (!root) {
+                sendJson(res, 400, { error: 'bad root' });
+                return;
+              }
+              result = await ideScriptRun(root, body.name);
+            } else if (rest === 'web_ide_kill_port') {
+              result = ideKillPort(body.port);
+            } else if (rest === 'web_ide_git_apply_patch') {
+              const root = absolutePath(body.root);
+              if (!root) {
+                sendJson(res, 400, { error: 'bad root' });
+                return;
+              }
+              ideGitApplyPatch(
+                root,
+                body.patch,
+                body.cached === true,
+                body.reverse === true,
+              );
+            } else if (rest.startsWith('web_ide_git_')) {
               const root = absolutePath(body.root);
               if (!root) {
                 sendJson(res, 400, { error: 'bad root' });

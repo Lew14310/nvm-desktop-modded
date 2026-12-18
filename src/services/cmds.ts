@@ -995,6 +995,69 @@ export function webIdeGitLog(root: string, limit = 30, path?: string) {
   return invoke<WebIdeGitCommit[]>('web_ide_git_log', { root, limit, path });
 }
 
+export interface WebIdeGitGraphCommit {
+  hash: string;
+  shortHash: string;
+  /** 父提交 hash（合并提交有多个） */
+  parents: string[];
+  author: string;
+  date: string;
+  subject: string;
+  /** 分支 / 标签装饰 */
+  refs: string[];
+}
+
+/**
+ * @description: 全部分支的提交图谱（拓扑顺序 + 父提交 + 装饰）
+ */
+export function webIdeGitGraph(root: string, limit = 80) {
+  return invoke<WebIdeGitGraphCommit[]>('web_ide_git_graph', { root, limit });
+}
+
+/**
+ * @description: 应用区块级补丁（cached 只改暂存区；reverse 反向放弃）
+ */
+export function webIdeGitApplyPatch(
+  root: string,
+  patch: string,
+  cached = false,
+  reverse = false,
+) {
+  return invoke<void>('web_ide_git_apply_patch', {
+    root,
+    patch,
+    cached,
+    reverse,
+  });
+}
+
+/**
+ * @description: 结束监听指定端口的进程
+ */
+export function webIdeKillPort(port: number) {
+  return invoke<string>('web_ide_kill_port', { port });
+}
+
+export interface WebIdeScriptRunResult {
+  code: number;
+  durationMs: number;
+  output: string;
+}
+
+/**
+ * @description: 运行 package.json 脚本（任务面板），返回退出码 / 耗时 / 输出
+ */
+export function webIdeScriptRun(root: string, name: string) {
+  return invoke<WebIdeScriptRunResult>('web_ide_script_run', { root, name });
+}
+
+/**
+ * @description: 停止运行中的脚本任务
+ */
+export function webIdeScriptStop(root: string, name: string) {
+  return invoke<void>('web_ide_script_stop', { root, name });
+}
+
 export interface WebIdeGitBlameLine {
   line: number;
   hash: string;

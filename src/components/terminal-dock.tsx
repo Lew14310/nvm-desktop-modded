@@ -31,6 +31,8 @@ export type TerminalRequest = {
   path: string;
   name: string;
   script?: string;
+  /** 为同一项目再开一个独立终端标签（不传时复用已有项目终端） */
+  newTab?: boolean;
 };
 
 type TerminalTab = TerminalRequest & {
@@ -107,6 +109,7 @@ export function useTerminalDockLayout() {
     runProjectScript: state?.runProjectScript,
     stopProjectScript: state?.stopProjectScript,
     runningProjectPaths: state?.runningProjectPaths ?? EMPTY_RUNNING_PATHS,
+    openProjectTerminal: state?.openTerminal,
   };
 }
 
@@ -327,7 +330,8 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
   const openTerminal = useCallback(
     (request: TerminalRequest) => {
       const key = `project:${request.path}`;
-      const existing = tabsRef.current.find((tab) => tab.key === key);
+      const sameProjectTabs = tabsRef.current.filter((tab) => tab.key === key);
+      const existing = request.newTab ? undefined : sameProjectTabs[0];
       setCollapsed(false);
       if (existing) {
         setActiveId(existing.id);
@@ -344,11 +348,18 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      // 用固定的项目 key 当 id：并发或连点时也只可能落成一个标签
-      const id = key;
+      // 第一个标签沿用固定 key 当 id；同一项目再开终端时用唯一 id，key 仍按项目聚合（锁定/运行状态）
+      const id =
+        sameProjectTabs.length === 0
+          ? key
+          : `${key}#${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+      const label =
+        sameProjectTabs.length === 0
+          ? request.name
+          : `${request.name} #${sameProjectTabs.length + 1}`;
       updateTabs((previous) => [
         ...previous,
-        { ...request, id, key, lastScript: request.script },
+        { ...request, name: label, id, key, lastScript: request.script },
       ]);
       setActiveId(id);
     },
@@ -411,8 +422,9 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
   );
 
   const stopProjectScript = useCallback((path: string) => {
-    const tab = tabsRef.current.find((item) => item.key === `project:${path}`);
-    if (tab) stoppersRef.current.get(tab.id)?.();
+    for (const tab of tabsRef.current) {
+      if (tab.key === `project:${path}`) stoppersRef.current.get(tab.id)?.();
+    }
   }, []);
 
   const runningProjectPaths = useMemo(() => {
@@ -522,7 +534,11 @@ function TerminalDockView({
   const visibleTabs = lockedKey
     ? tabs.filter((tab) => tab.key === lockedKey)
     : tabs;
-  const visibleActiveId = lockedKey ? lockedKey : activeId;
+  const visibleActiveId = lockedKey
+    ? (visibleTabs.find((tab) => tab.id === activeId)?.id ??
+      visibleTabs[0]?.id ??
+      null)
+    : activeId;
   const activeTab =
     visibleTabs.find((tab) => tab.id === visibleActiveId) ?? null;
   const activePath = activeTab?.path ?? '';
@@ -999,35 +1015,44 @@ function TerminalDockView({
                       {tab.lastScript}
                     </span>
                   )}
-                  {!tab.persistent && !lockedKey && (
-                    <button
-                      type='button'
-                      className='nvmd-terminal-tab-close'
-                      title={t('Project-Terminal-Close')}
-                      aria-label={`${t('Project-Terminal-Close')} ${label}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        closeTab(tab.id);
-                      }}
-                    >
-                      <X className='size-2.5' />
-                    </button>
-                  )}
+                  {!tab.persistent &&
+                    (!lockedKey || visibleTabs.length > 1) && (
+                      <button
+                        type='button'
+                        className='nvmd-terminal-tab-close'
+                        title={t('Project-Terminal-Close')}
+                        aria-label={`${t('Project-Terminal-Close')} ${label}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          closeTab(tab.id);
+                        }}
+                      >
+                        <X className='size-2.5' />
+                      </button>
+                    )}
                 </div>
               );
             })}
-            {/* 锁定项目（网页版 IDE）时不允许新建终端，避免切到本地或其它项目 */}
-            {!lockedKey && (
-              <button
-                type='button'
-                className='nvmd-terminal-new'
-                title={t('Project-Terminal-New')}
-                aria-label={t('Project-Terminal-New')}
-                onClick={openLocalTerminal}
-              >
-                <Plus className='size-3.5' />
-              </button>
-            )}
+            {/* 锁定项目（网页版 IDE）时新建的是同一项目的另一个终端标签 */}
+            <button
+              type='button'
+              className='nvmd-terminal-new'
+              title={t('Project-Terminal-New')}
+              aria-label={t('Project-Terminal-New')}
+              onClick={() => {
+                if (lockedKey && lockedProjectPath) {
+                  openTerminal({
+                    path: lockedProjectPath,
+                    name: baseName(lockedProjectPath),
+                    newTab: true,
+                  });
+                } else {
+                  openLocalTerminal();
+                }
+              }}
+            >
+              <Plus className='size-3.5' />
+            </button>
           </div>
           <div className='nvmd-terminal-toolbar-actions'>
             <button

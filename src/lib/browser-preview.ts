@@ -204,6 +204,10 @@ const WEB_IDE_MUTATIONS = new Set([
   'web_ide_git_pull',
   'web_ide_git_checkout',
   'web_ide_git_branch_create',
+  'web_ide_git_apply_patch',
+  'web_ide_kill_port',
+  'web_ide_script_run',
+  'web_ide_script_stop',
 ]);
 
 async function webIdeDevRequest(command: string, payload: unknown) {
@@ -377,6 +381,11 @@ export async function installBrowserPreview() {
         return handler ? handler() : null;
       }
       if (SILENT.has(command)) return null;
+
+      if (command === 'project_scripts' && import.meta.env.DEV) {
+        // 只读命令，dev 中间件已直读 package.json；浏览器里的脚本任务面板不需要桌面端在线
+        return webIdeDevRequest(command, payload);
+      }
 
       if (command.startsWith('web_ide_')) {
         // dev 走 Vite 预览中间件直接读写磁盘；打包版内置首页服务没有这些路由，
