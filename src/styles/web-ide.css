@@ -4639,7 +4639,9 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    /* 必须落到 none：fill-mode both 会保留终态，恒等 transform 也会把
+       fixed 子元素（Monaco 取色器 / hover 等）的包含块改成动画容器，导致浮层错位 */
+    transform: none;
   }
 }
 
@@ -4650,7 +4652,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -4664,7 +4666,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scaleX(1);
+    transform: none;
   }
 }
 
@@ -4681,7 +4683,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -5553,4 +5555,61 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-bookmark-remove svg {
   width: 12px;
   height: 12px;
+}
+
+/* 标签拖拽分屏：主编辑区边缘落点提示 + 拆分窗格接收高亮 */
+.nvmd-ide-work {
+  position: relative;
+}
+
+.nvmd-ide-split-drop {
+  position: absolute;
+  inset: 6px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--ide-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ide-accent) 12%, transparent);
+  color: var(--ide-accent-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.nvmd-ide-split-drop.is-row {
+  left: 42%;
+}
+
+.nvmd-ide-split-drop.is-column {
+  top: 42%;
+}
+
+.nvmd-ide-split-drop > span {
+  padding: 6px 12px;
+  border: 1px solid var(--ide-line-strong);
+  border-radius: 999px;
+  background: var(--ide-menu-bg);
+  color: var(--ide-menu-ink-hover);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+}
+
+.nvmd-ide-group--split.is-drop-target {
+  background: color-mix(in srgb, var(--ide-accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--ide-accent);
+}
+
+/* 拖标签时盖在拆分窗格编辑区上方，接住 drop（避免被 Monaco 自身的拖放逻辑吞掉） */
+.nvmd-ide-split-catcher {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.nvmd-ide-split-catcher.is-active {
+  background: color-mix(in srgb, var(--ide-accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--ide-accent);
 }

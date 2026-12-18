@@ -1563,5 +1563,15 @@
   "WebIde-Image-Fit": "适应窗口",
   "WebIde-Image-Actual": "原始尺寸",
   "WebIde-Image-Loading": "正在加载图片…",
-  "WebIde-Image-Load-Failed": "图片加载失败"
+  "WebIde-Image-Load-Failed": "图片加载失败",
+  "WebIde-Cmd-QuickFix": "快速修复…",
+  "WebIde-Cmd-RenameSymbol": "重命名符号",
+  "WebIde-Cmd-FindReferences": "查找所有引用",
+  "WebIde-QuickFix-RemoveImport": "移除未使用的导入：{{name}}",
+  "WebIde-QuickFix-RemoveAllUnused": "移除全部未使用的导入（{{count}} 项）",
+  "WebIde-QuickFix-AddImport": "添加导入 '{{name}}'（来自 {{source}}）",
+  "WebIde-Rename-OnlyScript": "只能在 <script> 块内重命名符号",
+  "WebIde-Rename-NotAllowed": "该符号不支持重命名",
+  "WebIde-Split-Drop-Right": "松开在右侧分屏",
+  "WebIde-Split-Drop-Bottom": "松开在下方分屏"
 }

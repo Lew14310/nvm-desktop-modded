@@ -39,6 +39,7 @@ import {
   Info,
   Keyboard,
   Layers,
+  Lightbulb,
   ListTree,
   LoaderCircle,
   LocateFixed,
@@ -252,6 +253,8 @@ const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
     detectIndentation: false,
     // 行书签渲染在 glyph margin
     glyphMargin: true,
+    // CSS / Vue style 里的颜色显示色块，点开取色器
+    colorDecorators: true,
     // 随包内置 Maple Mono（连字字体），没命中时回落 JetBrains Mono
     fontFamily:
       "'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
@@ -432,6 +435,8 @@ type SplitPaneState = {
 /** 头部标签拖动排序：正在拖的标签 + 当前悬停目标及插入位置 */
 type TabDragState = {
   path: string;
+  /** 从主标签栏还是拆分窗格拖出 */
+  source: 'tabs' | 'split';
   over: string | null;
   side: 'before' | 'after';
 };
@@ -1077,7 +1082,7 @@ const FOLDER_TEMPLATE =
 const MENU_WIDTH = 196;
 const MENU_ROW_HEIGHT = 30;
 const EDITOR_MENU_WIDTH = 224;
-const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 8 + 44;
+const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 11 + 52;
 
 /** 把弹出菜单夹到 IDE 可见范围内（不被终端停靠区或视口边缘裁掉） */
 function clampIdeMenuPosition(
@@ -1509,6 +1514,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [editorMenu, setEditorMenu] = useState<EditorMenuState | null>(null);
   // 头部标签拖动排序：拖起哪一个、当前悬在哪个标签的左边/右边
   const [tabDrag, setTabDrag] = useState<TabDragState | null>(null);
+  // 拖动标签到编辑区边缘时的分屏落点提示（右侧 / 下方）
+  const [splitDrop, setSplitDrop] = useState<'row' | 'column' | null>(null);
+  // 拖动标签悬停在已有拆分窗格上（松手把该文件放进分屏）
+  const [splitTarget, setSplitTarget] = useState(false);
   // 编辑器拆分（向右 / 向下）：第二编辑器组只展示一个文件，可关闭
   const [splitPane, setSplitPane] = useState<SplitPaneState | null>(null);
   // 左侧文件区宽度：可拖分隔线调整，最小 50，落 localStorage
@@ -1575,6 +1584,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     useRef<MonacoNs.editor.IEditorDecorationsCollection | null>(null);
   // 头部标签拖动排序的实时状态（drop 事件没触发时，dragend 靠它兜底落位）
   const tabDragRef = useRef<TabDragState | null>(null);
+  const splitDropRef = useRef<'row' | 'column' | null>(null);
+  const splitTargetRef = useRef(false);
   // 悬停提示临时从元素上摘下的原生 title（离开时还原，避免两套提示叠在一起）
   const tipStashRef = useRef<{ el: HTMLElement; title: string } | null>(null);
   const splitPreviousPathRef = useRef<string | null>(null);
@@ -3203,14 +3214,73 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setTabs(next);
   };
 
+  const clearTabDragUi = () => {
+    tabDragRef.current = null;
+    setTabDrag(null);
+    splitDropRef.current = null;
+    setSplitDrop(null);
+    splitTargetRef.current = false;
+    setSplitTarget(false);
+  };
+
+  /** 把拆分窗格里的文件并回主标签栏（可落在指定标签前 / 后，不传则追加到末尾） */
+  const mergeSplitIntoTab = (
+    toPath: string | null,
+    side: 'before' | 'after' = 'after',
+  ) => {
+    const pane = splitRef.current;
+    if (!pane) return;
+    const list = tabsRef.current;
+    if (!list.some((item) => item.path === pane.path)) {
+      const restored: Tab = {
+        path: pane.path,
+        name: pane.name,
+        language: pane.language,
+        dirty: pane.dirty,
+      };
+      const next = [...list];
+      if (toPath) {
+        const targetIndex = next.findIndex((item) => item.path === toPath);
+        if (targetIndex >= 0) {
+          next.splice(
+            side === 'after' ? targetIndex + 1 : targetIndex,
+            0,
+            restored,
+          );
+        } else {
+          next.push(restored);
+        }
+      } else {
+        next.push(restored);
+      }
+      tabsRef.current = next;
+      setTabs(next);
+    }
+    if (pendingSplitDisposeRef.current === pane.path) {
+      pendingSplitDisposeRef.current = null;
+    }
+    setSplitPane(null);
+    if (!activeRef.current) {
+      activeRef.current = pane.path;
+      setActivePath(pane.path);
+    }
+  };
+
+  const dropTabIntoSplit = (path: string) => {
+    const pane = splitRef.current;
+    if (!pane || pane.path === path) return;
+    splitActiveTab(pane.direction, true, path);
+  };
+
   const startTabDrag = (
     event: ReactDragEvent<HTMLDivElement>,
     path: string,
+    source: 'tabs' | 'split' = 'tabs',
   ) => {
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', path);
     setTabMenu(null);
-    const drag: TabDragState = { path, over: null, side: 'before' };
+    const drag: TabDragState = { path, source, over: null, side: 'before' };
     tabDragRef.current = drag;
     setTabDrag(drag);
   };
@@ -3243,12 +3313,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     fromPath: string,
     toPath: string | null,
     clientX?: number,
+    fromDrop = true,
   ) => {
     const drag = tabDragRef.current;
     let side: 'before' | 'after' = drag?.side ?? 'before';
-    tabDragRef.current = null;
-    setTabDrag(null);
+    const source = drag?.source ?? 'tabs';
+    clearTabDragUi();
     if (!toPath || toPath === fromPath) return;
+    if (source === 'split' && !fromDrop) return;
     if (typeof clientX === 'number') {
       const target = Array.from(
         document.querySelectorAll<HTMLElement>('.nvmd-ide-group .nvmd-ide-tab'),
@@ -3258,7 +3330,91 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         side = clientX < rect.left + rect.width / 2 ? 'before' : 'after';
       }
     }
+    if (source === 'split') {
+      mergeSplitIntoTab(toPath, side);
+      return;
+    }
     reorderTabs(fromPath, toPath, side);
+  };
+
+  /** 主编辑区拖动经过：靠近右 / 下边缘时提示可分屏 */
+  const stageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    const drag = tabDragRef.current;
+    if (!drag || drag.source !== 'tabs') return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const thresholdX = Math.min(180, rect.width * 0.3);
+    const thresholdY = Math.min(170, rect.height * 0.32);
+    const dx = rect.right - event.clientX;
+    const dy = rect.bottom - event.clientY;
+    let next: 'row' | 'column' | null = null;
+    if (dx >= 0 && dx <= thresholdX && dy >= 0 && dy <= thresholdY) {
+      next =
+        dx / Math.max(1, thresholdX) <= dy / Math.max(1, thresholdY)
+          ? 'row'
+          : 'column';
+    } else if (dx >= 0 && dx <= thresholdX) {
+      next = 'row';
+    } else if (dy >= 0 && dy <= thresholdY) {
+      next = 'column';
+    }
+    if (splitDropRef.current !== next) {
+      splitDropRef.current = next;
+      setSplitDrop(next);
+    }
+  };
+
+  const stageDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    if (splitDropRef.current !== null) {
+      splitDropRef.current = null;
+      setSplitDrop(null);
+    }
+  };
+
+  const stageDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    const drag = tabDragRef.current;
+    const direction = splitDropRef.current;
+    if (!drag || !direction) return;
+    event.preventDefault();
+    const { path, source } = drag;
+    clearTabDragUi();
+    if (source === 'tabs' && path) splitActiveTab(direction, true, path);
+  };
+
+  /** 已有拆分窗格的拖放：主标签拖进来替换分屏文件 */
+  const splitPaneDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    const drag = tabDragRef.current;
+    const pane = splitRef.current;
+    if (!drag || drag.source !== 'tabs' || !pane || drag.path === pane.path) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (!splitTargetRef.current) {
+      splitTargetRef.current = true;
+      setSplitTarget(true);
+    }
+  };
+
+  const splitPaneDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    if (splitTargetRef.current) {
+      splitTargetRef.current = false;
+      setSplitTarget(false);
+    }
+  };
+
+  const splitPaneDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    const drag = tabDragRef.current;
+    if (!drag || drag.source !== 'tabs') return;
+    event.preventDefault();
+    const { path } = drag;
+    clearTabDragUi();
+    if (path) dropTabIntoSplit(path);
   };
 
   /** 侧栏切换：按功能条上的上下顺序决定内容滑入方向 */
@@ -5387,6 +5543,24 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       run: () => triggerEditorAction('editor.action.formatDocument'),
     },
     {
+      id: 'quick-fix',
+      label: t('WebIde-Cmd-QuickFix'),
+      shortcut: `${modKeyLabel}.`,
+      run: () => triggerEditorAction('editor.action.quickFix'),
+    },
+    {
+      id: 'rename-symbol',
+      label: t('WebIde-Cmd-RenameSymbol'),
+      shortcut: 'F2',
+      run: () => triggerEditorAction('editor.action.rename'),
+    },
+    {
+      id: 'find-references',
+      label: t('WebIde-Cmd-FindReferences'),
+      shortcut: 'Shift+F12',
+      run: () => triggerEditorAction('editor.action.goToReferences'),
+    },
+    {
       id: 'find',
       label: t('WebIde-Cmd-Find'),
       shortcut: `${modKeyLabel}F`,
@@ -6731,6 +6905,32 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   className='nvmd-ide-tabs'
                   role='tablist'
                   data-tauri-drag-region
+                  onDragOver={(event) => {
+                    const drag = tabDragRef.current;
+                    if (!drag) return;
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest('.nvmd-ide-tab')
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                  }}
+                  onDrop={(event) => {
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest('.nvmd-ide-tab')
+                    ) {
+                      return;
+                    }
+                    const drag = tabDragRef.current;
+                    if (!drag) return;
+                    event.preventDefault();
+                    const fromSplit = drag.source === 'split';
+                    clearTabDragUi();
+                    if (fromSplit) mergeSplitIntoTab(null, 'after');
+                  }}
                 >
                   {tabs.map((tab) => {
                     const active = tab.path === activePath;
@@ -6762,6 +6962,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                             tab.path,
                             tabDragRef.current?.over ?? null,
                             event.clientX,
+                            false,
                           )
                         }
                       >
@@ -6927,7 +7128,27 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 </nav>
               )}
 
-              <div className='nvmd-ide-work'>
+              <div
+                className='nvmd-ide-work'
+                onDragOver={stageDragOver}
+                onDragLeave={stageDragLeave}
+                onDrop={stageDrop}
+              >
+                {splitDrop && (
+                  <div
+                    className={cn(
+                      'nvmd-ide-split-drop',
+                      splitDrop === 'row' ? 'is-row' : 'is-column',
+                    )}
+                    aria-hidden='true'
+                  >
+                    <span>
+                      {splitDrop === 'row'
+                        ? t('WebIde-Split-Drop-Right')
+                        : t('WebIde-Split-Drop-Bottom')}
+                    </span>
+                  </div>
+                )}
                 <div className='nvmd-ide-stage'>
                   <div ref={containerRef} className='nvmd-ide-editor' />
                   {activeTab && activeIsImage && (
@@ -7043,20 +7264,43 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               </div>
             </div>
             {splitPane && (
-              <div className='nvmd-ide-group nvmd-ide-group--split'>
+              <div
+                className={cn(
+                  'nvmd-ide-group nvmd-ide-group--split',
+                  splitTarget && 'is-drop-target',
+                )}
+                onDragOver={splitPaneDragOver}
+                onDragLeave={splitPaneDragLeave}
+                onDrop={splitPaneDrop}
+              >
                 <div className='nvmd-ide-tabbar' data-tauri-drag-region>
                   <div
                     className='nvmd-ide-tabs'
                     role='tablist'
                     data-tauri-drag-region
                   >
-                    <div className='nvmd-ide-tab is-active'>
+                    <div
+                      className={cn(
+                        'nvmd-ide-tab',
+                        'is-active',
+                        tabDrag?.source === 'split' &&
+                          tabDrag?.path === splitPane.path &&
+                          'is-dragging',
+                      )}
+                      draggable
+                      data-path={splitPane.path}
+                      onDragStart={(event) =>
+                        startTabDrag(event, splitPane.path, 'split')
+                      }
+                      onDragEnd={() => clearTabDragUi()}
+                    >
                       <button
                         type='button'
                         role='tab'
                         aria-selected
                         className='nvmd-ide-tab-main'
                         title={splitPane.path}
+                        draggable={false}
                       >
                         <FileTypeIcon name={splitPane.name} />
                         <span className='nvmd-ide-tab-name'>
@@ -7075,6 +7319,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         className='nvmd-ide-tab-close'
                         title={t('WebIde-Split-Close')}
                         aria-label={t('WebIde-Split-Close')}
+                        draggable={false}
                         onClick={closeSplitPane}
                       >
                         <X aria-hidden='true' />
@@ -7084,6 +7329,17 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 </div>
                 <div className='nvmd-ide-stage'>
                   <div ref={splitContainerRef} className='nvmd-ide-editor' />
+                  {tabDrag?.source === 'tabs' && (
+                    <div
+                      className={cn(
+                        'nvmd-ide-split-catcher',
+                        splitTarget && 'is-active',
+                      )}
+                      onDragOver={splitPaneDragOver}
+                      onDragLeave={splitPaneDragLeave}
+                      onDrop={splitPaneDrop}
+                    />
+                  )}
                 </div>
               </div>
             )}
@@ -7201,6 +7457,26 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             shortcut='Shift+Alt+F'
             onClick={() =>
               runEditorContextAction('editor.action.formatDocument')
+            }
+          />
+          <MenuButton
+            label={t('WebIde-Cmd-QuickFix')}
+            icon={menuGlyph(Lightbulb)}
+            shortcut={`${modKeyLabel}.`}
+            onClick={() => runEditorContextAction('editor.action.quickFix')}
+          />
+          <MenuButton
+            label={t('WebIde-Cmd-RenameSymbol')}
+            icon={menuGlyph(Pencil)}
+            shortcut='F2'
+            onClick={() => runEditorContextAction('editor.action.rename')}
+          />
+          <MenuButton
+            label={t('WebIde-Cmd-FindReferences')}
+            icon={menuGlyph(Search)}
+            shortcut='Shift+F12'
+            onClick={() =>
+              runEditorContextAction('editor.action.goToReferences')
             }
           />
           <div className='nvmd-ide-menu-sep' role='separator' />
@@ -7978,7 +8254,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 [`${modKeyLabel}H`, t('WebIde-Cmd-Replace')],
                 [`${modKeyLabel}G`, t('WebIde-Cmd-GotoLine')],
                 ['Shift+Alt+F', t('WebIde-Cmd-Format')],
-                ['F2', t('WebIde-Rename')],
+                [`${modKeyLabel}.`, t('WebIde-Cmd-QuickFix')],
+                ['F2', t('WebIde-Cmd-RenameSymbol')],
+                ['Shift+F12', t('WebIde-Cmd-FindReferences')],
                 ['Esc', t('WebIde-Shortcut-Esc')],
               ].map(([keys, label]) => (
                 <li key={keys} className='nvmd-ide-shortcut-row'>

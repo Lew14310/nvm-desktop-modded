@@ -1563,5 +1563,15 @@
   "WebIde-Image-Fit": "Fit",
   "WebIde-Image-Actual": "Actual size",
   "WebIde-Image-Loading": "Loading image…",
-  "WebIde-Image-Load-Failed": "Failed to load image"
+  "WebIde-Image-Load-Failed": "Failed to load image",
+  "WebIde-Cmd-QuickFix": "Quick Fix…",
+  "WebIde-Cmd-RenameSymbol": "Rename Symbol",
+  "WebIde-Cmd-FindReferences": "Find All References",
+  "WebIde-QuickFix-RemoveImport": "Remove unused import: {{name}}",
+  "WebIde-QuickFix-RemoveAllUnused": "Remove all unused imports ({{count}})",
+  "WebIde-QuickFix-AddImport": "Add import '{{name}}' from {{source}}",
+  "WebIde-Rename-OnlyScript": "Symbols can only be renamed inside the <script> block",
+  "WebIde-Rename-NotAllowed": "This symbol cannot be renamed",
+  "WebIde-Split-Drop-Right": "Drop to split right",
+  "WebIde-Split-Drop-Bottom": "Drop to split below"
 }

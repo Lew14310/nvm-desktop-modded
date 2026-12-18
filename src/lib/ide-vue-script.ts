@@ -526,6 +526,31 @@ export function uninstallIdeVueScript() {
   uninstallVueDiagnostics();
 }
 
+export type VueScriptBlock = ScriptBlock;
+
+/** 仅取 `<script>` 块信息（不创建 shadow 模型） */
+export function getVueScriptBlock(
+  model: monaco.editor.ITextModel,
+): ScriptBlock | null {
+  if (model.isDisposed() || model.getLanguageId() !== 'vue') return null;
+  return findScriptBlock(model);
+}
+
+/** 取 `<script>` 块与对应的隐藏 TS/JS shadow 模型（重命名 / 引用 / 补全共用） */
+export function getVueScriptContext(
+  model: monaco.editor.ITextModel,
+): { block: ScriptBlock; shadow: monaco.editor.ITextModel } | null {
+  const block = getVueScriptBlock(model);
+  if (!block) return null;
+  return { block, shadow: getShadowModel(model, block) };
+}
+
+/** 通过 TS worker 客户端调用脚本块语言服务 */
+export async function getVueScriptWorker(shadowUri: monaco.Uri) {
+  const factory = await monaco.typescript.getTypeScriptWorker();
+  return factory(shadowUri);
+}
+
 function awaitableWorker() {
   return async (uri: monaco.Uri) => {
     const factory = await monaco.typescript.getTypeScriptWorker();

@@ -1563,5 +1563,15 @@
   "WebIde-Image-Fit": "Dopasuj",
   "WebIde-Image-Actual": "Rzeczywisty rozmiar",
   "WebIde-Image-Loading": "Wczytywanie obrazu…",
-  "WebIde-Image-Load-Failed": "Nie udało się wczytać obrazu"
+  "WebIde-Image-Load-Failed": "Nie udało się wczytać obrazu",
+  "WebIde-Cmd-QuickFix": "Szybka poprawka…",
+  "WebIde-Cmd-RenameSymbol": "Zmień nazwę symbolu",
+  "WebIde-Cmd-FindReferences": "Znajdź wszystkie odwołania",
+  "WebIde-QuickFix-RemoveImport": "Usuń nieużywany import: {{name}}",
+  "WebIde-QuickFix-RemoveAllUnused": "Usuń wszystkie nieużywane importy ({{count}})",
+  "WebIde-QuickFix-AddImport": "Dodaj import '{{name}}' z {{source}}",
+  "WebIde-Rename-OnlyScript": "Symbole można zmieniać tylko w bloku <script>",
+  "WebIde-Rename-NotAllowed": "Nie można zmienić nazwy tego symbolu",
+  "WebIde-Split-Drop-Right": "Upuść, aby podzielić w prawo",
+  "WebIde-Split-Drop-Bottom": "Upuść, aby podzielić w dół"
 }
