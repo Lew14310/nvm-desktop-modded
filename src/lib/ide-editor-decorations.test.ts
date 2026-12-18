@@ -1,3 +1,6 @@
+// @ts-expect-error 应用 tsconfig 未包含 Node 类型，单测在 Node 环境读取样式源码
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -242,5 +245,20 @@ describe('editor inline decorations', () => {
     expect(list.some((item) => item.options.isWholeLine)).toBe(true);
     dispose();
     h.markers = [];
+  });
+
+  it('行尾注入文本样式不得带内边距，避免光标被推离代码末尾', () => {
+    const css = readFileSync(
+      new URL('../styles/web-ide.css', import.meta.url),
+      'utf8',
+    );
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+      ([, selector]) =>
+        /\.nvmd-(?:git-blame-annotation|error-lens-msg)\b/.test(selector),
+    );
+    expect(blocks.length).toBeGreaterThanOrEqual(4);
+    for (const [, selector, body] of blocks) {
+      expect(body, selector).not.toMatch(/(?:^|[;\s])(padding|margin|border)/);
+    }
   });
 });

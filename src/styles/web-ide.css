@@ -5095,12 +5095,14 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   background-color: rgba(255, 170, 110, 0.28);
 }
 
-/* GitLens 精简版：当前行尾 blame 注解 */
+/* GitLens 精简版：当前行尾 blame 注解
+   不要给注入文本加 padding / margin / border：Monaco 用文本节点 DOM Range 量光标位置，
+   内联 span 的内边距会把行尾光标推到注解文本起点（WebKit/Tauri 下尤其明显），
+   视觉上光标就离代码末尾一大截。与代码的间隔只靠注入内容自带的前导空格。 */
 .nvmd-ide-editor .nvmd-git-blame-annotation {
   color: var(--ide-faint);
   font-style: italic;
   opacity: 0.9;
-  padding-left: 1.2em;
 }
 
 /* 深色主题：提高文字亮度、压低底色透明度 */
