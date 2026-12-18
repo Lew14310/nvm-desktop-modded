@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.4';
+export const VERSION = 'v3.8.5';
 
 export const copy = {
   zh: {
@@ -135,6 +135,33 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.5',
+          date: '2026-12-18',
+          summary:
+            '新增网页版 IDE 工作区：Monaco 多标签编辑、文件树、Git 提交、搜索与预览，接入 TextMate 高亮、VS Code 主题、Maple Mono 字体与 LSP 语言服务，并补充命令面板、插件面板与编辑器设置。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '网页版 IDE（Web IDE）工作区：Monaco 多标签编辑器、文件树、拆分视图、标签右键菜单与拖动排序、可拖分隔线（最小 50，双击还原）',
+                '代码提交面板与提交 diff、文件与内容搜索、Markdown 实时预览与右键菜单、命令面板、大纲、自动保存',
+                'TextMate 语法高亮、VS Code 主题、Maple Mono 字体与 LSP 语言服务',
+                '插件面板与插件开关、组件库与 React 补全插件、编辑器设置面板、默认开启代码小地图',
+                '终端停靠区与 IDE 统一深海军蓝加青绿 / 天蓝流光风格，新增流光动画与右键菜单展开动画',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '浏览器预览保存设置时嵌套写入失败、需依赖桌面端的问题',
+                '启动器预览相关问题',
+                '外部修改已打开文件时提示覆盖或按当前保存，避免静默丢失修改',
+                '多标签页共享终端事件流，避免重复或丢失输出',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.4',
           date: '2026-12-17',
@@ -870,6 +897,33 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.5',
+          date: '2026-12-18',
+          summary:
+            'Added the Web IDE workspace: Monaco multi-tab editing, file tree, Git commits, search and preview, with TextMate highlighting, VS Code themes, Maple Mono font and LSP language services, plus command palette, plugin panel and editor settings.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Web IDE workspace: Monaco multi-tab editor, file tree, split view, tab context menu and drag sorting, draggable dividers (minimum 50, double-click to reset)',
+                'Commit panel with diffs, file and content search, live Markdown preview with context menu, command palette, outline and autosave',
+                'TextMate syntax highlighting, VS Code themes, Maple Mono font and LSP language services',
+                'Plugin panel and plugin toggles, component library and React completion plugin, editor settings panel, code minimap enabled by default',
+                'Terminal dock and IDE share a deep navy with teal / sky-blue glow styling, adding glow animation and context menu reveal motion',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Browser preview settings failed to write nested values and depended on the desktop app',
+                'Launcher preview issues',
+                'Externally modified open files now prompt to overwrite or keep the current buffer instead of silently losing edits',
+                'Multiple tabs share the terminal event stream without duplicating or dropping output',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.4',
           date: '2026-12-17',
