@@ -1512,8 +1512,8 @@
   "WebIde-Plugin-ImportCompletion-Hint": "from 'pkg' 补全 package.json 依赖包名，import { } 内补全包导出成员",
   "WebIde-Plugin-React-Label": "React 补全",
   "WebIde-Plugin-React-Hint": "React Hooks、JSX 标签与属性 / 事件处理器补全",
-  "WebIde-Plugin-Eslint-Label": "ESLint 检查",
-  "WebIde-Plugin-Eslint-Hint": "轻量规则检查（no-console / eqeqeq 等）写入诊断",
+  "WebIde-Plugin-Eslint-Label": "代码自动审查",
+  "WebIde-Plugin-Eslint-Hint": "扫描 JS / JSX / TSX / TS / Vue / HTML 的错误与警告并写入诊断",
   "WebIde-Plugin-Format-Label": "Prettier 格式化",
   "WebIde-Plugin-Format-Hint": "Shift+Alt+F 格式化文档，保存时格式化也会用到",
   "WebIde-Plugin-ErrorLens-Label": "Error Lens 诊断内联",
@@ -1654,5 +1654,8 @@
   "WebIde-Plugins-Upload-Err-Limit": "插件或片段数量超出上限",
   "WebIde-Plugins-Upload-Err-Size": "插件文件过大（上限 1 MB）",
   "WebIde-Plugins-Save-Failed": "保存插件失败，浏览器存储不可用",
-  "WebIde-Todos-Failed": "扫描待办失败：{{error}}"
+  "WebIde-Todos-Failed": "扫描待办失败：{{error}}",
+  "WebIde-Problems-Review-Refresh": "重新审查项目",
+  "WebIde-Problems-Loading": "正在扫描项目代码…",
+  "WebIde-Problems-Failed": "代码审查失败：{{error}}"
 }

@@ -59,3 +59,29 @@ export function countIdeProblems(items: IdeProblem[]): {
   }
   return { errors, warnings };
 }
+
+/**
+ * 合并「已打开文件的 Monaco markers」与「项目扫描结果」：
+ * 已打开文件以实时 markers 为准（项目扫描结果跳过，避免同一问题重复出现），
+ * 未打开文件使用项目扫描结果。重复问题按 路径+行列+严重度+消息 去重。
+ */
+export function mergeIdeProblems(
+  openProblems: IdeProblem[],
+  scanProblems: IdeProblem[],
+  openPaths: ReadonlySet<string>,
+): IdeProblem[] {
+  const seen = new Set<string>();
+  const result: IdeProblem[] = [];
+  const push = (item: IdeProblem) => {
+    const key = `${item.path}\n${item.line}\n${item.column}\n${item.severity}\n${item.message}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(item);
+  };
+  for (const item of openProblems) push(item);
+  for (const item of scanProblems) {
+    if (openPaths.has(item.path)) continue;
+    push(item);
+  }
+  return result;
+}

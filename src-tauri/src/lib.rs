@@ -192,6 +192,7 @@ pub fn run() {
             cmd::web_ide::web_ide_stat,
             cmd::web_ide::web_ide_search,
             cmd::web_ide::web_ide_todos,
+            cmd::web_ide::web_ide_review_files,
             cmd::web_ide::web_ide_git_status,
             cmd::web_ide::web_ide_git_commit,
             cmd::web_ide::web_ide_git_diff,

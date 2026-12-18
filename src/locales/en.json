@@ -1512,8 +1512,8 @@
   "WebIde-Plugin-ImportCompletion-Hint": "Complete package.json dependencies in from 'pkg', and package exports inside import { }",
   "WebIde-Plugin-React-Label": "React Completion",
   "WebIde-Plugin-React-Hint": "React hooks, JSX tags, attributes and event handler snippets",
-  "WebIde-Plugin-Eslint-Label": "ESLint Checks",
-  "WebIde-Plugin-Eslint-Hint": "Lightweight rule checks (no-console / eqeqeq etc.) as diagnostics",
+  "WebIde-Plugin-Eslint-Label": "Auto Code Review",
+  "WebIde-Plugin-Eslint-Hint": "Scans JS / JSX / TSX / TS / Vue / HTML for errors and warnings as diagnostics",
   "WebIde-Plugin-Format-Label": "Prettier Formatting",
   "WebIde-Plugin-Format-Hint": "Shift+Alt+F formats the document; also used by format on save",
   "WebIde-Plugin-ErrorLens-Label": "Error Lens Inline Diagnostics",
@@ -1654,5 +1654,8 @@
   "WebIde-Plugins-Upload-Err-Limit": "Too many plugins or snippets",
   "WebIde-Plugins-Upload-Err-Size": "Plugin file is too large (1 MB max)",
   "WebIde-Plugins-Save-Failed": "Failed to save plugins: storage is unavailable",
-  "WebIde-Todos-Failed": "Failed to scan todos: {{error}}"
+  "WebIde-Todos-Failed": "Failed to scan todos: {{error}}",
+  "WebIde-Problems-Review-Refresh": "Re-review project",
+  "WebIde-Problems-Loading": "Scanning project code…",
+  "WebIde-Problems-Failed": "Code review failed: {{error}}"
 }

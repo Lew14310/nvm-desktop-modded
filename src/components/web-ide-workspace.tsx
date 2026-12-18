@@ -174,9 +174,12 @@ import {
   type IdeTodoItem,
   type IdeTodoKind,
 } from '@/lib/ide-todo';
+import { reviewSource } from '@/lib/ide-review';
 import {
   groupIdeProblems,
   countIdeProblems,
+  mergeIdeProblems,
+  sortIdeProblems,
   type IdeProblem,
 } from '@/lib/ide-problems';
 import {
@@ -280,6 +283,7 @@ import {
   webIdeRename,
   webIdeRestore,
   webIdeReveal,
+  webIdeReviewFiles,
   webIdeSearch,
   webIdeScriptRun,
   webIdeScriptStop,
@@ -1610,6 +1614,15 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [todosLoading, setTodosLoading] = useState(false);
   const [todosError, setTodosError] = useState<string | null>(null);
   const [todoTick, setTodoTick] = useState(0);
+  // 项目代码自动审查（问题面板）：扫描未打开文件；已打开文件用 Monaco markers 实时结果
+  const [reviewProblems, setReviewProblems] = useState<IdeProblem[]>([]);
+  const reviewProblemsRef = useRef<IdeProblem[]>([]);
+  reviewProblemsRef.current = reviewProblems;
+  const reviewRootRef = useRef<string | null>(null);
+  const reviewDirtyRef = useRef(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewTick, setReviewTick] = useState(0);
   const [git, setGit] = useState<WebIdeGitStatus>({
     available: false,
     branch: '',
@@ -1693,12 +1706,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     promise: Promise<IdeWorkspaceSymbol[]>;
   } | null>(null);
   const symbolIndexVersionRef = useRef(0);
+  const activityRef = useRef(activity);
+  activityRef.current = activity;
   // 任何落盘 / 改名 / 删除 / 外部同步后让全局符号缓存失效
   const invalidateWorkspaceSymbols = useCallback(() => {
     symbolIndexVersionRef.current += 1;
     symbolIndexRef.current = null;
     symbolPromiseRef.current = null;
     setTodoTick((value) => value + 1);
+    reviewDirtyRef.current = true;
+    if (activityRef.current === 'problems') {
+      setReviewTick((value) => value + 1);
+    }
   }, []);
   // 重命名 / 查找引用过程中的并发保护
   const renameBusyRef = useRef(false);
@@ -4151,12 +4170,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     };
   }, [activePath, activeTab?.path, sessionTick]);
 
-  // 问题面板：汇总所有已打开 Monaco model 的错误 / 警告 markers（TS / Vue / ESLint）
+  // 问题面板：已打开 model 的 markers（TS / Vue / 审查）+ 项目扫描的未打开文件
   const refreshProblems = useCallback(() => {
     const monaco = setupMonaco();
-    const next: IdeProblem[] = [];
+    const fromMarkers: IdeProblem[] = [];
+    const openPaths = new Set<string>();
     for (const [path, model] of modelsRef.current) {
       if (model.isDisposed()) continue;
+      openPaths.add(path);
       const markers = monaco.editor.getModelMarkers({ resource: model.uri });
       for (const marker of markers) {
         let severity: IdeProblem['severity'] | null = null;
@@ -4168,7 +4189,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         if (!severity) continue;
         const message = marker.message.trim();
         if (!message) continue;
-        next.push({
+        fromMarkers.push({
           path,
           line: marker.startLineNumber,
           column: marker.startColumn,
@@ -4178,6 +4199,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         });
       }
     }
+    const next = mergeIdeProblems(
+      fromMarkers,
+      reviewProblemsRef.current,
+      openPaths,
+    );
     setProblems((previous) => {
       if (
         previous.length === next.length &&
@@ -4220,6 +4246,98 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     const timer = window.setTimeout(refreshProblems, 60);
     return () => window.clearTimeout(timer);
   }, [tabs, sessionTick, refreshProblems]);
+
+  // 项目代码自动审查：扫描工作区前端文件，结果补充问题面板里的未打开文件
+  useEffect(() => {
+    if (!pluginPrefs.eslint) {
+      reviewRootRef.current = root;
+      reviewDirtyRef.current = false;
+      reviewProblemsRef.current = [];
+      setReviewProblems([]);
+      setReviewLoading(false);
+      setReviewError(null);
+      refreshProblems();
+      return;
+    }
+    if (reviewRootRef.current !== root) {
+      reviewRootRef.current = root;
+      reviewProblemsRef.current = [];
+      setReviewProblems([]);
+      refreshProblems();
+    }
+    reviewDirtyRef.current = false;
+    setReviewLoading(true);
+    setReviewError(null);
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const files = await webIdeReviewFiles(root);
+          if (!alive) return;
+          const list = Array.isArray(files) ? files : [];
+          const next: IdeProblem[] = [];
+          let index = 0;
+          const worker = async () => {
+            while (alive) {
+              const current = index;
+              index += 1;
+              if (current >= list.length) return;
+              const file = list[current]!;
+              let content: string;
+              try {
+                content = await webIdeRead(file.path);
+              } catch {
+                continue;
+              }
+              if (!alive) return;
+              for (const diagnostic of reviewSource(file.path, content)) {
+                next.push({
+                  path: file.path,
+                  line: diagnostic.line,
+                  column: diagnostic.column,
+                  severity: diagnostic.severity,
+                  message: diagnostic.message,
+                  source: diagnostic.ruleId
+                    ? `review:${diagnostic.ruleId}`
+                    : 'review',
+                });
+              }
+            }
+          };
+          const workerCount = Math.min(4, Math.max(1, list.length));
+          await Promise.all(
+            Array.from({ length: workerCount }, () => worker()),
+          );
+          if (!alive) return;
+          const sorted = sortIdeProblems(next);
+          reviewProblemsRef.current = sorted;
+          setReviewProblems(sorted);
+          refreshProblems();
+        } catch (error) {
+          if (alive) setReviewError(String(error));
+        } finally {
+          if (alive) setReviewLoading(false);
+        }
+      })();
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [root, pluginPrefs.eslint, reviewTick, refreshProblems]);
+
+  // 文件操作标脏后，进入问题面板时重新扫描（已在面板时 invalidate 会直接触发）
+  useEffect(() => {
+    if (
+      activity !== 'problems' ||
+      !pluginPrefs.eslint ||
+      !reviewDirtyRef.current
+    ) {
+      return;
+    }
+    reviewDirtyRef.current = false;
+    setReviewTick((value) => value + 1);
+  }, [activity, pluginPrefs.eslint]);
 
   // 自动保存定时器在卸载时清理
   useEffect(
@@ -7159,70 +7277,98 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               </div>
             ) : activity === 'problems' ? (
               <div className='nvmd-ide-problems'>
-                {problems.length ? (
-                  <>
-                    <p className='nvmd-ide-problems-count'>
-                      {t('WebIde-Problems-Summary', {
-                        errors: problemCounts.errors,
-                        warnings: problemCounts.warnings,
-                      })}
-                    </p>
-                    <div className='nvmd-ide-problems-list'>
-                      {problemGroups.map((group) => (
-                        <section
-                          key={group.path}
-                          className='nvmd-ide-problem-group'
+                <div className='nvmd-ide-problems-head'>
+                  <span className='nvmd-ide-problems-count'>
+                    {t('WebIde-Problems-Summary', {
+                      errors: problemCounts.errors,
+                      warnings: problemCounts.warnings,
+                    })}
+                  </span>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn'
+                    title={t('WebIde-Problems-Review-Refresh')}
+                    aria-label={t('WebIde-Problems-Review-Refresh')}
+                    disabled={reviewLoading}
+                    onClick={() => {
+                      reviewDirtyRef.current = false;
+                      setReviewTick((value) => value + 1);
+                    }}
+                  >
+                    <RefreshCw
+                      className={reviewLoading ? 'is-spin' : undefined}
+                      aria-hidden='true'
+                    />
+                  </button>
+                </div>
+                {reviewError && (
+                  <p
+                    className='nvmd-ide-tree-note nvmd-ide-problems-error'
+                    role='alert'
+                  >
+                    {t('WebIde-Problems-Failed', { error: reviewError })}
+                  </p>
+                )}
+                {reviewLoading && !problems.length ? (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Problems-Loading')}
+                  </p>
+                ) : problems.length ? (
+                  <div className='nvmd-ide-problems-list'>
+                    {problemGroups.map((group) => (
+                      <section
+                        key={group.path}
+                        className='nvmd-ide-problem-group'
+                      >
+                        <div
+                          className='nvmd-ide-problem-file'
+                          title={group.path}
                         >
-                          <div
-                            className='nvmd-ide-problem-file'
-                            title={group.path}
+                          <FileTypeIcon name={group.name} />
+                          <span className='nvmd-ide-problem-file-name'>
+                            {group.name}
+                          </span>
+                          <span className='nvmd-ide-problem-file-path'>
+                            {relativeTo(root, group.path)}
+                          </span>
+                        </div>
+                        {group.items.map((item, index) => (
+                          <button
+                            key={`${item.line}:${item.column}:${index}:${item.message}`}
+                            type='button'
+                            className='nvmd-ide-problem-item'
+                            title={item.message}
+                            onClick={() => void openProblem(item)}
                           >
-                            <FileTypeIcon name={group.name} />
-                            <span className='nvmd-ide-problem-file-name'>
-                              {group.name}
-                            </span>
-                            <span className='nvmd-ide-problem-file-path'>
-                              {relativeTo(root, group.path)}
-                            </span>
-                          </div>
-                          {group.items.map((item, index) => (
-                            <button
-                              key={`${item.line}:${item.column}:${index}:${item.message}`}
-                              type='button'
-                              className='nvmd-ide-problem-item'
-                              title={item.message}
-                              onClick={() => void openProblem(item)}
+                            <span
+                              className={cn(
+                                'nvmd-ide-problem-badge',
+                                item.severity === 'error'
+                                  ? 'is-error'
+                                  : 'is-warning',
+                              )}
+                              aria-hidden='true'
                             >
-                              <span
-                                className={cn(
-                                  'nvmd-ide-problem-badge',
-                                  item.severity === 'error'
-                                    ? 'is-error'
-                                    : 'is-warning',
-                                )}
-                                aria-hidden='true'
-                              >
-                                {item.severity === 'error' ? (
-                                  <CircleAlert />
-                                ) : (
-                                  <TriangleAlert />
-                                )}
+                              {item.severity === 'error' ? (
+                                <CircleAlert />
+                              ) : (
+                                <TriangleAlert />
+                              )}
+                            </span>
+                            <span className='nvmd-ide-problem-body'>
+                              <span className='nvmd-ide-problem-message'>
+                                {item.message}
                               </span>
-                              <span className='nvmd-ide-problem-body'>
-                                <span className='nvmd-ide-problem-message'>
-                                  {item.message}
-                                </span>
-                                <span className='nvmd-ide-problem-meta'>
-                                  {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
-                                </span>
+                              <span className='nvmd-ide-problem-meta'>
+                                {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
                               </span>
-                            </button>
-                          ))}
-                        </section>
-                      ))}
-                    </div>
-                  </>
-                ) : (
+                            </span>
+                          </button>
+                        ))}
+                      </section>
+                    ))}
+                  </div>
+                ) : reviewError ? null : (
                   <p className='nvmd-ide-problems-empty'>
                     {t('WebIde-Problems-Empty')}
                   </p>

@@ -16,7 +16,7 @@ export type VueDiagnostic = {
   code: string;
 };
 
-const VOID_ELEMENTS = new Set([
+export const VOID_ELEMENTS = new Set([
   'area',
   'base',
   'br',
@@ -35,14 +35,14 @@ const VOID_ELEMENTS = new Set([
 
 const BLOCK_TAGS = new Set(['template', 'script', 'style']);
 
-type ParsedTag = {
+export type ParsedTag = {
   kind: 'open' | 'close' | 'self';
   name: string;
   end: number;
 };
 
 /** 从 `<` 位置读取一个标签，跳过属性引号里的 `>`；读不到返回 null */
-function readTag(source: string, start: number): ParsedTag | null {
+export function readTag(source: string, start: number): ParsedTag | null {
   if (source[start] !== '<') return null;
   let i = start + 1;
   let closing = false;

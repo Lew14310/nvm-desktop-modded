@@ -136,7 +136,7 @@ const ZH_SECTIONS: IdeManualSection[] = [
           },
           {
             title: '问题与诊断',
-            desc: 'TypeScript、Vue、ESLint 诊断与 Error Lens 行内提示汇总到「问题」面板；状态栏显示错误 / 警告数量，点击可跳转。',
+            desc: '打开项目后自动审查 js / jsx / tsx / ts / vue / html 前端文件，规则错误与警告在编辑器内容区显示波浪线并汇总到「问题」面板（未打开文件也会列出，点击可打开并跳转）；同时汇总 TypeScript、Vue、Error Lens 诊断，面板右上角可手动重新审查。',
           },
           {
             title: '行内装饰与 Blame',
@@ -502,7 +502,7 @@ const EN_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Problems & diagnostics',
-            desc: 'TypeScript, Vue and ESLint diagnostics plus Error Lens inline hints are grouped in the Problems panel; status bar counts jump to them.',
+            desc: 'Opening a project auto-reviews js / jsx / tsx / ts / vue / html files: rule errors and warnings appear as squiggles in the editor and are grouped in the Problems panel (unopened files included; click to open and jump), alongside TypeScript, Vue and Error Lens diagnostics. Use the refresh button in the panel header to re-review.',
           },
           {
             title: 'Inline decorators & Blame',
@@ -874,7 +874,7 @@ const PL_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Problemy i diagnostyka',
-            desc: 'Diagnostyka TypeScript, Vue i ESLint oraz podpowiedzi Error Lens są zbierane w panelu Problemy; liczniki na pasku stanu przenoszą do nich.',
+            desc: 'Po otwarciu projektu automatycznie przeglądane są pliki js / jsx / tsx / ts / vue / html: błędy i ostrzeżenia reguł pojawiają się jako falowane podkreślenia w edytorze i są zbierane w panelu Problemy (także dla nieotwartych plików — kliknięcie otwiera plik i przenosi do wiersza), obok diagnostyki TypeScript, Vue i Error Lens. Przycisk odświeżania w nagłówku panelu uruchamia przegląd ponownie.',
           },
           {
             title: 'Dekoracje w linii i Blame',

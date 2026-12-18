@@ -600,6 +600,12 @@ const handlers = {
     return ideTodos(root);
   },
 
+  web_ide_review_files: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideReviewFiles(root);
+  },
+
   web_ide_git_status: (params) => {
     const root = params.get('root') ?? '';
     if (!root || !isAbsolute(root)) throw new Error('bad root');
@@ -850,6 +856,21 @@ const IDE_SEARCH_MAX_BYTES = 512 * 1024;
 const IDE_SEARCH_MAX_LINE_HITS = 5;
 const IDE_TODO_MAX_HITS = 400;
 const IDE_TODO_MAX_PER_FILE = 30;
+const IDE_REVIEW_MAX_FILES = 800;
+const IDE_REVIEW_MAX_BYTES = 512 * 1024;
+const IDE_REVIEW_EXTENSIONS = new Set([
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.jsx',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.tsx',
+  '.vue',
+  '.html',
+  '.htm',
+]);
 
 const IDE_WORD_CHAR_RE = /[A-Za-z0-9_$]/;
 
@@ -1214,6 +1235,70 @@ function ideTodos(root) {
   };
   walk(root);
   return hits;
+}
+
+function ideReviewFiles(root) {
+  const files = [];
+  let visited = 0;
+  const walk = (dir) => {
+    if (
+      files.length >= IDE_REVIEW_MAX_FILES ||
+      visited >= IDE_SEARCH_MAX_FILES
+    ) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const items = [];
+    for (const entry of entries) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      items.push({ name, full, isDir, stats });
+    }
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    for (const item of items) {
+      if (
+        files.length >= IDE_REVIEW_MAX_FILES ||
+        visited >= IDE_SEARCH_MAX_FILES
+      ) {
+        return;
+      }
+      visited += 1;
+      if (item.isDir) {
+        walk(item.full);
+        continue;
+      }
+      if (item.stats.size > IDE_REVIEW_MAX_BYTES) continue;
+      if (!IDE_REVIEW_EXTENSIONS.has(extnameOf(item.name).toLowerCase()))
+        continue;
+      files.push({
+        path: item.full,
+        size: item.stats.size,
+        mtime: Math.round(item.stats.mtimeMs),
+      });
+    }
+  };
+  walk(root);
+  return files;
 }
 
 function ideGitStatus(root) {

@@ -5238,14 +5238,30 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   overflow: hidden;
 }
 
-.nvmd-ide-problems-count {
+.nvmd-ide-problems-head {
+  display: flex;
   flex: none;
-  margin: 0;
-  padding: 8px 12px 7px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
   border-bottom: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-problems-count {
+  min-width: 0;
+  margin: 0;
   color: var(--ide-muted);
   font-size: 11px;
   line-height: 1.4;
+}
+
+.nvmd-ide-problems-head svg.is-spin {
+  animation: nvmd-ide-image-spin 0.9s linear infinite;
+}
+
+.nvmd-ide-problems-error {
+  color: var(--ide-danger);
 }
 
 .nvmd-ide-problems-list {

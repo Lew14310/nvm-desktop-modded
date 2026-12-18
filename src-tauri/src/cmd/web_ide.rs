@@ -851,6 +851,89 @@ pub fn web_ide_todos(root: String) -> CmdResult<Vec<IdeSearchHit>> {
     Ok(hits)
 }
 
+const MAX_REVIEW_FILES: usize = 800;
+const MAX_REVIEW_BYTES: u64 = 512 * 1024;
+const REVIEW_EXTENSIONS: &[&str] = &[
+    "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "html", "htm",
+];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeReviewFile {
+    pub path: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+fn review_walk(dir: &Path, files: &mut Vec<IdeReviewFile>, visited: &mut usize) {
+    if files.len() >= MAX_REVIEW_FILES || *visited >= MAX_SEARCH_FILES {
+        return;
+    }
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<(String, PathBuf, bool)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        if is_dir {
+            if HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        items.push((name, path, is_dir));
+    }
+    items.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    for (_, path, is_dir) in items {
+        if files.len() >= MAX_REVIEW_FILES || *visited >= MAX_SEARCH_FILES {
+            return;
+        }
+        *visited += 1;
+        if is_dir {
+            review_walk(&path, files, visited);
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_REVIEW_BYTES {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(|value| value.to_ascii_lowercase())
+            .unwrap_or_default();
+        if !REVIEW_EXTENSIONS.contains(&ext.as_str()) {
+            continue;
+        }
+        files.push(IdeReviewFile {
+            path: path.to_string_lossy().to_string(),
+            size: meta.len(),
+            mtime: mtime_ms(&path),
+        });
+    }
+}
+
+/// 列出工作区里需要自动审查的前端源码文件（跳过依赖 / 构建目录与超大文件）
+#[tauri::command]
+pub fn web_ide_review_files(root: String) -> CmdResult<Vec<IdeReviewFile>> {
+    let root_path = Path::new(&root);
+    if !root_path.is_dir() {
+        return Err("root is not a folder".into());
+    }
+    let mut files = Vec::new();
+    let mut visited = 0usize;
+    review_walk(root_path, &mut files, &mut visited);
+    Ok(files)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IdeGitEntry {

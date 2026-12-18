@@ -909,6 +909,19 @@ export function webIdeTodos(root: string) {
   return invoke<WebIdeSearchHit[]>('web_ide_todos', { root });
 }
 
+export interface WebIdeReviewFile {
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+/**
+ * @description: 列出工作区里纳入自动审查的前端源码文件（js/jsx/ts/tsx/vue/html）
+ */
+export function webIdeReviewFiles(root: string) {
+  return invoke<WebIdeReviewFile[]>('web_ide_review_files', { root });
+}
+
 export interface WebIdeGitEntry {
   path: string;
   /** 单字母状态：U 未跟踪 / A 新增 / M 修改 / D 删除 / R 重命名 / C 冲突 */

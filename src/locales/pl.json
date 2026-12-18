@@ -1512,8 +1512,8 @@
   "WebIde-Plugin-ImportCompletion-Hint": "Podpowiada zależności z package.json w from 'pkg' oraz eksporty pakietu w import { }",
   "WebIde-Plugin-React-Label": "Podpowiedzi React",
   "WebIde-Plugin-React-Hint": "Hooki React, tagi JSX, atrybuty i procedury obsługi zdarzeń",
-  "WebIde-Plugin-Eslint-Label": "Sprawdzanie ESLint",
-  "WebIde-Plugin-Eslint-Hint": "Lekkie reguły (no-console / eqeqeq itp.) jako diagnostyka",
+  "WebIde-Plugin-Eslint-Label": "Automatyczny przegląd kodu",
+  "WebIde-Plugin-Eslint-Hint": "Skanuje JS / JSX / TSX / TS / Vue / HTML pod kątem błędów i ostrzeżeń",
   "WebIde-Plugin-Format-Label": "Formatowanie Prettier",
   "WebIde-Plugin-Format-Hint": "Shift+Alt+F formatuje dokument; używane też przez formatowanie przy zapisie",
   "WebIde-Plugin-ErrorLens-Label": "Error Lens – diagnostyka inline",
@@ -1654,5 +1654,8 @@
   "WebIde-Plugins-Upload-Err-Limit": "Zbyt wiele wtyczek lub fragmentów",
   "WebIde-Plugins-Upload-Err-Size": "Plik wtyczki jest za duży (maks. 1 MB)",
   "WebIde-Plugins-Save-Failed": "Nie udało się zapisać wtyczek: pamięć jest niedostępna",
-  "WebIde-Todos-Failed": "Nie udało się przeskanować zadań: {{error}}"
+  "WebIde-Todos-Failed": "Nie udało się przeskanować zadań: {{error}}",
+  "WebIde-Problems-Review-Refresh": "Przejrzyj projekt ponownie",
+  "WebIde-Problems-Loading": "Skanowanie kodu projektu…",
+  "WebIde-Problems-Failed": "Przegląd kodu nie powiódł się: {{error}}"
 }
