@@ -157,12 +157,29 @@ function addExtraLibBoth(content: string, virtualPath: string): void {
   refreshIdeVueDiagnostics();
 }
 
-/** 从生成的 auto-imports.d.ts 中提取顶层声明的全局名（const / function / class 等） */
+/** 取 `declare global { ... }` 内的文本；没有该块时返回原文（兼容非模块化的全局 d.ts） */
+function globalDeclarationScope(content: string): string {
+  const match = /declare\s+global\s*\{/.exec(content);
+  if (!match) return content;
+  const start = match.index + match[0].length;
+  let depth = 1;
+  for (let i = start; i < content.length; i += 1) {
+    const ch = content[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return content.slice(start, i);
+    }
+  }
+  return content.slice(start);
+}
+
+/** 从生成的 auto-imports.d.ts 中提取全局作用域声明的名字（const / function / class 等） */
 export function extractAutoImportGlobalNames(content: string): Set<string> {
   const names = new Set<string>();
   const pattern =
-    /(?:^|\n)\s*(?:export\s+)?(?:declare\s+)?(?:const|let|var|function|class|enum)\s+([A-Za-z_$][\w$]*)/g;
-  for (const match of content.matchAll(pattern)) {
+    /(?:^|\n)\s*(?:declare\s+)?(?:const|let|var|function|class|enum)\s+([A-Za-z_$][\w$]*)/g;
+  for (const match of globalDeclarationScope(content).matchAll(pattern)) {
     if (match[1]) names.add(match[1]);
   }
   return names;
@@ -209,7 +226,7 @@ export function filterAutoImportDiagnostics(
   raw: string,
   globals: ReadonlySet<string>,
 ): string {
-  if (!globals.size) return raw;
+  if (!globals.size || !raw.includes('publishDiagnostics')) return raw;
   let payload: {
     method?: unknown;
     params?: { diagnostics?: unknown };

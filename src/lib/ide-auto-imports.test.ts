@@ -93,12 +93,14 @@ describe('auto import helpers', () => {
         'export {}',
         'declare global {',
         "  const ref: typeof import('vue')['ref'];",
-        "  function useRouter(): import('vue-router')['useRouter'];",
+        '  function useRouter(): { go: () => void };',
         '  class ElMessageBox {}',
         '}',
+        'export const notGlobal = 1;',
       ].join('\n'),
     );
     expect([...names]).toEqual(['ref', 'useRouter', 'ElMessageBox']);
+    expect(names.has('notGlobal')).toBe(false);
   });
 
   it('filters 2304 diagnostics for auto-imported globals only', () => {
