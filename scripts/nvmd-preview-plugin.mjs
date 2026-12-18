@@ -584,7 +584,20 @@ const handlers = {
     const query = (params.get('query') ?? '').trim();
     if (!root || !isAbsolute(root)) throw new Error('bad root');
     if (!query) return [];
-    return ideSearch(root, query, params.get('content') !== 'false');
+    const matchCase =
+      (params.get('matchCase') ?? params.get('match_case')) === 'true';
+    const wholeWord =
+      (params.get('wholeWord') ?? params.get('whole_word')) === 'true';
+    return ideSearch(root, query, params.get('content') !== 'false', {
+      matchCase,
+      wholeWord,
+    });
+  },
+
+  web_ide_todos: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideTodos(root);
   },
 
   web_ide_git_status: (params) => {
@@ -835,6 +848,28 @@ const IDE_SEARCH_MAX_HITS = 200;
 const IDE_SEARCH_MAX_FILES = 20000;
 const IDE_SEARCH_MAX_BYTES = 512 * 1024;
 const IDE_SEARCH_MAX_LINE_HITS = 5;
+const IDE_TODO_MAX_HITS = 400;
+const IDE_TODO_MAX_PER_FILE = 30;
+const IDE_TODO_KEYWORDS = ['TODO', 'FIXME', 'HACK', 'NOTE', 'XXX'];
+
+/** 与 Rust 侧 text_matches 同口径：字面量匹配，可选区分大小写 / 全词（两侧不能紧邻 [A-Za-z0-9_$]） */
+function ideTextMatches(text, needle, matchCase, wholeWord) {
+  if (!needle) return false;
+  if (!wholeWord) {
+    return matchCase
+      ? text.includes(needle)
+      : text.toLowerCase().includes(needle);
+  }
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const source = `(?<![A-Za-z0-9_$])${escaped}(?![A-Za-z0-9_$])`;
+  return new RegExp(source, matchCase ? '' : 'i').test(text);
+}
+
+function ideLineHasTodo(line) {
+  return IDE_TODO_KEYWORDS.some((keyword) =>
+    ideTextMatches(line, keyword, false, true),
+  );
+}
 
 function ideTrashRoot() {
   return join(resolveHome(), 'ide-trash');
@@ -976,9 +1011,12 @@ function ideCopy(from, toDir, newName) {
   return target;
 }
 
-function ideSearch(root, query, searchContent) {
-  const needle = query.trim().toLowerCase();
+function ideSearch(root, query, searchContent, options = {}) {
+  const needle = query.trim();
   if (!needle) return [];
+  const matchCase = Boolean(options.matchCase);
+  const wholeWord = Boolean(options.wholeWord);
+  const matches = (text) => ideTextMatches(text, needle, matchCase, wholeWord);
   const hits = [];
   let visited = 0;
   const walk = (dir) => {
@@ -1021,7 +1059,7 @@ function ideSearch(root, query, searchContent) {
         return;
       }
       visited += 1;
-      if (item.name.toLowerCase().includes(needle)) {
+      if (matches(item.name)) {
         hits.push({
           name: item.name,
           path: item.full,
@@ -1056,7 +1094,7 @@ function ideSearch(root, query, searchContent) {
           break;
         }
         const line = lines[index];
-        if (!line.toLowerCase().includes(needle)) continue;
+        if (!matches(line)) continue;
         hits.push({
           name: item.name,
           path: item.full,
@@ -1064,6 +1102,87 @@ function ideSearch(root, query, searchContent) {
           mtime: Math.round(item.stats.mtimeMs),
           line: index + 1,
           preview: [...line.trim()].slice(0, 140).join(''),
+        });
+        inFile += 1;
+      }
+    }
+  };
+  walk(root);
+  return hits;
+}
+
+function ideTodos(root) {
+  const hits = [];
+  let visited = 0;
+  const walk = (dir) => {
+    if (hits.length >= IDE_TODO_MAX_HITS || visited >= IDE_SEARCH_MAX_FILES) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const items = [];
+    for (const entry of entries) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      items.push({ name, full, isDir, stats });
+    }
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    for (const item of items) {
+      if (hits.length >= IDE_TODO_MAX_HITS || visited >= IDE_SEARCH_MAX_FILES) {
+        return;
+      }
+      visited += 1;
+      if (item.isDir) {
+        walk(item.full);
+        continue;
+      }
+      if (item.stats.size > IDE_SEARCH_MAX_BYTES) continue;
+      let bytes;
+      try {
+        bytes = readFileSync(item.full);
+      } catch {
+        continue;
+      }
+      if (bytes.subarray(0, 4096).includes(0)) continue;
+      const text = bytes.toString('utf8');
+      if (!Buffer.from(text, 'utf8').equals(bytes)) continue;
+      const lines = text.split(/\r?\n/);
+      let inFile = 0;
+      for (let index = 0; index < lines.length; index += 1) {
+        if (
+          inFile >= IDE_TODO_MAX_PER_FILE ||
+          hits.length >= IDE_TODO_MAX_HITS
+        ) {
+          break;
+        }
+        const line = lines[index];
+        if (!ideLineHasTodo(line)) continue;
+        hits.push({
+          name: item.name,
+          path: item.full,
+          isDir: false,
+          mtime: Math.round(item.stats.mtimeMs),
+          line: index + 1,
+          preview: [...line.trim()].slice(0, 160).join(''),
         });
         inFile += 1;
       }

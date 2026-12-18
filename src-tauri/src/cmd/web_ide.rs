@@ -487,10 +487,54 @@ pub struct IdeSearchHit {
     pub preview: Option<String>,
 }
 
+/// 全词匹配的单词字符：与前端 `[A-Za-z0-9_$]` 保持一致
+fn is_word_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
+}
+
+/// 按字面量匹配一行文本：可选区分大小写与全词匹配（全词两侧不能紧邻字母 / 数字 / _ / $）
+fn text_matches(text: &str, needle: &str, match_case: bool, whole_word: bool) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let hay = if match_case {
+        text.to_string()
+    } else {
+        text.to_lowercase()
+    };
+    let query = if match_case {
+        needle.to_string()
+    } else {
+        needle.to_lowercase()
+    };
+    if !whole_word {
+        return hay.contains(&query);
+    }
+    let mut offset = 0usize;
+    while let Some(found) = hay[offset..].find(&query) {
+        let start = offset + found;
+        let end = start + query.len();
+        let before = hay[..start].chars().next_back();
+        let after = hay[end..].chars().next();
+        if before.map_or(true, |ch| !is_word_char(ch))
+            && after.map_or(true, |ch| !is_word_char(ch))
+        {
+            return true;
+        }
+        offset = start + hay[start..].chars().next().map_or(1, |ch| ch.len_utf8());
+        if offset >= hay.len() {
+            break;
+        }
+    }
+    false
+}
+
 fn search_walk(
     dir: &Path,
     needle: &str,
     search_content: bool,
+    match_case: bool,
+    whole_word: bool,
     hits: &mut Vec<IdeSearchHit>,
     visited: &mut usize,
 ) {
@@ -523,7 +567,7 @@ fn search_walk(
             return;
         }
         *visited += 1;
-        if name.to_lowercase().contains(needle) {
+        if text_matches(&name, needle, match_case, whole_word) {
             hits.push(IdeSearchHit {
                 name: name.clone(),
                 path: path.to_string_lossy().to_string(),
@@ -534,7 +578,15 @@ fn search_walk(
             });
         }
         if is_dir {
-            search_walk(&path, needle, search_content, hits, visited);
+            search_walk(
+                &path,
+                needle,
+                search_content,
+                match_case,
+                whole_word,
+                hits,
+                visited,
+            );
             continue;
         }
         if !search_content {
@@ -560,7 +612,7 @@ fn search_walk(
             if in_file >= MAX_SEARCH_LINE_HITS || hits.len() >= MAX_SEARCH_HITS {
                 break;
             }
-            if !line.to_lowercase().contains(needle) {
+            if !text_matches(line, needle, match_case, whole_word) {
                 continue;
             }
             let preview: String = line.trim().chars().take(140).collect();
@@ -583,8 +635,10 @@ pub fn web_ide_search(
     root: String,
     query: String,
     content: Option<bool>,
+    match_case: Option<bool>,
+    whole_word: Option<bool>,
 ) -> CmdResult<Vec<IdeSearchHit>> {
-    let needle = query.trim().to_lowercase();
+    let needle = query.trim().to_string();
     if needle.is_empty() {
         return Ok(Vec::new());
     }
@@ -598,9 +652,106 @@ pub fn web_ide_search(
         root_path,
         &needle,
         content.unwrap_or(true),
+        match_case.unwrap_or(false),
+        whole_word.unwrap_or(false),
         &mut hits,
         &mut visited,
     );
+    Ok(hits)
+}
+
+const MAX_TODOS: usize = 400;
+const MAX_TODOS_PER_FILE: usize = 30;
+const TODO_KEYWORDS: &[&str] = &["TODO", "FIXME", "HACK", "NOTE", "XXX"];
+
+/// 一行是否包含 TODO / FIXME / HACK / NOTE / XXX 关键词（不区分大小写，整词）
+fn line_has_todo(line: &str) -> bool {
+    TODO_KEYWORDS
+        .iter()
+        .any(|keyword| text_matches(line, keyword, false, true))
+}
+
+fn todo_walk(dir: &Path, hits: &mut Vec<IdeSearchHit>, visited: &mut usize) {
+    if hits.len() >= MAX_TODOS || *visited >= MAX_SEARCH_FILES {
+        return;
+    }
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<(String, PathBuf, bool)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        if is_dir {
+            if HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        items.push((name, path, is_dir));
+    }
+    items.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    for (name, path, is_dir) in items {
+        if hits.len() >= MAX_TODOS || *visited >= MAX_SEARCH_FILES {
+            return;
+        }
+        *visited += 1;
+        if is_dir {
+            todo_walk(&path, hits, visited);
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_SEARCH_BYTES {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        if bytes.iter().take(4096).any(|byte| *byte == 0) {
+            continue;
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let mut in_file = 0usize;
+        for (index, line) in text.lines().enumerate() {
+            if in_file >= MAX_TODOS_PER_FILE || hits.len() >= MAX_TODOS {
+                break;
+            }
+            if !line_has_todo(line) {
+                continue;
+            }
+            let preview: String = line.trim().chars().take(160).collect();
+            hits.push(IdeSearchHit {
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+                is_dir: false,
+                mtime: mtime_ms(&path),
+                line: Some((index + 1) as u32),
+                preview: Some(preview),
+            });
+            in_file += 1;
+        }
+    }
+}
+
+/// 扫描工作区里的 TODO / FIXME / HACK / NOTE / XXX 注释行，按文件顺序返回命中
+#[tauri::command]
+pub fn web_ide_todos(root: String) -> CmdResult<Vec<IdeSearchHit>> {
+    let root_path = Path::new(&root);
+    if !root_path.is_dir() {
+        return Err("root is not a folder".into());
+    }
+    let mut hits = Vec::new();
+    let mut visited = 0usize;
+    todo_walk(root_path, &mut hits, &mut visited);
     Ok(hits)
 }
 

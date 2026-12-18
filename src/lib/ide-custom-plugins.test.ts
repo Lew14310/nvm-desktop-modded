@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  IDE_CUSTOM_PLUGINS_KEY,
+  IDE_CUSTOM_PLUGINS_LIMIT,
+  createCustomPlugin,
+  mergeCustomPlugins,
+  normalizeCustomPlugins,
+  parseCustomPluginsText,
+  validateCustomPlugin,
+} from './ide-custom-plugins';
+
+const SAMPLE = {
+  name: '我的片段',
+  description: '日常用',
+  languages: ['javascript', 'vue'],
+  snippets: [
+    { prefix: 'clg', body: 'console.log($1);', description: '打印日志' },
+    { prefixes: ['clg2', 'clog'], body: ['console.log($1)', '// end'] },
+  ],
+};
+
+describe('validateCustomPlugin', () => {
+  it('接受合法 JSON 插件并补齐默认字段', () => {
+    const result = validateCustomPlugin(SAMPLE);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plugin.name).toBe('我的片段');
+    expect(result.plugin.snippets).toHaveLength(3);
+    expect(result.plugin.snippets[1]).toEqual({
+      prefix: 'clg2',
+      body: 'console.log($1)\n// end',
+      description: '',
+    });
+  });
+
+  it('省略 languages 时使用默认语言列表', () => {
+    const result = validateCustomPlugin({
+      name: 'x',
+      snippets: [{ prefix: 'a', body: 'b' }],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plugin.languages).toContain('vue');
+    expect(result.plugin.languages).toContain('typescript');
+  });
+
+  it('拒绝非法结构并返回明确错误码', () => {
+    expect(validateCustomPlugin(null)).toEqual({ ok: false, error: 'shape' });
+    expect(validateCustomPlugin({ name: '  ', snippets: [] })).toEqual({
+      ok: false,
+      error: 'name',
+    });
+    expect(validateCustomPlugin({ name: 'a' })).toEqual({
+      ok: false,
+      error: 'snippets',
+    });
+    expect(
+      validateCustomPlugin({
+        name: 'a',
+        snippets: [{ prefix: '', body: 'x' }],
+      }),
+    ).toEqual({ ok: false, error: 'snippet' });
+    expect(
+      validateCustomPlugin({
+        name: 'a',
+        snippets: [{ prefix: 'x', body: '  ' }],
+      }),
+    ).toEqual({ ok: false, error: 'snippet' });
+    expect(
+      validateCustomPlugin({
+        name: 'a',
+        languages: 'vue',
+        snippets: [{ prefix: 'x', body: 'y' }],
+      }),
+    ).toEqual({ ok: false, error: 'languages' });
+    expect(
+      validateCustomPlugin({
+        name: 'a',
+        languages: ['bad lang'],
+        snippets: [{ prefix: 'x', body: 'y' }],
+      }),
+    ).toEqual({ ok: false, error: 'languages' });
+  });
+});
+
+describe('parseCustomPluginsText', () => {
+  it('解析单个插件、数组与 plugins 批量格式', () => {
+    const single = parseCustomPluginsText(JSON.stringify(SAMPLE));
+    expect(single.ok).toBe(true);
+    if (single.ok) expect(single.plugins).toHaveLength(1);
+
+    const list = parseCustomPluginsText(
+      JSON.stringify([SAMPLE, { ...SAMPLE, name: '第二个' }]),
+    );
+    expect(list.ok).toBe(true);
+    if (list.ok)
+      expect(list.plugins.map((p) => p.name)).toEqual(['我的片段', '第二个']);
+
+    const batch = parseCustomPluginsText(
+      JSON.stringify({ plugins: [{ ...SAMPLE, name: '批量' }] }),
+    );
+    expect(batch.ok).toBe(true);
+    if (batch.ok) expect(batch.plugins[0]?.name).toBe('批量');
+  });
+
+  it('JSON 解析失败或超量时返回错误', () => {
+    expect(parseCustomPluginsText('not json')).toEqual({
+      ok: false,
+      error: 'json',
+    });
+    const many = Array.from(
+      { length: IDE_CUSTOM_PLUGINS_LIMIT + 1 },
+      (_, index) => ({
+        ...SAMPLE,
+        name: `p${index}`,
+      }),
+    );
+    expect(parseCustomPluginsText(JSON.stringify(many))).toEqual({
+      ok: false,
+      error: 'limit',
+    });
+  });
+});
+
+describe('mergeCustomPlugins / normalizeCustomPlugins', () => {
+  it('同名插件替换旧内容并保留原 id 与开关状态', () => {
+    const draft = validateCustomPlugin(SAMPLE);
+    if (!draft.ok) throw new Error('invalid sample');
+    const initial = [{ ...createCustomPlugin(draft.plugin), enabled: false }];
+    const parsed = parseCustomPluginsText(
+      JSON.stringify({ ...SAMPLE, description: '更新后' }),
+    );
+    if (!parsed.ok) throw new Error('parse failed');
+    const merged = mergeCustomPlugins(initial, parsed.plugins);
+    expect(merged.plugins).toHaveLength(1);
+    expect(merged.plugins[0]?.id).toBe(initial[0]?.id);
+    expect(merged.plugins[0]?.enabled).toBe(false);
+    expect(merged.plugins[0]?.description).toBe('更新后');
+  });
+
+  it('新插件默认启用且生成唯一 id', () => {
+    const draft = validateCustomPlugin(SAMPLE);
+    if (!draft.ok) throw new Error('invalid');
+    const first = createCustomPlugin(draft.plugin);
+    const second = createCustomPlugin(draft.plugin, [first]);
+    expect(first.enabled).toBe(true);
+    expect(first.id).not.toBe(second.id);
+    expect(first.id.startsWith('custom-')).toBe(true);
+  });
+
+  it('读取时丢弃坏数据并限制数量', () => {
+    const good = {
+      ...createCustomPlugin({
+        name: 'ok',
+        description: '',
+        languages: ['vue'],
+        snippets: [{ prefix: 'p', body: 'b', description: '' }],
+      }),
+    };
+    expect(normalizeCustomPlugins('bad')).toEqual([]);
+    expect(normalizeCustomPlugins([good, null, { name: 'x' }])).toHaveLength(1);
+    const many = Array.from(
+      { length: IDE_CUSTOM_PLUGINS_LIMIT + 5 },
+      (_, index) => ({
+        ...good,
+        id: `id-${index}`,
+      }),
+    );
+    expect(normalizeCustomPlugins(many)).toHaveLength(IDE_CUSTOM_PLUGINS_LIMIT);
+    expect(IDE_CUSTOM_PLUGINS_KEY).toBe('nvmd.ide.custom-plugins.v1');
+  });
+});

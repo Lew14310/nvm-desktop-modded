@@ -876,11 +876,37 @@ export interface WebIdeSearchHit {
   preview: string | null;
 }
 
+/** 全局搜索的匹配选项 */
+export interface WebIdeSearchOptions {
+  /** 区分大小写 */
+  matchCase?: boolean;
+  /** 全词匹配（两侧不能紧邻字母 / 数字 / _ / $） */
+  wholeWord?: boolean;
+}
+
 /**
  * @description: 递归搜索文件名（content=true 时同时搜文件内容），跳过依赖与构建产物目录
  */
-export function webIdeSearch(root: string, query: string, content = true) {
-  return invoke<WebIdeSearchHit[]>('web_ide_search', { root, query, content });
+export function webIdeSearch(
+  root: string,
+  query: string,
+  content = true,
+  options: WebIdeSearchOptions = {},
+) {
+  return invoke<WebIdeSearchHit[]>('web_ide_search', {
+    root,
+    query,
+    content,
+    matchCase: Boolean(options.matchCase),
+    wholeWord: Boolean(options.wholeWord),
+  });
+}
+
+/**
+ * @description: 扫描工作区里的 TODO / FIXME / HACK / NOTE / XXX 行，用于待办面板
+ */
+export function webIdeTodos(root: string) {
+  return invoke<WebIdeSearchHit[]>('web_ide_todos', { root });
 }
 
 export interface WebIdeGitEntry {

@@ -40,6 +40,7 @@ import {
   Info,
   Keyboard,
   Layers,
+  ListTodo,
   ListTree,
   LoaderCircle,
   LocateFixed,
@@ -156,6 +157,22 @@ import {
   toggleIdeBookmark,
   type IdeBookmark,
 } from '@/lib/ide-bookmarks';
+import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
+import {
+  mergeCustomPlugins,
+  parseCustomPluginsText,
+  readCustomPlugins,
+  writeCustomPlugins,
+  type IdeCustomPlugin,
+  type IdeCustomPluginError,
+} from '@/lib/ide-custom-plugins';
+import {
+  countTodoKinds,
+  groupTodoItems,
+  todoItemsFromHits,
+  type IdeTodoItem,
+  type IdeTodoKind,
+} from '@/lib/ide-todo';
 import {
   groupIdeProblems,
   countIdeProblems,
@@ -266,6 +283,7 @@ import {
   webIdeScriptRun,
   webIdeScriptStop,
   webIdeStat,
+  webIdeTodos,
   webIdeWrite,
   type WebIdeEntry,
   type WebIdeGitCommit,
@@ -288,6 +306,11 @@ type ViewState = MonacoNs.editor.ICodeEditorViewState;
 const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
   {
     automaticLayout: true,
+    // CSS / LESS / SCSS / JS / TS / Vue 等行内颜色块与取色器
+    colorDecorators: true,
+    colorDecoratorsActivatedOn: 'clickAndHover',
+    colorDecoratorsLimit: 1000,
+    defaultColorDecorators: 'auto',
     // 缩进宽度由设置面板统一控制，不按文件内容自动改写
     detectIndentation: false,
     // 行书签渲染在 glyph margin
@@ -678,6 +701,7 @@ type RowAction = 'new-file' | 'rename' | 'delete';
 type ActivityId =
   | 'explorer'
   | 'problems'
+  | 'todos'
   | 'bookmarks'
   | 'source'
   | 'search'
@@ -718,6 +742,16 @@ function writeExplorerPrefs(prefs: {
 }
 
 /** Git 状态字母 -> 提示文案的 i18n key */
+const CUSTOM_PLUGIN_ERROR_KEYS: Record<IdeCustomPluginError, string> = {
+  json: 'WebIde-Plugins-Upload-Err-Json',
+  shape: 'WebIde-Plugins-Upload-Err-Shape',
+  name: 'WebIde-Plugins-Upload-Err-Name',
+  snippets: 'WebIde-Plugins-Upload-Err-Snippets',
+  snippet: 'WebIde-Plugins-Upload-Err-Snippet',
+  languages: 'WebIde-Plugins-Upload-Err-Languages',
+  limit: 'WebIde-Plugins-Upload-Err-Limit',
+};
+
 const GIT_STATUS_KEYS: Record<string, string> = {
   U: 'WebIde-Git-U',
   M: 'WebIde-Git-M',
@@ -1145,6 +1179,7 @@ const ACTIVITIES: {
 }[] = [
   { id: 'explorer', icon: Files, labelKey: 'WebIde-Activity-Explorer' },
   { id: 'problems', icon: CircleAlert, labelKey: 'WebIde-Activity-Problems' },
+  { id: 'todos', icon: ListTodo, labelKey: 'WebIde-Activity-Todos' },
   { id: 'bookmarks', icon: Bookmark, labelKey: 'WebIde-Activity-Bookmarks' },
   { id: 'source', icon: GitCommitHorizontal, labelKey: 'WebIde-Activity-Git' },
   { id: 'search', icon: Search, labelKey: 'WebIde-Activity-Search' },
@@ -1563,10 +1598,16 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<WebIdeSearchHit[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchMatchCase, setSearchMatchCase] = useState(false);
+  const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [replaceValue, setReplaceValue] = useState('');
   const [replaceBusy, setReplaceBusy] = useState(false);
   // 替换后 +1 触发重新搜索
   const [searchTick, setSearchTick] = useState(0);
+  // TODO / FIXME 待办面板
+  const [todos, setTodos] = useState<IdeTodoItem[]>([]);
+  const [todosLoading, setTodosLoading] = useState(false);
+  const [todoTick, setTodoTick] = useState(0);
   const [git, setGit] = useState<WebIdeGitStatus>({
     available: false,
     branch: '',
@@ -1645,7 +1686,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [portBusy, setPortBusy] = useState<string | null>(null);
   // 全局符号索引缓存（Ctrl+T 与 Quick Fix 补全缺失 import 共用）
   const symbolIndexRef = useRef<IdeWorkspaceSymbol[] | null>(null);
-  const symbolPromiseRef = useRef<Promise<IdeWorkspaceSymbol[]> | null>(null);
+  const symbolPromiseRef = useRef<{
+    version: number;
+    promise: Promise<IdeWorkspaceSymbol[]>;
+  } | null>(null);
+  const symbolIndexVersionRef = useRef(0);
+  // 任何落盘 / 改名 / 删除 / 外部同步后让全局符号缓存失效
+  const invalidateWorkspaceSymbols = useCallback(() => {
+    symbolIndexVersionRef.current += 1;
+    symbolIndexRef.current = null;
+    symbolPromiseRef.current = null;
+    setTodoTick((value) => value + 1);
+  }, []);
   // 重命名 / 查找引用过程中的并发保护
   const renameBusyRef = useRef(false);
   const [sessionTick, setSessionTick] = useState(0);
@@ -1712,6 +1764,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const previewDismissedRef = useRef<Set<string>>(new Set());
   // 预留的自定义插件上传入口（仅选文件占位提示，安装逻辑待开发）
   const pluginUploadRef = useRef<HTMLInputElement>(null);
+  const [customPlugins, setCustomPlugins] =
+    useState<IdeCustomPlugin[]>(readCustomPlugins);
   // 外部修改检测：上次读到的磁盘 stat 签名（mtime:size）、当前覆盖提示、是否正在检查
   const diskStatRef = useRef(new Map<string, string>());
   const externalDialogRef = useRef<ExternalDialogState | null>(null);
@@ -1901,8 +1955,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const ensureWorkspaceSymbols = useCallback(
     async (force = false): Promise<IdeWorkspaceSymbol[]> => {
       if (!force && symbolIndexRef.current) return symbolIndexRef.current;
-      if (symbolPromiseRef.current) return symbolPromiseRef.current;
-      const promise = (async () => {
+      const pending = symbolPromiseRef.current;
+      if (pending && pending.version === symbolIndexVersionRef.current) {
+        return pending.promise;
+      }
+      const version = symbolIndexVersionRef.current;
+      const promise: Promise<IdeWorkspaceSymbol[]> = (async () => {
         const paths = await collectScriptPaths();
         const files: { path: string; content: string }[] = [];
         const chunkSize = 8;
@@ -1921,12 +1979,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           for (const item of results) if (item) files.push(item);
         }
         const symbols = indexWorkspaceSymbols(files);
-        symbolIndexRef.current = symbols;
+        if (symbolIndexVersionRef.current === version) {
+          symbolIndexRef.current = symbols;
+        }
         return symbols;
-      })().finally(() => {
-        symbolPromiseRef.current = null;
-      });
-      symbolPromiseRef.current = promise;
+      })()
+        .then((symbols) => symbols)
+        .finally(() => {
+          if (symbolPromiseRef.current?.promise === promise) {
+            symbolPromiseRef.current = null;
+          }
+        });
+      symbolPromiseRef.current = { version, promise };
       return promise;
     },
     [collectScriptPaths],
@@ -2032,7 +2096,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           changedFiles += 1;
           total += result.count;
         }
-        symbolIndexRef.current = null;
+        invalidateWorkspaceSymbols();
         setRenameDialog(null);
         if (total > 0) {
           toast.success(
@@ -2057,7 +2121,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         renameBusyRef.current = false;
       }
     },
-    [collectSymbolSources, refreshGit, t],
+    [collectSymbolSources, invalidateWorkspaceSymbols, refreshGit, t],
   );
 
   const findSymbolReferences = useCallback(
@@ -2162,10 +2226,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           () => null,
         );
         const boxes = parseConflictBlocks(model.getValue());
+        invalidateWorkspaceSymbols();
         return boxes.length ? { ...previous, blocks: boxes } : null;
       });
     },
-    [],
+    [invalidateWorkspaceSymbols],
   );
 
   const resolveAllConflictBlocks = useCallback(
@@ -2181,13 +2246,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           [{ range: model.getFullModelRange(), text: result.text }],
           () => null,
         );
+        invalidateWorkspaceSymbols();
         toast.success(t('WebIde-Conflict-Resolved', { count: result.count }), {
           duration: 1800,
         });
         return null;
       });
     },
-    [t],
+    [invalidateWorkspaceSymbols, t],
   );
 
   const openGitGraphDialog = useCallback(async () => {
@@ -2373,6 +2439,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           }
         }
         await webIdeWrite(path, value);
+        invalidateWorkspaceSymbols();
         savedRef.current.set(path, value);
         setTabs((previous) =>
           previous.map((tab) =>
@@ -2392,7 +2459,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         toast.error(`${t('WebIde-Save-Failed')}: ${String(error)}`);
       }
     },
-    [refreshGit, t],
+    [invalidateWorkspaceSymbols, refreshGit, t],
   );
 
   savePathRef.current = (path: string, silent?: boolean) => {
@@ -2425,6 +2492,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     (path: string, content: string) => {
       const model = modelsRef.current.get(path);
       if (!model || model.isDisposed()) return;
+      invalidateWorkspaceSymbols();
       clearAutoSaveTimer(path);
       savedRef.current.set(path, content);
       if (model.getValue() !== content) {
@@ -2436,7 +2504,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       }
       markPathClean(path);
     },
-    [clearAutoSaveTimer, markPathClean],
+    [clearAutoSaveTimer, invalidateWorkspaceSymbols, markPathClean],
   );
 
   // 外部工具 / 终端 / git 改了已打开文件：没有本地改动就静默覆盖更新，
@@ -3489,7 +3557,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setSearchLoading(true);
     let alive = true;
     const timer = window.setTimeout(() => {
-      void webIdeSearch(root, query, true)
+      void webIdeSearch(root, query, true, {
+        matchCase: searchMatchCase,
+        wholeWord: searchWholeWord,
+      })
         .then((hits) => {
           if (!alive) return;
           const list = Array.isArray(hits) ? hits : [];
@@ -3507,7 +3578,38 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [activity, root, searchQuery, searchTick]);
+  }, [
+    activity,
+    root,
+    searchQuery,
+    searchMatchCase,
+    searchWholeWord,
+    searchTick,
+  ]);
+
+  // TODO / FIXME 面板：切到该面板（或文件变动 / 手动刷新）时扫描工作区
+  useEffect(() => {
+    if (activity !== 'todos') return;
+    setTodosLoading(true);
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void webIdeTodos(root)
+        .then((hits) => {
+          if (!alive) return;
+          setTodos(todoItemsFromHits(Array.isArray(hits) ? hits : []));
+        })
+        .catch(() => {
+          if (alive) setTodos([]);
+        })
+        .finally(() => {
+          if (alive) setTodosLoading(false);
+        });
+    }, 120);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [activity, root, todoTick]);
 
   // Ctrl/Cmd + S：捕获阶段拦下，避免 Monaco 自己的按键绑定重复触发
   useEffect(() => {
@@ -4326,6 +4428,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       } else {
         await webIdeCreate(full, prompt.template.content);
       }
+      invalidateWorkspaceSymbols();
       await revealChain(prompt.dir, full);
       setPrompt(null);
       void refreshGit();
@@ -4396,6 +4499,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     inlineBusyRef.current = true;
     try {
       await webIdeRename(path, to);
+      invalidateWorkspaceSymbols();
       applyRename(path, to);
       setInlineEdit(null);
       inlineEditRef.current = null;
@@ -4429,6 +4533,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     for (const item of removed) {
       try {
         const restoredPath = await webIdeRestore(item.token);
+        if (restoredPath) invalidateWorkspaceSymbols();
         restored.push(restoredPath || item.path);
       } catch {
         // 目标位置被占用或回收站条目已过期，跳过
@@ -4473,6 +4578,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     for (const entry of entries) {
       try {
         const token = await webIdeDelete(entry.path);
+        invalidateWorkspaceSymbols();
         removed.push({ token, path: entry.path });
       } catch (error) {
         failed += 1;
@@ -4560,6 +4666,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
     try {
       const created = await webIdeCopy(clip.path, dir, undefined);
+      invalidateWorkspaceSymbols();
       await revealChain(parentDir(created) || root, created);
       void refreshGit();
       setSelectedPaths(new Set([created]));
@@ -4588,6 +4695,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         parentDir(entry.path) || root,
         duplicateName(entry.name),
       );
+      invalidateWorkspaceSymbols();
       await revealChain(parentDir(created) || root, created);
       void refreshGit();
       setSelectedPaths(new Set([created]));
@@ -4701,10 +4809,65 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
   };
 
+  // 内置能力开关变化后同步已注册的自定义片段补全
+  useEffect(() => {
+    refreshIdeCustomSnippets();
+  }, []);
+
   const updatePluginPref = (id: IdePluginId, enabled: boolean) => {
     setPluginPrefs((previous) =>
       previous[id] === enabled ? previous : { ...previous, [id]: enabled },
     );
+  };
+
+  const persistCustomPlugins = (next: IdeCustomPlugin[]) => {
+    writeCustomPlugins(next);
+    setCustomPlugins(next);
+    refreshIdeCustomSnippets();
+  };
+
+  const toggleCustomPlugin = (id: string) => {
+    persistCustomPlugins(
+      customPlugins.map((plugin) =>
+        plugin.id === id ? { ...plugin, enabled: !plugin.enabled } : plugin,
+      ),
+    );
+  };
+
+  const removeCustomPlugin = (id: string) => {
+    const target = customPlugins.find((plugin) => plugin.id === id);
+    if (!target) return;
+    persistCustomPlugins(customPlugins.filter((plugin) => plugin.id !== id));
+    toast(t('WebIde-Plugins-Custom-Removed', { name: target.name }), {
+      duration: 1600,
+    });
+  };
+
+  const handleCustomPluginUpload = async (file: File) => {
+    try {
+      const parsed = parseCustomPluginsText(await file.text());
+      if (!parsed.ok) {
+        toast.error(t(CUSTOM_PLUGIN_ERROR_KEYS[parsed.error]), {
+          duration: 2600,
+        });
+        return;
+      }
+      const merged = mergeCustomPlugins(readCustomPlugins(), parsed.plugins);
+      persistCustomPlugins(merged.plugins);
+      const snippetCount = merged.added.reduce(
+        (sum, plugin) => sum + plugin.snippets.length,
+        0,
+      );
+      toast.success(
+        t('WebIde-Plugins-Upload-Done', {
+          name: merged.added.map((plugin) => plugin.name).join('、'),
+          snippets: snippetCount,
+        }),
+        { duration: 2200 },
+      );
+    } catch (error) {
+      toast.error(`${t('WebIde-Plugins-Upload-Failed')}: ${String(error)}`);
+    }
   };
 
   const resetEditorPrefs = () => {
@@ -4915,6 +5078,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const to = joinPath(targetDir, item.name);
       try {
         await webIdeRename(item.path, to);
+        invalidateWorkspaceSymbols();
         applyRename(item.path, to);
         moved += 1;
       } catch {
@@ -4968,6 +5132,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   /** 替换结果写盘，并同步已经打开的 Monaco model 与脏标记（打开的文件以内存内容为准） */
   const commitReplacedText = async (path: string, nextText: string) => {
     await webIdeWrite(path, nextText);
+    invalidateWorkspaceSymbols();
     const model = modelsRef.current.get(path);
     if (model) {
       savedRef.current.set(path, nextText);
@@ -4999,7 +5164,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     try {
       const model = modelsRef.current.get(hit.path);
       const text = model ? model.getValue() : await webIdeRead(hit.path);
-      const result = replaceFirstInLine(text, hit.line, query, replaceValue);
+      const result = replaceFirstInLine(text, hit.line, query, replaceValue, {
+        caseSensitive: searchMatchCase,
+        wholeWord: searchWholeWord,
+      });
       if (!result.count) {
         toast(t('WebIde-Replace-None'), { duration: 1400 });
         return;
@@ -5040,7 +5208,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       try {
         const model = modelsRef.current.get(path);
         const text = model ? model.getValue() : await webIdeRead(path);
-        const result = replaceAllMatches(text, query, replaceValue);
+        const result = replaceAllMatches(text, query, replaceValue, {
+          caseSensitive: searchMatchCase,
+          wholeWord: searchWholeWord,
+        });
         if (!result.count) continue;
         await commitReplacedText(path, result.text);
         total += result.count;
@@ -5570,6 +5741,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const openBookmark = (bookmark: IdeBookmark) =>
     revealLocation(bookmark.path, bookmark.line, 1);
 
+  const openTodo = (item: IdeTodoItem) =>
+    revealLocation(item.path, item.line, item.column);
+
   const openCommitDialog = async (commit: WebIdeGitCommit) => {
     setCommitDialog({
       hash: commit.hash,
@@ -6054,6 +6228,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       } else {
         await webIdeGitApplyPatch(root, patch, false, true);
       }
+      invalidateWorkspaceSymbols();
       const diff = await webIdeGitDiff(root, target.path);
       setDiffDialog((previous) =>
         previous && previous.path === target.path
@@ -6100,6 +6275,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     ? previewUrls[previewUrls.length - 1]!
     : null;
   const problemGroups = useMemo(() => groupIdeProblems(problems), [problems]);
+  const todoGroups = useMemo(() => groupTodoItems(todos), [todos]);
+  const todoCounts = useMemo(() => countTodoKinds(todos), [todos]);
   const problemCounts = useMemo(() => countIdeProblems(problems), [problems]);
   const totalProblems = problemCounts.errors + problemCounts.warnings;
   const bookmarkGroups = useMemo(() => {
@@ -6518,6 +6695,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             {bookmarks.length}
           </span>
         )}
+        {item.id === 'todos' && todos.length > 0 && (
+          <span className='nvmd-ide-rail-badge is-todo' aria-hidden='true'>
+            {todos.length}
+          </span>
+        )}
       </button>
     );
   };
@@ -6736,6 +6918,39 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     </button>
                   )}
                 </div>
+                <div className='nvmd-ide-search-options'>
+                  <button
+                    type='button'
+                    className={cn(
+                      'nvmd-ide-search-option',
+                      searchMatchCase && 'is-active',
+                    )}
+                    title={t('WebIde-Search-MatchCase')}
+                    aria-label={t('WebIde-Search-MatchCase')}
+                    aria-pressed={searchMatchCase}
+                    onClick={() => setSearchMatchCase((value) => !value)}
+                  >
+                    Aa
+                  </button>
+                  <button
+                    type='button'
+                    className={cn(
+                      'nvmd-ide-search-option',
+                      searchWholeWord && 'is-active',
+                    )}
+                    title={t('WebIde-Search-WholeWord')}
+                    aria-label={t('WebIde-Search-WholeWord')}
+                    aria-pressed={searchWholeWord}
+                    onClick={() => setSearchWholeWord((value) => !value)}
+                  >
+                    <span className='nvmd-ide-search-option-word'>ab</span>
+                  </button>
+                  <span className='nvmd-ide-search-options-hint'>
+                    {searchMatchCase || searchWholeWord
+                      ? t('WebIde-Search-Options-On')
+                      : t('WebIde-Search-Options-Hint')}
+                  </span>
+                </div>
                 <div className='nvmd-ide-replace'>
                   <div className='nvmd-ide-filter'>
                     <Replace aria-hidden='true' />
@@ -6830,6 +7045,90 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     </p>
                   )}
                 </div>
+              </div>
+            ) : activity === 'todos' ? (
+              <div className='nvmd-ide-todos'>
+                <div className='nvmd-ide-todos-head'>
+                  <span className='nvmd-ide-todos-summary'>
+                    {t('WebIde-Todos-Summary', {
+                      count: todos.length,
+                      files: todoGroups.length,
+                    })}
+                  </span>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn'
+                    title={t('WebIde-Todos-Refresh')}
+                    aria-label={t('WebIde-Todos-Refresh')}
+                    disabled={todosLoading}
+                    onClick={() => setTodoTick((value) => value + 1)}
+                  >
+                    <RefreshCw
+                      className={todosLoading ? 'is-spin' : undefined}
+                      aria-hidden='true'
+                    />
+                  </button>
+                </div>
+                {todos.length > 0 && (
+                  <div className='nvmd-ide-todos-kinds'>
+                    {(Object.keys(todoCounts) as IdeTodoKind[]).map((kind) =>
+                      todoCounts[kind] > 0 ? (
+                        <span
+                          key={kind}
+                          className={`nvmd-ide-todo-kind is-${kind.toLowerCase()}`}
+                        >
+                          {kind} {todoCounts[kind]}
+                        </span>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+                {todosLoading && !todos.length ? (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Todos-Loading')}
+                  </p>
+                ) : todos.length ? (
+                  <div className='nvmd-ide-todos-list'>
+                    {todoGroups.map((group) => (
+                      <section key={group.path} className='nvmd-ide-todo-group'>
+                        <div className='nvmd-ide-todo-file' title={group.path}>
+                          <FileTypeIcon name={group.name} />
+                          <span className='nvmd-ide-todo-file-name'>
+                            {group.name}
+                          </span>
+                          <span className='nvmd-ide-todo-file-path'>
+                            {relativeTo(root, group.path)}
+                          </span>
+                        </div>
+                        {group.items.map((item) => (
+                          <button
+                            key={`${item.line}:${item.column}:${item.text}`}
+                            type='button'
+                            className='nvmd-ide-todo-item'
+                            title={`${item.path}:${item.line} ${item.text}`}
+                            onClick={() => void openTodo(item)}
+                          >
+                            <span
+                              className={`nvmd-ide-todo-badge is-${item.kind.toLowerCase()}`}
+                            >
+                              {item.kind}
+                            </span>
+                            <span className='nvmd-ide-todo-text'>
+                              {item.text || t('WebIde-Todos-NoText')}
+                            </span>
+                            <span className='nvmd-ide-todo-line'>
+                              L{item.line}
+                            </span>
+                          </button>
+                        ))}
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Todos-Empty')}
+                  </p>
+                )}
               </div>
             ) : activity === 'problems' ? (
               <div className='nvmd-ide-problems'>
@@ -7259,7 +7558,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <div className='nvmd-ide-plugin-custom-head'>
                       <span>{t('WebIde-Plugins-Custom-Title')}</span>
                       <span className='nvmd-ide-plugin-badge'>
-                        {t('WebIde-Plugins-Custom-Soon')}
+                        {t('WebIde-Plugins-Custom-Count', {
+                          count: customPlugins.length,
+                        })}
                       </span>
                     </div>
                     <button
@@ -7282,19 +7583,71 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <input
                       ref={pluginUploadRef}
                       type='file'
-                      accept='.zip,.nvmd-plugin'
+                      accept='.json,.nvmd-plugin,application/json'
                       className='nvmd-ide-plugins-upload-input'
                       tabIndex={-1}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = '';
                         if (!file) return;
-                        toast.info(
-                          t('WebIde-Plugins-Upload-Soon', { name: file.name }),
-                          { duration: 2600 },
-                        );
+                        void handleCustomPluginUpload(file);
                       }}
                     />
+                    {customPlugins.length ? (
+                      <div className='nvmd-ide-custom-list'>
+                        {customPlugins.map((plugin) => (
+                          <div
+                            key={plugin.id}
+                            className={cn(
+                              'nvmd-ide-custom-item',
+                              plugin.enabled && 'is-on',
+                            )}
+                            title={plugin.description || plugin.name}
+                          >
+                            <div className='nvmd-ide-custom-main'>
+                              <span className='nvmd-ide-custom-name'>
+                                {plugin.name}
+                              </span>
+                              <span className='nvmd-ide-custom-meta'>
+                                {t('WebIde-Plugins-Custom-Meta', {
+                                  snippets: plugin.snippets.length,
+                                  languages: plugin.languages.join(' · '),
+                                })}
+                              </span>
+                            </div>
+                            <button
+                              type='button'
+                              role='switch'
+                              aria-checked={plugin.enabled}
+                              aria-label={plugin.name}
+                              className={cn(
+                                'nvmd-ide-switch',
+                                plugin.enabled && 'is-on',
+                              )}
+                              onClick={() => toggleCustomPlugin(plugin.id)}
+                            >
+                              <span
+                                className='nvmd-ide-switch-thumb'
+                                aria-hidden='true'
+                              />
+                            </button>
+                            <button
+                              type='button'
+                              className='nvmd-ide-custom-remove'
+                              title={t('WebIde-Plugins-Custom-Remove')}
+                              aria-label={t('WebIde-Plugins-Custom-Remove')}
+                              onClick={() => removeCustomPlugin(plugin.id)}
+                            >
+                              <Trash2 aria-hidden='true' />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className='nvmd-ide-custom-empty'>
+                        {t('WebIde-Plugins-Custom-Empty')}
+                      </p>
+                    )}
                   </div>
                   <p className='nvmd-ide-plugins-footnote'>
                     <span>

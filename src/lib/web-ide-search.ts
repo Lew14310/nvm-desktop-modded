@@ -1,15 +1,32 @@
 /**
  * 搜索面板的文本替换：纯字符串逻辑（不碰文件系统 / Monaco），便于单测。
- * 匹配口径与后端 `web_ide_search` 一致：默认不区分大小写、按字面量匹配（不是正则）。
+ * 匹配口径与后端 `web_ide_search` 一致：按字面量匹配（不是正则），
+ * 默认不区分大小写、不要求整词；可开启区分大小写与全词匹配。
  */
 
 export type ReplaceOptions = {
   /** 区分大小写；默认 false（与搜索一致） */
   caseSensitive?: boolean;
+  /** 全词匹配：匹配两侧不能紧邻字母 / 数字 / 下划线 / $；默认 false */
+  wholeWord?: boolean;
 };
+
+const WORD_CHAR = '[A-Za-z0-9_$]';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildPattern(
+  query: string,
+  options: ReplaceOptions,
+  flags: string,
+): RegExp {
+  const body = escapeRegExp(query);
+  const source = options.wholeWord
+    ? `(?<!${WORD_CHAR})${body}(?!${WORD_CHAR})`
+    : body;
+  return new RegExp(source, flags);
 }
 
 /**
@@ -22,8 +39,9 @@ export function replaceAllMatches(
   options: ReplaceOptions = {},
 ): { text: string; count: number } {
   if (!query) return { text, count: 0 };
-  const pattern = new RegExp(
-    escapeRegExp(query),
+  const pattern = buildPattern(
+    query,
+    options,
     options.caseSensitive ? 'g' : 'gi',
   );
   let count = 0;
@@ -50,8 +68,9 @@ export function replaceFirstInLine(
   const index = line - 1;
   if (index >= lines.length) return { text, count: 0 };
   const raw = lines[index]!;
-  const pattern = new RegExp(
-    escapeRegExp(query),
+  const pattern = buildPattern(
+    query,
+    options,
     options.caseSensitive ? '' : 'i',
   );
   let replaced = false;
@@ -65,7 +84,7 @@ export function replaceFirstInLine(
 }
 
 /**
- * @description: 统计某段文本里出现多少次匹配（不区分大小写按字面量）
+ * @description: 统计某段文本里出现多少次匹配（默认不区分大小写按字面量）
  */
 export function countMatches(
   text: string,
@@ -73,8 +92,9 @@ export function countMatches(
   options: ReplaceOptions = {},
 ): number {
   if (!query) return 0;
-  const pattern = new RegExp(
-    escapeRegExp(query),
+  const pattern = buildPattern(
+    query,
+    options,
     options.caseSensitive ? 'g' : 'gi',
   );
   return text.match(pattern)?.length ?? 0;

@@ -56,7 +56,7 @@ const ZH_SECTIONS: IdeManualSection[] = [
         items: [
           {
             title: '左侧活动栏',
-            desc: '左侧竖条从上到下为项目、问题、书签、代码提交、搜索与插件，底部是设置；侧栏宽度可拖拽调整。',
+            desc: '左侧竖条从上到下为项目、问题、待办、书签、代码提交、搜索与插件，底部是设置；侧栏宽度可拖拽调整。',
           },
           {
             title: '标签栏与编辑器',
@@ -143,6 +143,14 @@ const ZH_SECTIONS: IdeManualSection[] = [
             desc: 'Better Comments 注释着色、缩进彩虹、Git Blame 在当前行尾内联显示作者 / 时间 / 提交摘要，悬停可看完整信息。',
           },
           {
+            title: '颜色装饰与取色器',
+            desc: 'CSS / LESS / SCSS / JS / TS / Vue 等文件里的十六进制、rgb()、hsl() 颜色值行内显示色块；点击或悬停色块打开取色器，可直接拖动取色并替换颜色文本。',
+          },
+          {
+            title: '待办面板（TODO / FIXME）',
+            desc: '左侧「待办」面板扫描项目中 TODO、FIXME、HACK、NOTE、XXX 标记，按文件分组显示行号与说明；点击条目跳到对应位置，顶部按钮可重新扫描。',
+          },
+          {
             title: '书签',
             keys: 'Alt+B',
             desc: '在光标行添加或移除书签；在「书签」面板查看全部，或用命令面板跳到上 / 下一个书签。',
@@ -171,7 +179,7 @@ const ZH_SECTIONS: IdeManualSection[] = [
           },
           {
             title: '全局搜索与替换',
-            desc: '左侧「搜索」面板按文件分组列出匹配内容，可逐条替换或全部替换为输入的新文本。',
+            desc: '左侧「搜索」面板按文件分组列出匹配内容；支持「Aa」区分大小写与「ab」全词匹配开关（替换同样按所选口径执行），可逐条替换或全部替换为输入的新文本。',
           },
           {
             title: '大纲与面包屑',
@@ -313,7 +321,7 @@ const ZH_SECTIONS: IdeManualSection[] = [
           },
           {
             title: '图片预览',
-            desc: '打开图片文件显示独立预览，支持放大、缩小、适应窗口与 1:1 实际尺寸。',
+            desc: '打开图片文件显示独立预览，支持放大、缩小、适应窗口与 1:1 实际尺寸；按住拖动可平移，滚轮以光标为中心缩放，双击在适应窗口与 1:1 之间切换。',
           },
         ],
       },
@@ -333,7 +341,7 @@ const ZH_SECTIONS: IdeManualSection[] = [
           },
           {
             title: '自定义插件',
-            desc: '插件面板底部预留自定义插件上传入口，当前版本点击会提示开发中。',
+            desc: '插件面板底部可上传自定义片段插件（.json 或 .nvmd-plugin，同一份 JSON 格式）：填写 name、可选 languages 与 snippets（prefix + body + 可选 description）；导入后保存在本机，可逐个启用 / 停用或移除，启用时片段直接进入对应语言的代码补全。',
           },
         ],
       },
@@ -414,7 +422,7 @@ const EN_SECTIONS: IdeManualSection[] = [
         items: [
           {
             title: 'Left activity rail',
-            desc: 'The vertical rail holds Project, Problems, Bookmarks, Source Control, Search and Plugins, with Settings pinned at the bottom. Drag the divider to resize the sidebar.',
+            desc: 'The vertical rail holds Project, Problems, Todos, Bookmarks, Source Control, Search and Plugins, with Settings pinned at the bottom. Drag the divider to resize the sidebar.',
           },
           {
             title: 'Tabs and editor',
@@ -501,6 +509,14 @@ const EN_SECTIONS: IdeManualSection[] = [
             desc: 'Better Comments coloring, indent rainbow, and Git Blame inline at line end showing author, time and subject with a hover card.',
           },
           {
+            title: 'Color decorators & picker',
+            desc: 'Hex, rgb() and hsl() color values in CSS / LESS / SCSS / JS / TS / Vue render inline swatches; click or hover a swatch to open the picker and replace the color text directly.',
+          },
+          {
+            title: 'Todos panel (TODO / FIXME)',
+            desc: 'The Todos panel scans the project for TODO, FIXME, HACK, NOTE and XXX markers and groups them by file with line numbers and notes; click an item to jump there, or rescan from the header button.',
+          },
+          {
             title: 'Bookmarks',
             keys: 'Alt+B',
             desc: 'Toggle a bookmark on the current line, browse all bookmarks in the Bookmarks panel, or jump between them from the Command Palette.',
@@ -530,7 +546,7 @@ const EN_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Global search & replace',
-            desc: 'The Search panel groups matches by file and can replace one hit or all hits with the new text.',
+            desc: 'The Search panel groups matches by file and supports the Aa (match case) and ab (whole word) toggles, which also apply to replacement; replace one hit or all hits with the new text.',
           },
           {
             title: 'Outline & breadcrumbs',
@@ -675,7 +691,7 @@ const EN_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Image preview',
-            desc: 'Image files open in a dedicated preview with zoom in, zoom out, fit and 1:1 actual size.',
+            desc: 'Image files open in a dedicated preview with zoom in, zoom out, fit and 1:1 actual size; drag to pan, scroll the wheel to zoom around the cursor, and double-click to toggle fit / 1:1.',
           },
         ],
       },
@@ -695,7 +711,7 @@ const EN_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Custom plugins',
-            desc: 'The bottom of the plugin panel has a custom plugin upload entry; the current version shows a coming-soon hint.',
+            desc: 'The bottom of the plugin panel imports custom snippet plugins (.json or .nvmd-plugin, same JSON format): provide name, optional languages and snippets (prefix + body + optional description). Imported plugins are stored locally, can be toggled or removed, and enabled snippets appear in completions for their languages.',
           },
         ],
       },
@@ -777,7 +793,7 @@ const PL_SECTIONS: IdeManualSection[] = [
         items: [
           {
             title: 'Lewy pasek aktywności',
-            desc: 'Pionowy pasek zawiera Projekt, Problemy, Zakładki, Kontrolę wersji, Wyszukiwanie i Wtyczki, a na dole Ustawienia. Szerokość panelu można zmieniać przeciąganiem.',
+            desc: 'Pionowy pasek zawiera Projekt, Problemy, Zadania, Zakładki, Kontrolę wersji, Wyszukiwanie i Wtyczki, a na dole Ustawienia. Szerokość panelu można zmieniać przeciąganiem.',
           },
           {
             title: 'Karty i edytor',
@@ -865,6 +881,14 @@ const PL_SECTIONS: IdeManualSection[] = [
             desc: 'Kolorowanie Better Comments, tęcza wcięć i Git Blame na końcu linii z autorem, czasem i opisem commita po najechaniu.',
           },
           {
+            title: 'Dekoracje kolorów i próbnik',
+            desc: 'Wartości kolorów hex, rgb() i hsl() w plikach CSS / LESS / SCSS / JS / TS / Vue pokazują próbki kolorów w linii; kliknięcie lub najechanie otwiera próbnik, który pozwala wybrać kolor i zastąpić tekst.',
+          },
+          {
+            title: 'Panel zadań (TODO / FIXME)',
+            desc: 'Panel Zadania skanuje projekt pod kątem znaczników TODO, FIXME, HACK, NOTE i XXX i grupuje je według plików z numerem linii i opisem; kliknięcie przenosi do miejsca, a przycisk w nagłówku skanuje ponownie.',
+          },
+          {
             title: 'Zakładki',
             keys: 'Alt+B',
             desc: 'Dodaj lub usuń zakładkę w bieżącej linii, przeglądaj wszystkie w panelu Zakładki lub przechodź między nimi z palety poleceń.',
@@ -894,7 +918,7 @@ const PL_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Wyszukiwanie i zamiana globalna',
-            desc: 'Panel Wyszukiwanie grupuje trafienia według plików i pozwala zastąpić pojedyncze lub wszystkie trafienia nowym tekstem.',
+            desc: 'Panel Wyszukiwanie grupuje trafienia według plików i obsługuje przełączniki Aa (wielkość liter) oraz ab (całe słowa), które działają też przy zamianie; pozwala zastąpić pojedyncze lub wszystkie trafienia nowym tekstem.',
           },
           {
             title: 'Konspekt i nawigacja okruszkowa',
@@ -1039,7 +1063,7 @@ const PL_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Podgląd obrazów',
-            desc: 'Pliki obrazów otwierają osobny podgląd z powiększaniem, pomniejszaniem, dopasowaniem do okna i rozmiarem 1:1.',
+            desc: 'Pliki obrazów otwierają osobny podgląd z powiększaniem, pomniejszaniem, dopasowaniem do okna i rozmiarem 1:1; przeciąganie przesuwa obraz, kółko myszy zmienia zoom wokół kursora, a podwójne kliknięcie przełącza dopasowanie / 1:1.',
           },
         ],
       },
@@ -1059,7 +1083,7 @@ const PL_SECTIONS: IdeManualSection[] = [
           },
           {
             title: 'Własne wtyczki',
-            desc: 'Na dole panelu wtyczek jest miejsce na przesyłanie własnych wtyczek; obecna wersja pokazuje komunikat o przyszłej funkcji.',
+            desc: 'Na dole panelu wtyczek można przesłać własną wtyczkę fragmentów (.json lub .nvmd-plugin, ten sam format JSON): podaj name, opcjonalne languages i snippets (prefix + body + opcjonalny description). Zaimportowane wtyczki są zapisywane lokalnie, można je włączać, wyłączać i usuwać, a aktywne fragmenty trafiają do podpowiedzi dla swoich języków.',
           },
         ],
       },
