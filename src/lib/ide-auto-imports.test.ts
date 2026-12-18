@@ -1,19 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  tsAddExtraLib: vi.fn(),
-  jsAddExtraLib: vi.fn(),
+  tsAddExtraLib: vi.fn((_content: string, _path?: string) => ({
+    dispose: vi.fn(),
+  })),
+  jsAddExtraLib: vi.fn((_content: string, _path?: string) => ({
+    dispose: vi.fn(),
+  })),
   ensureDependencyTypes: vi.fn(() => Promise.resolve(true)),
-  refreshIdeVueDiagnostics: vi.fn(),
   webIdeRead: vi.fn(),
 }));
-const {
-  tsAddExtraLib,
-  jsAddExtraLib,
-  ensureDependencyTypes,
-  refreshIdeVueDiagnostics,
-  webIdeRead,
-} = h;
+const { tsAddExtraLib, jsAddExtraLib, ensureDependencyTypes, webIdeRead } = h;
 
 vi.mock('monaco-editor', () => ({
   typescript: {
@@ -27,9 +24,6 @@ vi.mock('monaco-editor', () => ({
 vi.mock('@/services/cmds', () => ({ webIdeRead: h.webIdeRead }));
 vi.mock('./ide-project-types', () => ({
   ensureDependencyTypes: h.ensureDependencyTypes,
-}));
-vi.mock('./ide-vue-script', () => ({
-  refreshIdeVueDiagnostics: h.refreshIdeVueDiagnostics,
 }));
 
 import {
@@ -150,11 +144,11 @@ describe('loadProjectAutoImports', () => {
     tsAddExtraLib.mockClear();
     jsAddExtraLib.mockClear();
     ensureDependencyTypes.mockClear();
-    refreshIdeVueDiagnostics.mockClear();
     webIdeRead.mockReset();
   });
 
   it('loads generated auto-imports.d.ts into both TS and JS workers', async () => {
+    const refresh = vi.fn();
     const dts = [
       'export {}',
       'declare global {',
@@ -165,7 +159,7 @@ describe('loadProjectAutoImports', () => {
       '',
     ].join('\n');
     mockFiles({ '/auto-imports.d.ts': dts });
-    await loadProjectAutoImports('/repo-dts');
+    await loadProjectAutoImports('/repo-dts', refresh);
     // 只挂一份 auto-imports.d.ts，不再读 vite 配置
     expect(webIdeRead).toHaveBeenCalledTimes(1);
     expect(tsAddExtraLib).toHaveBeenCalledWith(
@@ -185,20 +179,24 @@ describe('loadProjectAutoImports', () => {
       '/repo-dts',
       'element-plus',
     );
-    expect(refreshIdeVueDiagnostics).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
     expect([...getAutoImportedGlobals('/repo-dts')]).toEqual([
       'ref',
       'useRouter',
       'ElMessage',
     ]);
+    // 依赖包类型异步注入完成后会再次刷新 Vue 诊断
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(refresh.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it('falls back to builtin Vue globals when vite config enables AutoImport', async () => {
+    const refresh = vi.fn();
     mockFiles({
       '/vite.config.ts':
         "import AutoImport from 'unplugin-auto-import/vite'\nexport default { plugins: [AutoImport({ imports: ['vue'] })] }\n",
     });
-    await loadProjectAutoImports('/repo-fallback');
+    await loadProjectAutoImports('/repo-fallback', refresh);
     expect(tsAddExtraLib).toHaveBeenCalledTimes(1);
     const [content, virtualPath] = tsAddExtraLib.mock.calls[0]!;
     expect(virtualPath).toBe(
@@ -211,19 +209,20 @@ describe('loadProjectAutoImports', () => {
       'file:///repo-fallback/__nvmd_auto_imports__.d.ts',
     );
     expect(getAutoImportedGlobals('/repo-fallback').has('ref')).toBe(true);
-    expect(refreshIdeVueDiagnostics).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
   });
 
   it('does nothing for projects without auto-import config or d.ts', async () => {
+    const refresh = vi.fn();
     mockFiles({
       '/vite.config.ts':
         "import vue from '@vitejs/plugin-vue'\nexport default { plugins: [vue()] }\n",
     });
-    await loadProjectAutoImports('/repo-plain');
+    await loadProjectAutoImports('/repo-plain', refresh);
     expect(tsAddExtraLib).not.toHaveBeenCalled();
     expect(jsAddExtraLib).not.toHaveBeenCalled();
     expect(ensureDependencyTypes).not.toHaveBeenCalled();
-    expect(refreshIdeVueDiagnostics).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
     expect(getAutoImportedGlobals('/repo-plain').size).toBe(0);
   });
 
@@ -232,5 +231,61 @@ describe('loadProjectAutoImports', () => {
     await loadProjectAutoImports('/repo-once');
     await loadProjectAutoImports('/repo-once');
     expect(tsAddExtraLib).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes previous project libs and re-applies cache on revisit', async () => {
+    mockFiles({ '/auto-imports.d.ts': 'declare global { const ref: any }\n' });
+    const refreshA = vi.fn();
+    await loadProjectAutoImports('/repo-switch-a', refreshA);
+    const handleA = tsAddExtraLib.mock.results[0]!.value as {
+      dispose: ReturnType<typeof vi.fn>;
+    };
+    expect(handleA.dispose).not.toHaveBeenCalled();
+    await loadProjectAutoImports('/repo-switch-b');
+    expect(handleA.dispose).toHaveBeenCalledTimes(1);
+    expect(tsAddExtraLib).toHaveBeenCalledTimes(2);
+    // 切回 A：命中缓存不重新读盘，重新挂载 extraLib
+    webIdeRead.mockClear();
+    await loadProjectAutoImports('/repo-switch-a', refreshA);
+    expect(webIdeRead).not.toHaveBeenCalled();
+    expect(tsAddExtraLib).toHaveBeenCalledTimes(3);
+    expect(refreshA).toHaveBeenCalled();
+    const handleA2 = tsAddExtraLib.mock.results[2]!.value as {
+      dispose: ReturnType<typeof vi.fn>;
+    };
+    // 切到没有自动导入配置的项目时也要清掉上一个项目的声明
+    mockFiles({
+      '/vite.config.ts':
+        "import vue from '@vitejs/plugin-vue'\nexport default { plugins: [vue()] }\n",
+    });
+    await loadProjectAutoImports('/repo-switch-plain');
+    expect(handleA2.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not apply stale results when project switched during load', async () => {
+    let resolveSlow: (value: string) => void = () => {};
+    webIdeRead.mockImplementation((path: string) => {
+      if (path.startsWith('/repo-race-a/')) {
+        return new Promise<string>((resolve) => {
+          resolveSlow = resolve;
+        });
+      }
+      if (path === '/repo-race-b/auto-imports.d.ts') {
+        return Promise.resolve(
+          "declare global { const computed: typeof import('vue')['computed'] }\n",
+        );
+      }
+      return Promise.reject(new Error('ENOENT'));
+    });
+    const loadA = loadProjectAutoImports('/repo-race-a');
+    await loadProjectAutoImports('/repo-race-b');
+    resolveSlow("declare global { const ref: typeof import('vue')['ref'] }\n");
+    await loadA;
+    // 当前仍是 B，A 的声明不应挂到 worker，但 A 的 globals 仍被记录供其 LSP 过滤
+    expect(tsAddExtraLib).toHaveBeenCalledTimes(1);
+    expect(tsAddExtraLib.mock.calls[0]![1]).toBe(
+      'file:///repo-race-b/auto-imports.d.ts',
+    );
+    expect(getAutoImportedGlobals('/repo-race-a').has('ref')).toBe(true);
   });
 });

@@ -10,7 +10,6 @@ import * as monaco from 'monaco-editor';
 import { webIdeRead } from '@/services/cmds';
 
 import { ensureDependencyTypes } from './ide-project-types';
-import { refreshIdeVueDiagnostics } from './ide-vue-script';
 import { joinPath } from './web-ide';
 
 /** unplugin-auto-import 默认产物位置（根目录优先，兼容常见自定义目录） */
@@ -151,10 +150,15 @@ function referencedPackageNames(content: string): string[] {
   return [...names];
 }
 
-function addExtraLibBoth(content: string, virtualPath: string): void {
-  monaco.typescript.typescriptDefaults.addExtraLib(content, virtualPath);
-  monaco.typescript.javascriptDefaults.addExtraLib(content, virtualPath);
-  refreshIdeVueDiagnostics();
+function addExtraLibBoth(
+  content: string,
+  virtualPath: string,
+): { dispose(): void }[] {
+  const { typescriptDefaults, javascriptDefaults } = monaco.typescript;
+  return [
+    typescriptDefaults.addExtraLib(content, virtualPath),
+    javascriptDefaults.addExtraLib(content, virtualPath),
+  ];
 }
 
 /** 取 `declare global { ... }` 内的文本；没有该块时返回原文（兼容非模块化的全局 d.ts） */
@@ -187,7 +191,7 @@ export function extractAutoImportGlobalNames(content: string): Set<string> {
 
 const EMPTY_GLOBALS: ReadonlySet<string> = new Set<string>();
 const projectGlobals = new Map<string, ReadonlySet<string>>();
-const loadingPromises = new Map<string, Promise<void>>();
+const refreshCallbacks = new Map<string, () => void>();
 
 /** 当前项目已识别的自动导入全局名（未加载 / 无配置时为空集合） */
 export function getAutoImportedGlobals(root: string): ReadonlySet<string> {
@@ -252,9 +256,66 @@ export function filterAutoImportDiagnostics(
   });
 }
 
-const loadedRoots = new Set<string>();
+type AutoImportSource = {
+  content: string;
+  virtualPath: string;
+  packages: string[];
+  globals: ReadonlySet<string>;
+};
 
-async function doLoadProjectAutoImports(root: string): Promise<void> {
+const sourceCache = new Map<string, AutoImportSource | null>();
+const loadingPromises = new Map<string, Promise<void>>();
+
+let activeRoot = '';
+let appliedRoot: string | null = null;
+let appliedHandles: { dispose(): void }[] = [];
+
+function releaseAppliedAutoImports(): void {
+  for (const handle of appliedHandles) {
+    try {
+      handle.dispose();
+    } catch {
+      // extraLib 已被外部清理时忽略
+    }
+  }
+  appliedHandles = [];
+  appliedRoot = null;
+}
+
+function refreshRootDiagnostics(root: string): void {
+  refreshCallbacks.get(root)?.();
+}
+
+function applyAutoImportSource(
+  root: string,
+  source: AutoImportSource | null,
+): void {
+  if (!source) {
+    releaseAppliedAutoImports();
+    appliedRoot = root;
+    return;
+  }
+  if (appliedRoot === root && appliedHandles.length > 0) {
+    refreshRootDiagnostics(root);
+    return;
+  }
+  releaseAppliedAutoImports();
+  appliedHandles = addExtraLibBoth(source.content, source.virtualPath);
+  appliedRoot = root;
+  refreshRootDiagnostics(root);
+  if (source.packages.length > 0) {
+    // 依赖包类型异步注入完成后，再刷新一次已打开的 Vue 脚本诊断
+    void Promise.allSettled(
+      source.packages.map((pkg) => ensureDependencyTypes(root, pkg)),
+    ).then(() => {
+      if (activeRoot === root) refreshRootDiagnostics(root);
+    });
+  }
+}
+
+async function readAutoImportSource(
+  root: string,
+): Promise<AutoImportSource | null> {
   for (const relative of AUTO_IMPORT_DTS_CANDIDATES) {
     let content: string;
     try {
@@ -263,15 +324,12 @@ async function doLoadProjectAutoImports(root: string): Promise<void> {
       continue;
     }
     if (typeof content !== 'string' || !content.trim()) continue;
-    projectGlobals.set(root, extractAutoImportGlobalNames(content));
-    addExtraLibBoth(
+    return {
       content,
-      monaco.Uri.file(joinPath(root, relative)).toString(),
-    );
-    for (const pkg of referencedPackageNames(content)) {
-      void ensureDependencyTypes(root, pkg);
-    }
-    return;
+      virtualPath: monaco.Uri.file(joinPath(root, relative)).toString(),
+      packages: referencedPackageNames(content),
+      globals: extractAutoImportGlobalNames(content),
+    };
   }
   for (const relative of VITE_CONFIG_CANDIDATES) {
     let content: string;
@@ -282,24 +340,50 @@ async function doLoadProjectAutoImports(root: string): Promise<void> {
     }
     if (typeof content !== 'string' || !content.trim()) continue;
     if (hasAutoImportPluginConfig(content)) {
-      projectGlobals.set(root, new Set(VUE_AUTO_IMPORT_GLOBALS));
-      addExtraLibBoth(
-        buildVueAutoImportFallback(),
-        monaco.Uri.file(
+      return {
+        content: buildVueAutoImportFallback(),
+        virtualPath: monaco.Uri.file(
           joinPath(root, '__nvmd_auto_imports__.d.ts'),
         ).toString(),
-      );
+        packages: [],
+        globals: new Set(VUE_AUTO_IMPORT_GLOBALS),
+      };
     }
-    return;
+    return null;
   }
+  return null;
 }
 
-/** 幂等加载项目的自动导入声明（读取失败/无配置时静默跳过；并发调用复用同一任务） */
-export function loadProjectAutoImports(root: string): Promise<void> {
-  if (!root || loadedRoots.has(root)) return Promise.resolve();
+async function doLoadProjectAutoImports(root: string): Promise<void> {
+  const source = await readAutoImportSource(root);
+  sourceCache.set(root, source);
+  if (source) projectGlobals.set(root, source.globals);
+  else projectGlobals.delete(root);
+  // 读取期间已经切到别的项目：只缓存，不把旧项目的声明挂到当前 worker
+  if (activeRoot !== root) return;
+  applyAutoImportSource(root, source);
+}
+
+/**
+ * 幂等加载项目的自动导入声明（读取失败/无配置时静默跳过；并发调用复用同一任务）。
+ * 切换项目时释放上一个项目挂载的 extraLib；切回已加载项目直接用缓存重新挂载，不重复读盘。
+ */
+export function loadProjectAutoImports(
+  root: string,
+  refreshVue?: () => void,
+): Promise<void> {
+  if (!root) return Promise.resolve();
+  if (refreshVue) refreshCallbacks.set(root, refreshVue);
+  if (activeRoot !== root) {
+    activeRoot = root;
+    if (appliedRoot && appliedRoot !== root) releaseAppliedAutoImports();
+  }
+  if (sourceCache.has(root)) {
+    applyAutoImportSource(root, sourceCache.get(root) ?? null);
+    return Promise.resolve();
+  }
   const pending = loadingPromises.get(root);
   if (pending) return pending;
-  loadedRoots.add(root);
   const task = doLoadProjectAutoImports(root).finally(() => {
     loadingPromises.delete(root);
   });
