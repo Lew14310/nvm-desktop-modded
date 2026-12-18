@@ -406,6 +406,13 @@ function uninstallVueDiagnostics() {
   diagnosticModels.clear();
 }
 
+/** extraLib / 语言配置变化后，让所有已打开 .vue 重新采集脚本诊断（如注入 auto-imports.d.ts 后） */
+export function refreshIdeVueDiagnostics(): void {
+  for (const model of diagnosticModels.values()) {
+    if (!model.isDisposed()) scheduleVueDiagnostics(model);
+  }
+}
+
 export function installIdeVueScript() {
   if (providerDisposable) return;
   installVueDiagnostics();

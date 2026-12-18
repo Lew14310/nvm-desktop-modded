@@ -201,6 +201,7 @@ import {
   type IdePluginPrefs,
 } from '@/lib/ide-plugins';
 import { loadProjectTypes } from '@/lib/ide-project-types';
+import { loadProjectAutoImports } from '@/lib/ide-auto-imports';
 import { getWebIdeAppWindow } from '@/services/web-ide-window';
 import {
   applyIdeShadowTheme,
@@ -3510,6 +3511,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   useEffect(() => {
     // 打开项目时把它的 node_modules 里 vue 系列类型声明注入 TS worker（没有就静默跳过）
     void loadProjectTypes(root);
+    // 读取 unplugin-auto-import 生成的声明（或按 vite 配置注入 Vue 全局 API 兜底），避免 ref 等误报未定义
+    void loadProjectAutoImports(root);
     // 应用项目 tsconfig / jsconfig 的路径别名（@/ 等）
     void loadIdeProjectCompilerOptions(root);
     void refreshGit();
