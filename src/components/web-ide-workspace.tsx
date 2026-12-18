@@ -1725,6 +1725,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const renameBusyRef = useRef(false);
   const [sessionTick, setSessionTick] = useState(0);
   const [problems, setProblems] = useState<IdeProblem[]>([]);
+  // 问题面板按文件分组默认折叠，记录已展开的文件路径
+  const [expandedProblemGroups, setExpandedProblemGroups] = useState<
+    Set<string>
+  >(new Set());
   const previewUrls = useSyncExternalStore(subscribeIdePreviewUrls, () =>
     getIdePreviewUrls(root),
   );
@@ -7319,58 +7323,118 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   </p>
                 ) : problems.length ? (
                   <div className='nvmd-ide-problems-list'>
-                    {problemGroups.map((group) => (
-                      <section
-                        key={group.path}
-                        className='nvmd-ide-problem-group'
-                      >
-                        <div
-                          className='nvmd-ide-problem-file'
-                          title={group.path}
+                    {problemGroups.map((group) => {
+                      const expandedGroup = expandedProblemGroups.has(
+                        group.path,
+                      );
+                      const groupCounts = countIdeProblems(group.items);
+                      return (
+                        <section
+                          key={group.path}
+                          className={cn(
+                            'nvmd-ide-problem-group',
+                            expandedGroup && 'is-expanded',
+                          )}
                         >
-                          <FileTypeIcon name={group.name} />
-                          <span className='nvmd-ide-problem-file-name'>
-                            {group.name}
-                          </span>
-                          <span className='nvmd-ide-problem-file-path'>
-                            {relativeTo(root, group.path)}
-                          </span>
-                        </div>
-                        {group.items.map((item, index) => (
                           <button
-                            key={`${item.line}:${item.column}:${index}:${item.message}`}
                             type='button'
-                            className='nvmd-ide-problem-item'
-                            title={item.message}
-                            onClick={() => void openProblem(item)}
+                            className='nvmd-ide-problem-file'
+                            title={`${group.path} · ${t(
+                              'WebIde-Problems-Summary',
+                              {
+                                errors: groupCounts.errors,
+                                warnings: groupCounts.warnings,
+                              },
+                            )}`}
+                            aria-expanded={expandedGroup}
+                            onClick={() =>
+                              setExpandedProblemGroups((previous) => {
+                                const next = new Set(previous);
+                                if (next.has(group.path)) {
+                                  next.delete(group.path);
+                                } else {
+                                  next.add(group.path);
+                                }
+                                return next;
+                              })
+                            }
                           >
+                            <ChevronRight
+                              className='nvmd-ide-problem-caret'
+                              aria-hidden='true'
+                            />
+                            <FileTypeIcon name={group.name} />
+                            <span className='nvmd-ide-problem-file-name'>
+                              {group.name}
+                            </span>
+                            <span className='nvmd-ide-problem-file-path'>
+                              {relativeTo(root, group.path)}
+                            </span>
                             <span
-                              className={cn(
-                                'nvmd-ide-problem-badge',
-                                item.severity === 'error'
-                                  ? 'is-error'
-                                  : 'is-warning',
-                              )}
+                              className='nvmd-ide-problem-counts'
                               aria-hidden='true'
                             >
-                              {item.severity === 'error' ? (
-                                <CircleAlert />
-                              ) : (
-                                <TriangleAlert />
-                              )}
-                            </span>
-                            <span className='nvmd-ide-problem-body'>
-                              <span className='nvmd-ide-problem-message'>
-                                {item.message}
+                              <span
+                                className={cn(
+                                  'nvmd-ide-problem-count',
+                                  groupCounts.errors > 0
+                                    ? 'is-error'
+                                    : 'is-zero',
+                                )}
+                              >
+                                <CircleAlert aria-hidden='true' />
+                                <span>{groupCounts.errors}</span>
                               </span>
-                              <span className='nvmd-ide-problem-meta'>
-                                {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
+                              <span
+                                className={cn(
+                                  'nvmd-ide-problem-count',
+                                  groupCounts.warnings > 0
+                                    ? 'is-warning'
+                                    : 'is-zero',
+                                )}
+                              >
+                                <TriangleAlert aria-hidden='true' />
+                                <span>{groupCounts.warnings}</span>
                               </span>
                             </span>
                           </button>
-                        ))}
-                      </section>
-                    ))}
+                          {expandedGroup &&
+                            group.items.map((item, index) => (
+                              <button
+                                key={`${item.line}:${item.column}:${index}:${item.message}`}
+                                type='button'
+                                className='nvmd-ide-problem-item'
+                                title={item.message}
+                                onClick={() => void openProblem(item)}
+                              >
+                                <span
+                                  className={cn(
+                                    'nvmd-ide-problem-badge',
+                                    item.severity === 'error'
+                                      ? 'is-error'
+                                      : 'is-warning',
+                                  )}
+                                  aria-hidden='true'
+                                >
+                                  {item.severity === 'error' ? (
+                                    <CircleAlert />
+                                  ) : (
+                                    <TriangleAlert />
+                                  )}
+                                </span>
+                                <span className='nvmd-ide-problem-body'>
+                                  <span className='nvmd-ide-problem-message'>
+                                    {item.message}
+                                  </span>
+                                  <span className='nvmd-ide-problem-meta'>
+                                    {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
+                                  </span>
+                                </span>
+                              </button>
+                            ))}
+                        </section>
+                      );
+                    })}
                   </div>
                 ) : reviewError ? null : (
                   <p className='nvmd-ide-problems-empty'>

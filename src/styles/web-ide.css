@@ -4895,15 +4895,17 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
     both;
 }
 
+/* 入场动画用 backwards 而非 both：结束后不保留 identity transform，
+   否则会形成 fixed 后代的包含块，Monaco 的取色器/悬停等溢出弹层会整体偏移。 */
 .nvmd-ide-main {
   transform-origin: 50% 100%;
   animation: nvmd-ide-enter-main 0.68s cubic-bezier(0.22, 0.61, 0.36, 1) 0.08s
-    both;
+    backwards;
 }
 
 .nvmd-ide-status {
   animation: nvmd-ide-enter-main 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) 0.18s
-    both;
+    backwards;
 }
 
 /* 整屏斜向流光：青绿 → 天蓝 → 紫一次扫过，结束后隐藏，不挡任何交互。
@@ -5284,6 +5286,77 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   padding: 6px 8px 4px;
   color: var(--ide-muted);
   font-size: 11px;
+}
+
+/* 问题面板分组头：可点击折叠，默认折叠时也展示该文件的错误/警告总数 */
+button.nvmd-ide-problem-file {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+button.nvmd-ide-problem-file:hover {
+  background: var(--ide-hover);
+  color: var(--ide-ink);
+}
+
+button.nvmd-ide-problem-file:focus-visible {
+  outline: 2px solid var(--ide-accent);
+  outline-offset: -2px;
+}
+
+.nvmd-ide-problem-caret {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--ide-faint);
+  transition: transform 0.14s ease;
+}
+
+.nvmd-ide-problem-group.is-expanded .nvmd-ide-problem-caret {
+  transform: rotate(90deg);
+}
+
+.nvmd-ide-problem-counts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: 2px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ide-problem-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ide-muted);
+}
+
+.nvmd-ide-problem-count svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-ide-problem-count.is-error {
+  color: var(--ide-danger);
+}
+
+.nvmd-ide-problem-count.is-warning {
+  color: var(--ide-warning);
+}
+
+.nvmd-ide-problem-count.is-zero {
+  opacity: 0.45;
 }
 
 .nvmd-ide-problem-file-name {
