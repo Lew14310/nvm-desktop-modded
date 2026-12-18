@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.6';
+export const VERSION = 'v3.8.7';
 
 export const copy = {
   zh: {
@@ -135,6 +135,31 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.7',
+          date: '2026-12-18',
+          summary:
+            '修复打包版网页版 IDE 的类型检查与项目运行问题：补齐语言服务资源、区分 TSX/JSX 语言模式、支持真实项目脚本；新增仿 WebStorm 的右上角运行控件并强制暗黑模式。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '网页版 IDE 右上角新增运行控件：读取项目 package.json 的 scripts 下拉选择，支持一键启动 / 重启 / 停止，运行状态与输出反馈到项目终端，记住上次选择的脚本，图标使用 npm 品牌标志',
+                '网页版 IDE 强制使用暗黑模式，移除设置中的编辑器配色切换',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复打包版网页 IDE 打开项目报 Cannot find module react (2307) 与 Cannot find namespace JSX (2503)：打包时补齐 typescript-language-server 与 ts-lsp 语言服务及依赖',
+                '修复 .tsx / .jsx 被当作普通 TS / JS 解析而报 Cannot find name display (2304) 与 Unreachable code detected (7027)：改用 typescriptreact / javascriptreact 语言 id 并同步高亮、格式化、ESLint、大纲与 LSP 选择器',
+                '修复外部用 pnpm 安装依赖后执行 pnpm run dev 会重新下载依赖：终端禁用 pnpm 运行前依赖校验，运行控件与终端改为按 packageManager 与 lockfile 识别包管理器',
+                '修复打包版通过浏览器预览打开网页 IDE 看不到项目文件与文件内容：web_ide_* 命令改经桌面端预览桥执行',
+                '修复独立 IDE 窗口继承首页面板弹跳动画的问题',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.6',
           date: '2026-12-18',
@@ -925,6 +950,31 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.7',
+          date: '2026-12-18',
+          summary:
+            'Fixed type checking and project running in the packaged Web IDE: bundled the language service resources, separated TSX/JSX language modes and supported real project scripts; added a WebStorm-style run control at the top right and enforced dark mode.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Run control at the top right of the Web IDE: reads package.json scripts into a dropdown, starts / restarts / stops the project with status and output fed to the project terminal, remembers the last chosen script and uses the npm brand icon',
+                'Web IDE now enforces dark mode; removed the editor color scheme switch in settings',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed Cannot find module react (2307) and Cannot find namespace JSX (2503) in the packaged Web IDE by bundling typescript-language-server and ts-lsp with their dependencies',
+                'Fixed .tsx / .jsx parsed as plain TS / JS causing Cannot find name display (2304) and Unreachable code detected (7027): switched to typescriptreact / javascriptreact language ids and updated highlighting, formatting, ESLint, outline and LSP selector',
+                'Fixed pnpm run dev re-downloading packages after installing dependencies externally with pnpm: disabled pnpm verify-before-run in the terminal and detect pnpm / yarn / bun / npm from packageManager and lockfiles',
+                'Fixed missing project files and contents when opening the Web IDE through browser preview in the packaged build by routing web_ide_* commands through the desktop preview bridge',
+                'Fixed the standalone IDE window inheriting the home panel entrance animation',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.6',
           date: '2026-12-18',

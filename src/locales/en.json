@@ -1521,5 +1521,10 @@
   "WebIde-Plugins-Custom-Soon": "Planned",
   "WebIde-Plugins-Upload": "Upload local plugin",
   "WebIde-Plugins-Upload-Hint": "Accepts .zip plugin packages; installation is coming soon",
-  "WebIde-Plugins-Upload-Soon": "Selected {{name}}: custom plugins are coming soon and not active yet"
+  "WebIde-Plugins-Upload-Soon": "Selected {{name}}: custom plugins are coming soon and not active yet",
+  "WebIde-Run-Configs": "Run configurations",
+  "WebIde-Run-NoScripts": "No scripts in package.json",
+  "WebIde-Run-Start": "Run",
+  "WebIde-Run-Restart": "Restart",
+  "WebIde-Run-Stop": "Stop"
 }

@@ -148,6 +148,10 @@ type TerminalPanelProps = {
   onClose: () => void;
   /** 把「往当前终端敲脚本命令」的能力交给终端坞，供复用已有终端时调用 */
   onRunnerChange?: (run: ((script: string) => void) | null) => void;
+  /** 当前是否正在运行脚本（上层运行控件据此切换 运行 / 重新运行 + 停止） */
+  onRunningChange?: (running: boolean) => void;
+  /** 把停止当前运行的能力交给终端坞，供上层运行控件停止脚本 */
+  onStopChange?: (stop: (() => void) | null) => void;
 };
 
 export function TerminalPanel({
@@ -159,6 +163,8 @@ export function TerminalPanel({
   closable = true,
   onClose,
   onRunnerChange,
+  onRunningChange,
+  onStopChange,
 }: TerminalPanelProps) {
   const { t } = useTranslation();
   const tRef = useRef(t);
@@ -167,6 +173,10 @@ export function TerminalPanel({
     (run: ((script: string) => void) | null) => void
   >(() => {});
   onRunnerChangeRef.current = onRunnerChange ?? (() => {});
+  const onRunningChangeRef = useRef<(running: boolean) => void>(() => {});
+  onRunningChangeRef.current = onRunningChange ?? (() => {});
+  const onStopChangeRef = useRef<(stop: (() => void) | null) => void>(() => {});
+  onStopChangeRef.current = onStopChange ?? (() => {});
   const containerRef = useRef<HTMLDivElement>(null);
   const suggestRef = useRef<HTMLDivElement>(null);
   const positionSuggestRef = useRef<() => void>(() => {});
@@ -764,6 +774,7 @@ export function TerminalPanel({
       setRunningState(false);
     };
     stopRef.current = stopRunning;
+    onStopChangeRef.current(stopRunning);
 
     const onEvent = (event: { type: string; data: string | number }) => {
       if (disposed) return;
@@ -901,6 +912,10 @@ export function TerminalPanel({
           void ptyKill(id);
           return;
         }
+        if (created.manager && created.manager !== manager) {
+          manager = created.manager;
+          refreshScriptCommands();
+        }
         if (!desktop && !prompted) {
           prompted = true;
           printPrompt();
@@ -913,12 +928,18 @@ export function TerminalPanel({
         }
       });
 
+    let scriptNames: string[] = [];
+    const refreshScriptCommands = () => {
+      scriptCommands = scriptNames.map((name) => `${manager} run ${name}`);
+      if (line.trim() && (desktop ? !dirty : !busy)) {
+        updateSuggestions(computeSuggestions(line));
+      }
+    };
     void projectScripts(path)
       .then((list) => {
         if (disposed) return;
-        scriptCommands = list.flatMap((item) =>
-          item?.name ? [`npm run ${item.name}`] : [],
-        );
+        scriptNames = list.flatMap((item) => (item?.name ? [item.name] : []));
+        scriptCommands = scriptNames.map((name) => `${manager} run ${name}`);
         if (line.trim() && (desktop ? !dirty : !busy)) {
           updateSuggestions(computeSuggestions(line));
         }
@@ -934,6 +955,7 @@ export function TerminalPanel({
     return () => {
       disposed = true;
       onRunnerChangeRef.current(null);
+      onStopChangeRef.current(null);
       applySuggestionRef.current = () => {};
       focusRef.current = () => {};
       stopRef.current = () => {};
@@ -949,6 +971,12 @@ export function TerminalPanel({
   useEffect(() => {
     if (focused) focusRef.current();
   }, [focused]);
+
+  // 运行状态同步给上层（IDE 顶部运行控件）
+  useEffect(() => {
+    onRunningChangeRef.current(running);
+  }, [running]);
+  useEffect(() => () => onRunningChangeRef.current(false), []);
 
   useLayoutEffect(() => {
     if (!suggestions.length) return;

@@ -1521,5 +1521,10 @@
   "WebIde-Plugins-Custom-Soon": "预留",
   "WebIde-Plugins-Upload": "上传本地插件",
   "WebIde-Plugins-Upload-Hint": "支持 .zip 插件包，安装能力开发中",
-  "WebIde-Plugins-Upload-Soon": "已选择 {{name}}：自定义插件功能开发中，暂未生效"
+  "WebIde-Plugins-Upload-Soon": "已选择 {{name}}：自定义插件功能开发中，暂未生效",
+  "WebIde-Run-Configs": "运行配置",
+  "WebIde-Run-NoScripts": "package.json 中没有 scripts",
+  "WebIde-Run-Start": "启动",
+  "WebIde-Run-Restart": "重启",
+  "WebIde-Run-Stop": "停止"
 }

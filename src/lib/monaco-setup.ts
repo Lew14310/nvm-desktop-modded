@@ -155,7 +155,9 @@ function installWorkers() {
         case 'razor':
           return new HtmlWorker();
         case 'typescript':
+        case 'typescriptreact':
         case 'javascript':
+        case 'javascriptreact':
           return new TsWorker();
         default:
           return new EditorWorker();
@@ -171,6 +173,19 @@ function installVueLanguage() {
       extensions: ['.vue'],
       aliases: ['Vue', 'vue'],
     });
+  }
+  // 与 VS Code 一致：.tsx / .jsx 使用独立语言 id，语言服务器才会按 TSX / JSX 解析
+  for (const [id, extensions, aliases] of [
+    ['typescriptreact', ['.tsx'], ['TypeScript React', 'tsx']],
+    ['javascriptreact', ['.jsx'], ['JavaScript React', 'jsx']],
+  ] as const) {
+    if (!monaco.languages.getLanguages().some((item) => item.id === id)) {
+      monaco.languages.register({
+        id,
+        extensions: [...extensions],
+        aliases: [...aliases],
+      });
+    }
   }
   // 每次都重设：HMR 更新语法后已注册的 vue 语言也要拿到新规则
   monaco.languages.setMonarchTokensProvider('vue', vueLanguage);
@@ -408,8 +423,9 @@ export function setupMonaco(): Monaco {
   if (!initialized) {
     initialized = true;
     installWorkers();
-    installIdeLanguages();
+    // 先注册语言 id（含 vue / tsx / jsx），再挂 Monarch 分词与配置
     installVueLanguage();
+    installIdeLanguages();
     installTypeScript();
     installThemes();
     installIdeIntellisense();

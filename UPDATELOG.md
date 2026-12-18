@@ -1,5 +1,23 @@
 # 更新日志
 
+## v3.8.7
+
+修复打包版网页版 IDE 的类型检查与项目运行问题：补齐语言服务资源、区分 TSX/JSX 语言模式、支持真实项目脚本；新增仿 WebStorm 的右上角运行控件并强制暗黑模式。
+
+### 新增
+
+- 网页版 IDE 右上角新增运行控件：读取项目 `package.json` 的 scripts 下拉选择，支持一键启动 / 重启（先停止再启动）/ 停止，运行状态与输出反馈到项目终端，记住上次选择的脚本，图标使用 npm 品牌标志
+- 网页版 IDE 强制使用暗黑模式，移除设置中的编辑器配色切换
+
+### 修复
+
+- 修复打包版在网页 IDE 中打开项目报 `Cannot find module 'react' (2307)`、`Cannot find namespace 'JSX' (2503)`：打包时把 `typescript-language-server` 与 `ts-lsp` 语言服务及其依赖一并复制进应用资源
+- 修复 `.tsx` / `.jsx` 文件被当作普通 TS / JS 解析而报 `Cannot find name 'display' (2304)`、`Unreachable code detected (7027)`：改用 `typescriptreact` / `javascriptreact` 语言 id，并同步 Monaco 高亮、TextMate、格式化、ESLint、大纲、类型提示与 LSP 文档选择器
+- 修复在外部用 pnpm 安装依赖后，项目里执行 `pnpm run dev` 会重新下载依赖：终端禁用 pnpm 的运行前依赖校验与自动清理重装，运行控件与终端改为按 `packageManager` 字段和 lockfile 识别 pnpm / yarn / bun / npm
+- 修复打包版通过浏览器预览打开网页 IDE 时看不到项目文件和文件内容：`web_ide_*` 命令在打包版改为经桌面端预览桥执行真实命令
+- 修复独立 IDE 窗口（窗口开发）继承首页面板弹跳进场动画的问题
+- 修复打包版终端在部分场景下无法启动的问题
+
 ## v3.8.6
 
 完善网页版 IDE 的编辑体验与窗口形态：内置行内错误提示、彩色注释、缩进彩虹、路径补全、标签自动闭合重命名与 Git 行内 blame 插件；新增独立的无边框 IDE 窗口与自绘窗口控制按钮，终端胶囊可自由拖动；同时修复打包版终端连接失败与查找替换界面全英文。

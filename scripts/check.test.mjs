@@ -181,3 +181,46 @@ test('cross-compilation cannot reuse an unidentified binary from another archite
     'linux arm64',
   );
 });
+
+test('bundles the TypeScript language server into resources for packaged builds', async (t) => {
+  const f = await fixture(t);
+  const cli = path.join(
+    f.dir,
+    'node_modules/typescript-language-server/lib/cli.mjs',
+  );
+  const tsserver = path.join(f.dir, 'node_modules/ts-lsp/lib/tsserver.js');
+  await mkdir(path.dirname(cli), { recursive: true });
+  await mkdir(path.dirname(tsserver), { recursive: true });
+  await writeFile(cli, 'cli fixture');
+  await writeFile(tsserver, 'tsserver fixture');
+
+  await f.run('x86_64-pc-windows-msvc', windowsResponses(stable, 'x64', 'x64'));
+  assert.equal(
+    await readFile(
+      path.join(
+        f.resourceDir,
+        'node_modules/typescript-language-server/lib/cli.mjs',
+      ),
+      'utf8',
+    ),
+    'cli fixture',
+  );
+  assert.equal(
+    await readFile(
+      path.join(f.resourceDir, 'node_modules/ts-lsp/lib/tsserver.js'),
+      'utf8',
+    ),
+    'tsserver fixture',
+  );
+
+  // 缓存命中（不再下载）时也要刷新语言服务副本
+  await writeFile(tsserver, 'updated tsserver fixture');
+  await f.run('x86_64-pc-windows-msvc', {});
+  assert.equal(
+    await readFile(
+      path.join(f.resourceDir, 'node_modules/ts-lsp/lib/tsserver.js'),
+      'utf8',
+    ),
+    'updated tsserver fixture',
+  );
+});

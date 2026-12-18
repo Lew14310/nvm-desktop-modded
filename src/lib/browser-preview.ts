@@ -379,7 +379,17 @@ export async function installBrowserPreview() {
       if (SILENT.has(command)) return null;
 
       if (command.startsWith('web_ide_')) {
-        return webIdeDevRequest(command, payload);
+        // dev 走 Vite 预览中间件直接读写磁盘；打包版内置首页服务没有这些路由，
+        // 改经桌面端窗口桥执行真实的 Rust web_ide_* 命令，与桌面端行为一致
+        if (import.meta.env.DEV) {
+          return webIdeDevRequest(command, payload);
+        }
+        const result = await bridgeInvoke(command, payload);
+        if (!result.online) {
+          throw `浏览器预览需要桌面应用在运行：请先打开 NVM Desktop 并保持运行，再刷新重试（${command}）`;
+        }
+        if (result.ok) return result.data;
+        throw result.error;
       }
 
       const result = await bridgeInvoke(command, payload);

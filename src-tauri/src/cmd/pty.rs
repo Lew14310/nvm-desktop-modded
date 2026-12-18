@@ -81,6 +81,10 @@ async fn spawn(
     cmd.cwd(&dir);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    // pnpm 11+ 默认在 run 前校验 node_modules，外部用别的 pnpm 装的依赖会被判定漂移并整库重装；
+    // 终端里的脚本执行只跑脚本，不再自动 install（pnpm 11+ 读取 pnpm_config_* 前缀）。
+    cmd.env("pnpm_config_verify_deps_before_run", "false");
+    cmd.env("pnpm_config_confirm_modules_purge", "false");
     if let Some(path) = search_path(&cwd).await {
         cmd.env("PATH", path);
     }

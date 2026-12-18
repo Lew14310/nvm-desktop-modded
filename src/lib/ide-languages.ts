@@ -145,6 +145,8 @@ function withJsxHighlighting(base: LanguageDefinition): LanguageDefinition {
 const DEFINITIONS: [languageId: string, definition: LanguageDefinition][] = [
   ['typescript', withJsxHighlighting(typescript)],
   ['javascript', withJsxHighlighting(javascript)],
+  ['typescriptreact', withJsxHighlighting(typescript)],
+  ['javascriptreact', withJsxHighlighting(javascript)],
   ['css', css],
   ['scss', scss],
   ['less', less],

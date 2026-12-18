@@ -17,7 +17,9 @@ type ParserId =
 
 const PARSER_BY_LANGUAGE: Record<string, ParserId> = {
   javascript: 'babel',
+  javascriptreact: 'babel',
   typescript: 'typescript',
+  typescriptreact: 'typescript',
   json: 'json',
   jsonc: 'json',
   json5: 'json',

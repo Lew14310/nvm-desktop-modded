@@ -8,7 +8,13 @@ import * as monaco from 'monaco-editor';
 import { vueBlockRanges } from './vue-sfc-context';
 
 const OWNER = 'eslint';
-const LANGUAGES = new Set(['javascript', 'typescript', 'vue']);
+const LANGUAGES = new Set([
+  'javascript',
+  'typescript',
+  'javascriptreact',
+  'typescriptreact',
+  'vue',
+]);
 const DEBOUNCE_MS = 450;
 
 type RuleHit = {

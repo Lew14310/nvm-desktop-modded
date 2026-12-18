@@ -63,6 +63,12 @@ function isDesktopRuntime() {
 export function usePanelMotion() {
   useEffect(() => {
     if (!isDesktopRuntime()) return;
+    // 独立 IDE 窗口（web-ide-*）不继承软件首页的面板弹跳进场动画
+    try {
+      if (getCurrentWindow().label.startsWith('web-ide-')) return;
+    } catch {
+      /* 拿不到窗口标签就按普通窗口处理 */
+    }
     let timer = 0;
     let disposed = false;
     const unlistens: Array<() => void> = [];

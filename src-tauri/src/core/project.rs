@@ -477,9 +477,35 @@ pub async fn project_scripts(path: String) -> Result<Vec<ProjectScript>> {
     Ok(list)
 }
 
-/// 项目启动脚本统一走 npm，不按 lockfile 切换 pnpm / yarn / bun。
-pub(crate) fn package_manager(_dir: &Path) -> &'static str {
-    "npm"
+/// 按 packageManager 字段 / lockfile 判断项目使用的包管理器，供运行控件与终端输入脚本命令
+pub(crate) fn package_manager(dir: &Path) -> &'static str {
+    if let Ok(raw) = std::fs::read_to_string(dir.join("package.json")) {
+        if let Ok(pkg) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(name) = pkg
+                .get("packageManager")
+                .and_then(|value| value.as_str())
+                .and_then(|value| value.split_once('@').map(|(name, _)| name))
+            {
+                match name {
+                    "pnpm" => return "pnpm",
+                    "yarn" => return "yarn",
+                    "bun" => return "bun",
+                    "npm" => return "npm",
+                    _ => {}
+                }
+            }
+        }
+    }
+    let has = |file: &str| dir.join(file).is_file();
+    if has("pnpm-lock.yaml") {
+        "pnpm"
+    } else if has("yarn.lock") {
+        "yarn"
+    } else if has("bun.lockb") || has("bun.lock") {
+        "bun"
+    } else {
+        "npm"
+    }
 }
 
 /// Open a terminal at the project root, optionally running one `package.json`

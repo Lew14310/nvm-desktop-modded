@@ -77,9 +77,9 @@ describe('relativeTo', () => {
 
 describe('languageForPath', () => {
   it('识别常见前端文件', () => {
-    expect(languageForPath('/a/App.tsx')).toBe('typescript');
+    expect(languageForPath('/a/App.tsx')).toBe('typescriptreact');
     expect(languageForPath('/a/main.ts')).toBe('typescript');
-    expect(languageForPath('/a/index.jsx')).toBe('javascript');
+    expect(languageForPath('/a/index.jsx')).toBe('javascriptreact');
     expect(languageForPath('/a/App.vue')).toBe('vue');
     expect(languageForPath('/a/style.scss')).toBe('scss');
     expect(languageForPath('/a/index.html')).toBe('html');

@@ -266,7 +266,9 @@ export function extractOutlineSymbols(
   } else if (
     JS_LIKE.has(language) ||
     language === 'typescript' ||
-    language === 'javascript'
+    language === 'javascript' ||
+    language === 'typescriptreact' ||
+    language === 'javascriptreact'
   ) {
     symbols = [];
     lines.forEach((line, index) => {

@@ -57,11 +57,11 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   ts: 'typescript',
   mts: 'typescript',
   cts: 'typescript',
-  tsx: 'typescript',
+  tsx: 'typescriptreact',
   js: 'javascript',
   mjs: 'javascript',
   cjs: 'javascript',
-  jsx: 'javascript',
+  jsx: 'javascriptreact',
   json: 'json',
   jsonc: 'json',
   json5: 'json',
@@ -266,8 +266,12 @@ export function languageLabel(language: string): string {
   switch (language) {
     case 'typescript':
       return 'TypeScript';
+    case 'typescriptreact':
+      return 'TypeScript JSX';
     case 'javascript':
       return 'JavaScript';
+    case 'javascriptreact':
+      return 'JavaScript JSX';
     case 'plaintext':
       return 'Plain Text';
     case 'vue':

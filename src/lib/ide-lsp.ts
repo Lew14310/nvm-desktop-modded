@@ -409,7 +409,9 @@ export async function connectIdeLsp(
       clientOptions: {
         documentSelector: [
           { language: 'typescript', scheme: 'file' },
+          { language: 'typescriptreact', scheme: 'file' },
           { language: 'javascript', scheme: 'file' },
+          { language: 'javascriptreact', scheme: 'file' },
         ],
         workspaceFolder: {
           uri: rootUri,

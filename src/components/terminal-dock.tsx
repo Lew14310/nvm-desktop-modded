@@ -76,7 +76,19 @@ type TerminalDockStateValue = TerminalDockContextValue & {
   openLocalTerminal: () => void;
   setCollapsed: (next: boolean) => void;
   registerRunner: (id: string, run: ((script: string) => void) | null) => void;
+  /** 网页 IDE 顶部运行控件：跑项目脚本（复用/创建该项目终端） */
+  runProjectScript: (path: string, name: string, script: string) => void;
+  /** 停止某项目正在跑的脚本（发 Ctrl+C） */
+  stopProjectScript: (path: string) => void;
+  /** 正在运行脚本的项目路径集合（按项目终端标签聚合） */
+  runningProjectPaths: ReadonlySet<string>;
+  /** 面板把停止当前运行的回调交给坞（内部接线） */
+  registerStopper: (id: string, stop: (() => void) | null) => void;
+  /** 面板把运行状态同步给坞（内部接线） */
+  markRunning: (id: string, running: boolean) => void;
 };
+
+const EMPTY_RUNNING_PATHS: ReadonlySet<string> = new Set();
 
 const TerminalDockStateContext = createContext<TerminalDockStateValue | null>(
   null,
@@ -92,6 +104,9 @@ export function useTerminalDockLayout() {
     collapsed: state?.collapsed ?? true,
     termHeight: state?.termHeight ?? 0,
     setCollapsed: state?.setCollapsed,
+    runProjectScript: state?.runProjectScript,
+    stopProjectScript: state?.stopProjectScript,
+    runningProjectPaths: state?.runningProjectPaths ?? EMPTY_RUNNING_PATHS,
   };
 }
 
@@ -219,6 +234,8 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
   }, []);
   const runnersRef = useRef(new Map<string, (script: string) => void>());
   const pendingRunsRef = useRef(new Map<string, string>());
+  const stoppersRef = useRef(new Map<string, () => void>());
+  const [runningTabs, setRunningTabs] = useState<Record<string, boolean>>({});
   const tabsRef = useRef<TerminalTab[]>([]);
   // 标签增删同步写入 ref：连续快速点击时每次都能基于最新列表判断，不会重复建标签
   const updateTabs = useCallback(
@@ -246,6 +263,26 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const registerStopper = useCallback(
+    (id: string, stop: (() => void) | null) => {
+      if (!stop) stoppersRef.current.delete(id);
+      else stoppersRef.current.set(id, stop);
+    },
+    [],
+  );
+
+  const markRunning = useCallback((id: string, running: boolean) => {
+    setRunningTabs((previous) => {
+      if (Boolean(previous[id]) === running) return previous;
+      if (!running) {
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      }
+      return { ...previous, [id]: true };
+    });
+  }, []);
 
   useEffect(() => {
     const stopAll = () => {
@@ -346,6 +383,13 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
       const index = current.findIndex((tab) => tab.id === id);
       runnersRef.current.delete(id);
       pendingRunsRef.current.delete(id);
+      stoppersRef.current.delete(id);
+      setRunningTabs((previous) => {
+        if (!(id in previous)) return previous;
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
       const next = current.filter((tab) => tab.id !== id);
       updateTabs(() => next);
       setActiveId((currentActive) =>
@@ -358,6 +402,28 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
     },
     [updateTabs],
   );
+
+  const runProjectScript = useCallback(
+    (path: string, name: string, script: string) => {
+      openTerminal({ path, name, script });
+    },
+    [openTerminal],
+  );
+
+  const stopProjectScript = useCallback((path: string) => {
+    const tab = tabsRef.current.find((item) => item.key === `project:${path}`);
+    if (tab) stoppersRef.current.get(tab.id)?.();
+  }, []);
+
+  const runningProjectPaths = useMemo(() => {
+    const paths = new Set<string>();
+    for (const tab of tabs) {
+      if (tab.key.startsWith('project:') && runningTabs[tab.id]) {
+        paths.add(tab.path);
+      }
+    }
+    return paths;
+  }, [tabs, runningTabs]);
 
   const value = useMemo(
     () => ({ openTerminal, lockProject }),
@@ -380,6 +446,11 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
       closeTab,
       setCollapsed,
       registerRunner,
+      registerStopper,
+      markRunning,
+      runProjectScript,
+      stopProjectScript,
+      runningProjectPaths,
     }),
     [
       openTerminal,
@@ -395,6 +466,11 @@ export function TerminalDockProvider({ children }: { children: ReactNode }) {
       closeTab,
       setCollapsed,
       registerRunner,
+      registerStopper,
+      markRunning,
+      runProjectScript,
+      stopProjectScript,
+      runningProjectPaths,
     ],
   );
 
@@ -431,6 +507,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
     openLocalTerminal,
     setCollapsed,
     registerRunner,
+    registerStopper,
+    markRunning,
   } = state;
 
   // 锁定项目时只显示该项目的终端标签：其它终端仍挂在后台继续跑，只是隐藏且不可切换
@@ -1068,6 +1146,8 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
                   closable={!tab.persistent}
                   onClose={() => closeTab(tab.id)}
                   onRunnerChange={(run) => registerRunner(tab.id, run)}
+                  onRunningChange={(running) => markRunning(tab.id, running)}
+                  onStopChange={(stop) => registerStopper(tab.id, stop)}
                 />
               ))}
           </div>

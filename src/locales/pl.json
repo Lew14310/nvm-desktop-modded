@@ -1521,5 +1521,10 @@
   "WebIde-Plugins-Custom-Soon": "Wkrótce",
   "WebIde-Plugins-Upload": "Prześlij lokalną wtyczkę",
   "WebIde-Plugins-Upload-Hint": "Obsługuje pakiety .zip; instalacja jest w budowie",
-  "WebIde-Plugins-Upload-Soon": "Wybrano {{name}}: własne wtyczki są w budowie i jeszcze nie działają"
+  "WebIde-Plugins-Upload-Soon": "Wybrano {{name}}: własne wtyczki są w budowie i jeszcze nie działają",
+  "WebIde-Run-Configs": "Konfiguracje uruchamiania",
+  "WebIde-Run-NoScripts": "Brak skryptów w package.json",
+  "WebIde-Run-Start": "Uruchom",
+  "WebIde-Run-Restart": "Uruchom ponownie",
+  "WebIde-Run-Stop": "Zatrzymaj"
 }

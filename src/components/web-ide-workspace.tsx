@@ -10,6 +10,7 @@ import {
   Braces,
   Boxes,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   CircleAlert,
@@ -44,6 +45,7 @@ import {
   PanelBottom,
   PanelRight,
   Pencil,
+  Play,
   Plus,
   Puzzle,
   Radio,
@@ -117,7 +119,6 @@ import {
   ideThemeName,
   setupMonaco,
 } from '@/lib/monaco-setup';
-import { isDarkTheme } from '@/lib/theme-transition';
 import { cn } from '@/lib/utils';
 import {
   baseName,
@@ -150,11 +151,9 @@ import {
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
   EDITOR_TAB_SIZES,
-  EDITOR_THEME_MODES,
   editorOptionsForPrefs,
   isDefaultEditorPrefs,
   normalizeEditorPrefs,
-  prefDark,
   readEditorPrefs,
   writeEditorPrefs,
   type EditorPrefs,
@@ -169,6 +168,7 @@ import {
   type IdeSession,
 } from '@/lib/web-ide-session';
 import {
+  projectScripts,
   webIdeCopy,
   webIdeCreate,
   webIdeDelete,
@@ -1139,6 +1139,236 @@ function SettingRange({
   );
 }
 
+const IDE_RUN_SCRIPT_KEY = 'nvmd.ide.runScript';
+
+function readRunScript(root: string): string {
+  try {
+    const raw = window.localStorage.getItem(IDE_RUN_SCRIPT_KEY);
+    if (!raw) return '';
+    const map: unknown = JSON.parse(raw);
+    if (map && typeof map === 'object') {
+      const value = (map as Record<string, unknown>)[root];
+      if (typeof value === 'string') return value;
+    }
+  } catch {
+    /* 隐私模式 / 坏数据按未选择处理 */
+  }
+  return '';
+}
+
+function writeRunScript(root: string, name: string) {
+  try {
+    const raw = window.localStorage.getItem(IDE_RUN_SCRIPT_KEY);
+    let map: Record<string, string> = {};
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          map = parsed as Record<string, string>;
+        }
+      } catch {
+        map = {};
+      }
+    }
+    map[root] = name;
+    window.localStorage.setItem(IDE_RUN_SCRIPT_KEY, JSON.stringify(map));
+  } catch {
+    /* 忽略持久化失败 */
+  }
+}
+
+/** npm 品牌图标（红底方块 + 白色 “n”），与 WebStorm npm 运行配置一致 */
+function NpmBrandGlyph() {
+  return (
+    <svg viewBox='0 0 24 24' aria-hidden='true' focusable='false'>
+      <rect x='0' y='0' width='24' height='24' rx='2.4' fill='#cb3837' />
+      <path
+        d='M5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z'
+        fill='#fff'
+      />
+    </svg>
+  );
+}
+
+/**
+ * 右上角运行控件（仿 WebStorm）：列出 package.json 的 scripts，
+ * 空闲时显示绿色启动按钮，运行中切换为重启 + 停止；命令统一在项目终端里执行。
+ */
+function IdeRunControl({ root }: { root: string }) {
+  const { t } = useTranslation();
+  const { runProjectScript, stopProjectScript, runningProjectPaths } =
+    useTerminalDockLayout();
+  const [scriptData, setScriptData] = useState<{
+    root: string;
+    items: Nvmd.ProjectScript[];
+  } | null>(null);
+  const [pickedState, setPickedState] = useState(() => ({
+    root,
+    name: readRunScript(root),
+  }));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const running = runningProjectPaths.has(root);
+  // root 变化时不必同步 setState：读当前 root 对应的缓存，未命中再读 localStorage
+  const scripts = scriptData?.root === root ? scriptData.items : [];
+  const picked =
+    pickedState.root === root ? pickedState.name : readRunScript(root);
+
+  useEffect(() => {
+    let alive = true;
+    void projectScripts(root)
+      .then((items) => {
+        if (alive) {
+          setScriptData({
+            root,
+            items: Array.isArray(items) ? items : [],
+          });
+        }
+      })
+      .catch(() => {
+        if (alive) setScriptData({ root, items: [] });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [root]);
+
+  // 记住的选择失效（脚本被删）时回退到第一条
+  const active =
+    scripts.find((item) => item.name === picked) ?? scripts[0] ?? null;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const launch = () => {
+    if (!active || !runProjectScript) return;
+    runProjectScript(root, baseName(root), active.name);
+  };
+
+  const stop = () => {
+    stopProjectScript?.(root);
+  };
+
+  return (
+    <div className='nvmd-ide-run' ref={wrapRef}>
+      <div className='nvmd-ide-run-pick-wrap'>
+        <button
+          type='button'
+          className={cn('nvmd-ide-run-pick', menuOpen && 'is-open')}
+          title={
+            active
+              ? `${active.name} · ${active.script}`
+              : t('WebIde-Run-NoScripts')
+          }
+          aria-label={t('WebIde-Run-Configs')}
+          aria-haspopup='listbox'
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          <span
+            className={cn('nvmd-ide-run-glyph', running && 'is-running')}
+            aria-hidden='true'
+          >
+            <NpmBrandGlyph />
+          </span>
+          <span className='nvmd-ide-run-name'>
+            {active?.name ?? t('WebIde-Run-NoScripts')}
+          </span>
+          <ChevronDown aria-hidden='true' />
+        </button>
+        {menuOpen && (
+          <div
+            className='nvmd-ide-run-menu'
+            role='listbox'
+            aria-label={t('WebIde-Run-Configs')}
+          >
+            {scripts.length ? (
+              scripts.map((item) => {
+                const selected = item.name === active?.name;
+                return (
+                  <button
+                    key={item.name}
+                    type='button'
+                    role='option'
+                    aria-selected={selected}
+                    className={cn(
+                      'nvmd-ide-run-item',
+                      selected && 'is-selected',
+                    )}
+                    title={item.script}
+                    onClick={() => {
+                      setPickedState({ root, name: item.name });
+                      writeRunScript(root, item.name);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <span className='nvmd-ide-run-item-head'>
+                      <Play aria-hidden='true' />
+                      <span className='nvmd-ide-run-item-name'>
+                        {item.name}
+                      </span>
+                    </span>
+                    <span className='nvmd-ide-run-item-cmd'>{item.script}</span>
+                  </button>
+                );
+              })
+            ) : (
+              <p className='nvmd-ide-run-empty'>{t('WebIde-Run-NoScripts')}</p>
+            )}
+          </div>
+        )}
+      </div>
+      {running ? (
+        <>
+          <button
+            type='button'
+            className='nvmd-ide-run-btn is-restart'
+            title={t('WebIde-Run-Restart')}
+            aria-label={t('WebIde-Run-Restart')}
+            disabled={!active}
+            onClick={launch}
+          >
+            <RefreshCw aria-hidden='true' />
+          </button>
+          <button
+            type='button'
+            className='nvmd-ide-run-btn is-stop'
+            title={t('WebIde-Run-Stop')}
+            aria-label={t('WebIde-Run-Stop')}
+            onClick={stop}
+          >
+            <Square aria-hidden='true' />
+          </button>
+        </>
+      ) : (
+        <button
+          type='button'
+          className='nvmd-ide-run-btn is-start'
+          title={t('WebIde-Run-Start')}
+          aria-label={t('WebIde-Run-Start')}
+          disabled={!active}
+          onClick={launch}
+        >
+          <Play aria-hidden='true' />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function WebIdeWorkspace({ root }: { root: string }) {
   const { t } = useTranslation();
   const { collapsed, setCollapsed } = useTerminalDockLayout();
@@ -1175,7 +1405,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
-  const [dark, setDark] = useState(() => isDarkTheme());
   const [activity, setActivity] = useState<ActivityId>('explorer');
   const [editorPrefs, setEditorPrefs] = useState<EditorPrefs>(readEditorPrefs);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -1945,18 +2174,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     loadDirRef.current = loadDir;
   }, [loadDir]);
 
-  // 跟随后端 / 界面主题切换：观察 html 的 class 与 data-theme
-  useEffect(() => {
-    const target = document.documentElement;
-    const sync = () => setDark(isDarkTheme());
-    const observer = new MutationObserver(sync);
-    observer.observe(target, {
-      attributes: true,
-      attributeFilter: ['class', 'data-theme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-
   useEffect(() => {
     tabsRef.current = tabs;
   }, [tabs]);
@@ -2019,7 +2236,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       ...IDE_EDITOR_OPTIONS,
       ...editorOptionsForPrefs(editorPrefsRef.current),
       model: placeholder,
-      theme: ideThemeName(prefDark(editorPrefsRef.current, isDarkTheme())),
+      theme: ideThemeName(true),
     });
     editorRef.current = editor;
     // Error Lens / Better Comments / Indent Rainbow / Git Blame / Auto Close Tag
@@ -2055,14 +2272,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     };
   }, []);
 
-  // 编辑器全局主题跟随设置（跟随界面 / 深色 / 浅色）
+  // 编辑器全局主题：开发模式固定暗色，不跟随界面 / 系统主题切换
   useEffect(() => {
     const monaco = setupMonaco();
-    const darkNow = prefDark(editorPrefsRef.current, dark);
-    monaco.editor.setTheme(ideThemeName(darkNow));
+    monaco.editor.setTheme(ideThemeName(true));
     // 右键菜单等浮层在 Shadow DOM 里，需要把 --vscode-* 变量补进它的 shadowRoot
-    applyIdeShadowTheme(darkNow);
-    // 浮层宿主可能晚于主题切换才挂载：新出现时再补一次变量
+    applyIdeShadowTheme(true);
+    // 浮层宿主可能晚于主题挂载：新出现时再补一次变量
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
@@ -2071,7 +2287,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             (node.matches('.shadow-root-host') ||
               Boolean(node.querySelector('.shadow-root-host')))
           ) {
-            applyIdeShadowTheme(darkNow);
+            applyIdeShadowTheme(true);
             return;
           }
         }
@@ -2079,7 +2295,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [dark, editorPrefs.themeMode]);
+  }, []);
 
   // 编辑器设置变化：同步到主编辑器 / 拆分编辑器 / 已打开的 model（缩进宽度属于 model 选项），并落 localStorage
   useEffect(() => {
@@ -2158,7 +2374,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         ...IDE_EDITOR_OPTIONS,
         ...editorOptionsForPrefs(editorPrefsRef.current),
         model: placeholderRef.current,
-        theme: ideThemeName(prefDark(editorPrefsRef.current, isDarkTheme())),
+        theme: ideThemeName(true),
       });
       splitEditorRef.current = editor;
       attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
@@ -4483,7 +4699,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       scrollBeyondLastLine: false,
       fontSize: editorPrefsRef.current.fontSize,
       lineHeight: editorPrefsRef.current.lineHeight,
-      theme: ideThemeName(prefDark(editorPrefsRef.current, isDarkTheme())),
+      theme: ideThemeName(true),
     });
     editor.setModel({ original, modified });
     return () => {
@@ -5411,34 +5627,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         updateEditorPrefs('formatOnSave', next)
                       }
                     />
-                    <div
-                      className='nvmd-ide-setting'
-                      title={t('WebIde-Settings-Theme-Hint')}
-                    >
-                      <span className='nvmd-ide-setting-label'>
-                        {t('WebIde-Settings-Theme')}
-                      </span>
-                      <div
-                        className='nvmd-ide-segment'
-                        role='group'
-                        aria-label={t('WebIde-Settings-Theme')}
-                      >
-                        {EDITOR_THEME_MODES.map((mode) => (
-                          <button
-                            key={mode}
-                            type='button'
-                            className={cn(
-                              'nvmd-ide-segment-btn',
-                              editorPrefs.themeMode === mode && 'is-active',
-                            )}
-                            aria-pressed={editorPrefs.themeMode === mode}
-                            onClick={() => updateEditorPrefs('themeMode', mode)}
-                          >
-                            {t(`WebIde-Settings-Theme-${mode}`)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
                     <SettingToggle
                       label={t('WebIde-Settings-TabWrap')}
                       hint={t('WebIde-Settings-TabWrap-Hint')}
@@ -5958,6 +6146,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   })}
                 </div>
                 <div className='nvmd-ide-tabbar-actions'>
+                  <IdeRunControl root={root} />
                   <button
                     type='button'
                     className='nvmd-ide-icon-btn'

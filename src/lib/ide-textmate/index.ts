@@ -30,6 +30,8 @@ const LANGUAGE_SCOPES = new Map<string, string>([
   // .tsx / .jsx 共用 typescript / javascript 语言 id，直接用 React 语法（兼容纯 TS/JS + JSX）
   ['typescript', 'source.tsx'],
   ['javascript', 'source.js.jsx'],
+  ['typescriptreact', 'source.tsx'],
+  ['javascriptreact', 'source.js.jsx'],
   ['vue', 'text.html.vue'],
   ['css', 'source.css'],
   ['scss', 'source.css.scss'],

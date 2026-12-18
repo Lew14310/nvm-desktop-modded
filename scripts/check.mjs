@@ -138,6 +138,23 @@ async function downlloadEnvPath(targetPath) {
   console.log(`[INFO]: "envpath.exe" move finished`);
 }
 
+/// 网页 IDE 的 TS 语言服务：打包版从 resources/node_modules 查找这两个包，
+/// pnpm 的 node_modules 是符号链接，必须解引用复制成真实目录
+const LSP_PACKAGES = ['typescript-language-server', 'ts-lsp'];
+
+async function copyLspPackages(resDir) {
+  const nodeModules = path.join(cwd, 'node_modules');
+  for (const name of LSP_PACKAGES) {
+    const source = path.join(nodeModules, name);
+    if (!(await fs.pathExists(source))) continue;
+    const real = await fs.realpath(source);
+    const target = path.join(resDir, 'node_modules', name);
+    await fs.remove(target);
+    await fs.copy(real, target, { dereference: true });
+    console.log(`[INFO]: bundled language server "${name}"`);
+  }
+}
+
 async function run() {
   const ext = platform === 'win32' ? '.exe' : '';
   const file = `nvmd${ext}`;
@@ -146,6 +163,8 @@ async function run() {
   const targetPath = path.join(resDir, file);
   /// make sure the 'src-tauri/resources` directory exists
   await fs.mkdirp(resDir);
+  // 缓存命中也要刷新语言服务：pnpm 升级后旧副本会留在 resources 里
+  await copyLspPackages(resDir);
   const manifestPath = path.join(resDir, 'runtime-manifest.json');
   const previousManifest = await fs.readJson(manifestPath).catch(() => null);
   const nativeCache = !target && !process.env.NVMD_RELEASE_URL;
