@@ -8,6 +8,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Atom,
+  BookOpen,
   Bookmark,
   Braces,
   Boxes,
@@ -95,6 +96,7 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
 import { IdeImageView } from '@/components/ide-image-view';
+import { IdeManualDialog } from '@/components/ide-manual-dialog';
 import { IdeMarkdownCodeBlock } from '@/components/ide-markdown-code-block';
 import { IdeMarkdownImage } from '@/components/ide-markdown-image';
 import { IdeUptime } from '@/components/ide-uptime';
@@ -1608,6 +1610,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [quickFiles, setQuickFiles] = useState<string[] | null>(null);
   const [quickLoading, setQuickLoading] = useState(false);
   const [shortcutHelp, setShortcutHelp] = useState(false);
+  // 右上角功能手册弹窗
+  const [manualOpen, setManualOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   // 当前激活文件的文本（防抖后更新），供 Markdown / HTML 预览、大纲、面包屑使用
   const [activeText, setActiveText] = useState('');
@@ -2120,6 +2124,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const openSymbolPalette = useCallback(() => {
     setShortcutHelp(false);
+    setManualOpen(false);
     setPalette({ mode: 'symbols', query: '', index: 0 });
     void ensureWorkspaceSymbols().then(() => {
       setPalette((previous) =>
@@ -5454,9 +5459,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const openPalette = (mode: 'files' | 'commands') => {
     setShortcutHelp(false);
+    setManualOpen(false);
     setPalette({ mode, query: '', index: 0 });
     if (mode === 'files') void collectQuickFiles();
   };
+
+  const openManual = () => {
+    setShortcutHelp(false);
+    setPalette(null);
+    setManualOpen(true);
+  };
+
+  const closeManual = useCallback(() => setManualOpen(false), []);
 
   const closePalette = () => setPalette(null);
 
@@ -5643,6 +5657,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       if (event.key === 'F1') {
         event.preventDefault();
         event.stopPropagation();
+        setShortcutHelp(false);
+        setManualOpen(false);
         setPalette({ mode: 'commands', query: '', index: 0 });
         return;
       }
@@ -5656,6 +5672,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         event.preventDefault();
         event.stopPropagation();
         setShortcutHelp(false);
+        setManualOpen(false);
         setPalette({
           mode: event.shiftKey ? 'commands' : 'files',
           query: '',
@@ -6242,6 +6259,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       id: 'shortcuts',
       label: t('WebIde-Cmd-Shortcuts'),
       run: () => setShortcutHelp(true),
+    },
+    {
+      id: 'manual',
+      label: t('WebIde-Cmd-Manual'),
+      run: openManual,
     },
     {
       id: 'new-file',
@@ -7646,6 +7668,15 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     onClick={() => setShortcutHelp(true)}
                   >
                     <Keyboard aria-hidden='true' />
+                  </button>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn nvmd-ide-manual-btn'
+                    title={t('WebIde-Manual-Title')}
+                    aria-label={t('WebIde-Manual-Title')}
+                    onClick={openManual}
+                  >
+                    <BookOpen aria-hidden='true' />
                   </button>
                   {activeTab && previewable && (
                     <button
@@ -9394,6 +9425,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           </div>
         </div>
       )}
+
+      {manualOpen && <IdeManualDialog onClose={closeManual} />}
 
       {shortcutHelp && (
         <div
