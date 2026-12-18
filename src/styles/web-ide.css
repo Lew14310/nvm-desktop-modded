@@ -4706,13 +4706,17 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 
 .nvmd-ide-rail {
   transform-origin: left center;
-  animation: nvmd-ide-enter-rail 0.52s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  /* 用 backwards 而不是 both：both 会让动画结束后仍保留 transform 动画填充，
+     Chromium 视其仍为包含块，Monaco 的 fixed 浮层（取色器/hover）会相对它偏移 */
+  animation: nvmd-ide-enter-rail 0.52s cubic-bezier(0.22, 0.61, 0.36, 1)
+    backwards;
 }
 
 /* 活动栏图标与竖排文字逐个弹出 */
 .nvmd-ide-rail-btn > svg,
 .nvmd-ide-rail-btn > .nvmd-ide-rail-text {
-  animation: nvmd-ide-enter-pop 0.36s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation: nvmd-ide-enter-pop 0.36s cubic-bezier(0.22, 0.61, 0.36, 1)
+    backwards;
 }
 
 .nvmd-ide-rail-btn:nth-child(1) > * {
@@ -4743,18 +4747,18 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-side {
   transform-origin: left center;
   animation: nvmd-ide-enter-side 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) 0.04s
-    both;
+    backwards;
 }
 
 .nvmd-ide-main {
   transform-origin: 50% 100%;
   animation: nvmd-ide-enter-main 0.68s cubic-bezier(0.22, 0.61, 0.36, 1) 0.08s
-    both;
+    backwards;
 }
 
 .nvmd-ide-status {
   animation: nvmd-ide-enter-main 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) 0.18s
-    both;
+    backwards;
 }
 
 /* 整屏斜向流光：青绿 → 天蓝 → 紫一次扫过，结束后隐藏，不挡任何交互。
