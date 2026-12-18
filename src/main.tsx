@@ -8,6 +8,8 @@ import '@fontsource/maple-mono/400-italic.css';
 import '@fontsource/maple-mono/700.css';
 
 import '@/services/i18n';
+// 必须在 Monaco 模块求值前写入全局 NLS 消息表，让查找/替换等内置界面跟随中文
+import '@/lib/monaco-nls';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

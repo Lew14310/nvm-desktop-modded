@@ -43,11 +43,13 @@ import { CSS } from '@dnd-kit/utilities';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import dayjs from 'dayjs';
 import {
+  AppWindow,
   Check,
   Code2,
   Copy,
   Folder,
   FolderPlus,
+  Globe2,
   GripVertical,
   LoaderCircle,
   Pencil,
@@ -58,8 +60,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLoaderData } from 'react-router';
 import { toast } from 'sonner';
 
+import { cn } from '@/lib/utils';
 import { getCurrent } from '@/services/api';
-import { openWebIdePage } from '@/services/web-ide-window';
+import {
+  openWebIdeInBrowser,
+  openWebIdeInWindow,
+} from '@/services/web-ide-window';
 import { useAppContext } from '@/app-context';
 import {
   addProjects,
@@ -110,7 +116,8 @@ function ProjectCard({
   onRename,
   onOpenDir,
   onOpenVSCode,
-  onOpenWebIde,
+  onOpenWebIdeBrowser,
+  onOpenWebIdeWindow,
   onOpenWebStorm,
   onOpenTerminal,
   onRemove,
@@ -123,7 +130,8 @@ function ProjectCard({
   onRename: (alias: string) => void;
   onOpenDir: () => void;
   onOpenVSCode: () => void;
-  onOpenWebIde: () => void;
+  onOpenWebIdeBrowser: () => void;
+  onOpenWebIdeWindow: () => void;
   onOpenWebStorm: () => void;
   onOpenTerminal: (script?: string) => void;
   onRemove: () => Promise<void>;
@@ -329,7 +337,7 @@ function ProjectCard({
           title={t('WebIde-Open')}
           aria-label={t('WebIde-Open')}
           className='size-6 shrink-0 text-muted-foreground hover:bg-background/70'
-          onClick={onOpenWebIde}
+          onClick={onOpenWebIdeWindow}
         >
           <Code2 className='size-3.5' />
         </Button>
@@ -351,92 +359,111 @@ function ProjectCard({
         </Tooltip>
       </div>
 
-      <div className='mt-auto flex items-center gap-1.5'>
-        <div className='min-w-0 flex-1'>{versionControl}</div>
-        <WorkspaceRemoveDialog
-          kind='project'
-          name={name}
-          details={[
-            { label: t('Project-Path'), value: project.path },
-            { label: t('Version'), value: label },
-          ]}
-          onConfirm={onRemove}
-        />
-        <DropdownMenu
-          onOpenChange={(open) => {
-            if (open) loadScripts();
-          }}
-        >
-          <DropdownMenuTrigger
-            render={
-              <Button
-                size='xs'
-                variant='ghost'
-                title={t('Project-Terminal')}
-                aria-label={`${t('Project-Terminal')} · ${name}`}
-                disabled={!project.active}
-                className={workspaceStyles.terminalAction}
-              >
-                <Terminal />
-                {t('Project-Terminal')}
-              </Button>
-            }
+      <div className='mt-auto space-y-1.5'>
+        <div className='min-w-0'>{versionControl}</div>
+        <div className='flex items-center justify-end gap-1'>
+          <WorkspaceRemoveDialog
+            kind='project'
+            name={name}
+            details={[
+              { label: t('Project-Path'), value: project.path },
+              { label: t('Version'), value: label },
+            ]}
+            onConfirm={onRemove}
           />
-          <DropdownMenuContent
-            align='end'
-            className='max-h-80 w-72 overflow-y-auto rounded-xl p-1.5'
+          <DropdownMenu
+            onOpenChange={(open) => {
+              if (open) loadScripts();
+            }}
           >
-            <DropdownMenuItem onClick={() => onOpenTerminal()}>
-              <Terminal className='text-muted-foreground' />
-              {t('Project-Terminal-Open')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={openExternalTerminal}>
-              <Terminal className='text-muted-foreground' />
-              {t('Project-Terminal-External')}
-            </DropdownMenuItem>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size='xs'
+                  variant='ghost'
+                  title={t('Project-Terminal')}
+                  aria-label={`${t('Project-Terminal')} · ${name}`}
+                  disabled={!project.active}
+                  className={workspaceStyles.terminalAction}
+                >
+                  <Terminal />
+                  {t('Project-Terminal')}
+                </Button>
+              }
+            />
+            <DropdownMenuContent
+              align='end'
+              className='max-h-80 w-72 overflow-y-auto rounded-xl p-1.5'
+            >
+              <DropdownMenuItem onClick={() => onOpenTerminal()}>
+                <Terminal className='text-muted-foreground' />
+                {t('Project-Terminal-Open')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={openExternalTerminal}>
+                <Terminal className='text-muted-foreground' />
+                {t('Project-Terminal-External')}
+              </DropdownMenuItem>
 
-            {scriptsLoading ? (
-              <p className='flex items-center gap-1.5 px-2 py-1.5 text-[0.625rem] text-muted-foreground'>
-                <LoaderCircle className='size-3 animate-spin' />
-                {t('Project-Terminal-Loading')}
-              </p>
-            ) : scripts?.length ? (
-              <>
-                <DropdownMenuSeparator />
-                <p className='px-2 py-1 text-[0.625rem] font-medium text-muted-foreground'>
-                  {t('Project-Terminal-Scripts')}
+              {scriptsLoading ? (
+                <p className='flex items-center gap-1.5 px-2 py-1.5 text-[0.625rem] text-muted-foreground'>
+                  <LoaderCircle className='size-3 animate-spin' />
+                  {t('Project-Terminal-Loading')}
                 </p>
-                {scripts.map((item) => (
-                  <DropdownMenuItem
-                    key={item.name}
-                    onClick={() => onOpenTerminal(item.name)}
-                    className='flex-col items-start gap-0.5'
-                  >
-                    <span className='font-mono text-xs'>{item.name}</span>
-                    <span className='w-full truncate text-[0.625rem] text-muted-foreground'>
-                      {item.script}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </>
-            ) : scripts ? (
-              <p className='px-2 py-1.5 text-[0.625rem] text-muted-foreground'>
-                {t('Project-Terminal-No-Scripts')}
-              </p>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button
-          size='xs'
-          variant='ghost'
-          title={t('Project-Develop')}
-          aria-label={`${t('Project-Develop')} · ${name}`}
-          className={workspaceStyles.terminalAction}
-          onClick={onOpenWebIde}
-        >
-          <Code2 />
-          {t('Project-Develop')}
-        </Button>
+              ) : scripts?.length ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <p className='px-2 py-1 text-[0.625rem] font-medium text-muted-foreground'>
+                    {t('Project-Terminal-Scripts')}
+                  </p>
+                  {scripts.map((item) => (
+                    <DropdownMenuItem
+                      key={item.name}
+                      onClick={() => onOpenTerminal(item.name)}
+                      className='flex-col items-start gap-0.5'
+                    >
+                      <span className='font-mono text-xs'>{item.name}</span>
+                      <span className='w-full truncate text-[0.625rem] text-muted-foreground'>
+                        {item.script}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              ) : scripts ? (
+                <p className='px-2 py-1.5 text-[0.625rem] text-muted-foreground'>
+                  {t('Project-Terminal-No-Scripts')}
+                </p>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            size='xs'
+            variant='ghost'
+            title={t('Project-Develop-Browser')}
+            aria-label={`${t('Project-Develop-Browser')} · ${name}`}
+            className={cn(
+              workspaceStyles.terminalAction,
+              'gap-1 px-2 text-[0.6875rem]',
+            )}
+            onClick={onOpenWebIdeBrowser}
+          >
+            <Globe2 />
+            {t('Project-Develop-Browser')}
+          </Button>
+          <Button
+            size='xs'
+            variant='ghost'
+            title={t('Project-Develop-Window')}
+            aria-label={`${t('Project-Develop-Window')} · ${name}`}
+            className={cn(
+              workspaceStyles.terminalAction,
+              'gap-1 px-2 text-[0.6875rem]',
+            )}
+            onClick={onOpenWebIdeWindow}
+          >
+            <AppWindow />
+            {t('Project-Develop-Window')}
+          </Button>
+        </div>
       </div>
     </article>
   );
@@ -457,11 +484,15 @@ export const Component: React.FC = () => {
   const { settings } = useAppContext();
   const { directory } = settings;
   const { openTerminal: openTerminalTab } = useTerminalDock();
-  // 网页版 IDE 在独立页面打开（浏览器新标签页 / 桌面端新窗口），不顶掉当前项目列表
-  const openWebIde = (project: Nvmd.Project) => {
-    void openWebIdePage(displayName(project)).catch((error) => {
-      toast.error(`${t('WebIde-Open-Failed')}: ${String(error)}`);
-    });
+  // 网页版 IDE 两种打开方式：系统窗口（无边框独立窗口）/ 系统浏览器（新标签页）
+  const showOpenWebIdeError = (error: unknown) => {
+    toast.error(`${t('WebIde-Open-Failed')}: ${String(error)}`);
+  };
+  const openWebIdeWindow = (project: Nvmd.Project) => {
+    void openWebIdeInWindow(displayName(project)).catch(showOpenWebIdeError);
+  };
+  const openWebIdeBrowser = (project: Nvmd.Project) => {
+    void openWebIdeInBrowser(displayName(project)).catch(showOpenWebIdeError);
   };
 
   const sensors = useSensors(
@@ -817,7 +848,8 @@ export const Component: React.FC = () => {
                       onRename={(alias) => onRename(project.path, alias)}
                       onOpenDir={() => onOpenDir(project.path)}
                       onOpenVSCode={() => onOpenVSCode(project.path)}
-                      onOpenWebIde={() => openWebIde(project)}
+                      onOpenWebIdeBrowser={() => openWebIdeBrowser(project)}
+                      onOpenWebIdeWindow={() => openWebIdeWindow(project)}
                       onOpenWebStorm={() => onOpenWebStorm(project.path)}
                       onOpenTerminal={(script) => openTerminal(project, script)}
                       onRemove={() => onRemove(project)}

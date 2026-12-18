@@ -988,6 +988,23 @@ export function webIdeGitLog(root: string, limit = 30, path?: string) {
   return invoke<WebIdeGitCommit[]>('web_ide_git_log', { root, limit, path });
 }
 
+export interface WebIdeGitBlameLine {
+  line: number;
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorTime: number;
+  summary: string;
+  uncommitted: boolean;
+}
+
+/**
+ * @description: 按行 git blame（当前工作区文件），未跟踪 / 无提交时返回空数组
+ */
+export function webIdeGitBlame(root: string, path: string) {
+  return invoke<WebIdeGitBlameLine[]>('web_ide_git_blame', { root, path });
+}
+
 export interface WebIdeGitBranches {
   current: string;
   branches: string[];

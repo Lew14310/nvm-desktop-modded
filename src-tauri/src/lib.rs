@@ -177,6 +177,7 @@ pub fn run() {
             cmd::memo::memo_import,
             cmd::memo::memo_delete,
             // web IDE (Monaco file access)
+            cmd::web_ide::open_web_ide_window,
             cmd::web_ide::web_ide_list,
             cmd::web_ide::web_ide_read,
             cmd::web_ide::web_ide_write,
@@ -196,6 +197,7 @@ pub fn run() {
             cmd::web_ide::web_ide_git_commit_file,
             cmd::web_ide::web_ide_git_discard,
             cmd::web_ide::web_ide_git_log,
+            cmd::web_ide::web_ide_git_blame,
             cmd::web_ide::web_ide_git_branches,
             cmd::web_ide::web_ide_git_checkout,
             cmd::web_ide::web_ide_git_branch_create,

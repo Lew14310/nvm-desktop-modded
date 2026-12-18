@@ -121,8 +121,10 @@ const DefNodeVersionFiles = ['.nvmrc', '.nvmdrc', '.node-version'];
 /** 新版标签页重定向扩展（New Tab Redirect）的选项页 */
 const BROWSER_HOME_EXTENSION_OPTIONS =
   'chrome-extension://hcgnaibeefpfacibeljajkgmdnogiaci/options.html';
-/** 放在 public/ 下的浏览器首页扩展压缩包，设置页可直接下载 */
-const BROWSER_HOME_EXTENSION_ZIP = '/extensions/new-tab-redirect.zip';
+/** 放在 public/ 下的浏览器首页扩展安装包，设置页可直接下载 */
+const BROWSER_HOME_EXTENSION_FILE =
+  'New-Tab-Redirect-hcgnaibeefpfacibeljajkgmdnogiaci.crx';
+const BROWSER_HOME_EXTENSION_URL = `/extensions/${BROWSER_HOME_EXTENSION_FILE}`;
 
 /** 当前页面在浏览器里可访问的地址；桌面端打包后是 tauri 协议，返回空 */
 function getPreviewUrl() {
@@ -752,8 +754,8 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
                         size='sm'
                         render={
                           <a
-                            href={BROWSER_HOME_EXTENSION_ZIP}
-                            download='new-tab-redirect.zip'
+                            href={BROWSER_HOME_EXTENSION_URL}
+                            download={BROWSER_HOME_EXTENSION_FILE}
                           />
                         }
                       >

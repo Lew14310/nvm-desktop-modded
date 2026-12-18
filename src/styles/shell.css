@@ -1848,7 +1848,8 @@ html[data-theme='dark'] .nvmd-node-chip {
     0 26px 50px -24px rgba(2, 6, 14, 0.82),
     0 10px 24px -16px rgba(2, 6, 14, 0.7),
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  transform: translateY(0) scale(1);
+  transform: translate(var(--nvmd-term-x, 0px), var(--nvmd-term-y, 0px))
+    scale(1);
   transform-origin: center bottom;
   visibility: visible;
   transition:
@@ -1914,7 +1915,11 @@ html[data-theme='dark'] .nvmd-node-chip {
   margin-bottom: 0;
   border-color: transparent;
   opacity: 0;
-  transform: translateY(24px) scale(0.985);
+  transform: translate(
+      var(--nvmd-term-x, 0px),
+      calc(var(--nvmd-term-y, 0px) + 24px)
+    )
+    scale(0.985);
   visibility: hidden;
   pointer-events: none;
   /* 收起：等高度/透明度动画结束再隐藏，避免内容瞬间消失 */
@@ -1973,6 +1978,14 @@ html[data-theme='dark'] .nvmd-node-chip {
   user-select: none;
 }
 
+/* 拖动工具栏移动终端浮窗位置：拖拽中关掉过渡避免跟手延迟 */
+.nvmd-terminal-dock.is-dragging {
+  transition: none;
+  cursor: grabbing;
+  user-select: none;
+  will-change: transform;
+}
+
 .nvmd-terminal-toolbar {
   display: flex;
   height: 40px;
@@ -1980,6 +1993,9 @@ html[data-theme='dark'] .nvmd-node-chip {
   align-items: center;
   gap: 10px;
   padding: 0 8px 0 10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   border-bottom: 1px solid var(--nv-term-border);
   background:
     radial-gradient(
@@ -2006,6 +2022,12 @@ html[data-theme='dark'] .nvmd-node-chip {
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  cursor: grab;
+}
+
+.nvmd-terminal-dock.is-dragging .nvmd-terminal-toolbar,
+.nvmd-terminal-dock.is-dragging .nvmd-terminal-title {
+  cursor: grabbing;
 }
 
 .nvmd-terminal-mark {
@@ -2733,6 +2755,8 @@ html[data-theme='dark'] .nvmd-node-chip {
 }
 
 .nvmd-terminal-fab {
+  --nvmd-fab-x: 0px;
+  --nvmd-fab-y: 0px;
   position: absolute;
   right: 18px;
   bottom: 18px;
@@ -2754,6 +2778,9 @@ html[data-theme='dark'] .nvmd-node-chip {
     0 0 0 1px rgba(52, 211, 153, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  transform: translate(var(--nvmd-fab-x), var(--nvmd-fab-y));
   transition:
     transform 0.18s ease,
     box-shadow 0.18s ease,
@@ -2779,11 +2806,19 @@ html[data-theme='dark'] .nvmd-node-chip {
     0 22px 42px -14px rgba(2, 6, 14, 0.85),
     0 0 22px -4px rgba(52, 211, 153, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transform: translateY(-2px);
+  transform: translate(var(--nvmd-fab-x), calc(var(--nvmd-fab-y) - 2px));
 }
 
 .nvmd-terminal-fab:active {
-  transform: translateY(0) scale(0.97);
+  transform: translate(var(--nvmd-fab-x), var(--nvmd-fab-y)) scale(0.97);
+}
+
+/* 拖动胶囊时关掉过渡，跟手移动 */
+.nvmd-terminal-fab.is-dragging {
+  cursor: grabbing;
+  transform: translate(var(--nvmd-fab-x), var(--nvmd-fab-y));
+  transition: none;
+  will-change: transform;
 }
 
 .nvmd-terminal-fab-icon {

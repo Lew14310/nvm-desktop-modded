@@ -13,6 +13,12 @@ export type IdePluginId =
   | 'react'
   | 'eslint'
   | 'format'
+  | 'error-lens'
+  | 'better-comments'
+  | 'indent-rainbow'
+  | 'path-intellisense'
+  | 'auto-tag'
+  | 'gitlens'
   | 'lsp';
 
 export type IdePluginPrefs = Record<IdePluginId, boolean>;
@@ -30,6 +36,12 @@ export const IDE_PLUGIN_IDS: readonly IdePluginId[] = [
   'react',
   'eslint',
   'format',
+  'error-lens',
+  'better-comments',
+  'indent-rainbow',
+  'path-intellisense',
+  'auto-tag',
+  'gitlens',
   'lsp',
 ];
 
@@ -44,6 +56,12 @@ export const DEFAULT_IDE_PLUGIN_PREFS: Readonly<IdePluginPrefs> = {
   react: true,
   eslint: true,
   format: true,
+  'error-lens': true,
+  'better-comments': true,
+  'indent-rainbow': true,
+  'path-intellisense': true,
+  'auto-tag': true,
+  gitlens: true,
   lsp: true,
 };
 

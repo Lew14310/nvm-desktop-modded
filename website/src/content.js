@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.5';
+export const VERSION = 'v3.8.6';
 
 export const copy = {
   zh: {
@@ -135,6 +135,34 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v3.8.6',
+          date: '2026-12-18',
+          summary:
+            '完善网页版 IDE 的编辑体验与窗口形态：内置行内错误提示、彩色注释、缩进彩虹、路径补全、标签自动闭合重命名与 Git 行内 blame 插件；新增独立的无边框 IDE 窗口与自绘窗口控制按钮，终端胶囊可自由拖动；同时修复打包版终端连接失败与查找替换界面全英文。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '内置 IDE 插件：Error Lens 行内错误提示、Better Comments 彩色注释、Indent Rainbow 缩进彩虹、Path Intellisense 路径补全、Auto Close/Rename Tag 标签自动闭合与重命名、GitLens 行内 blame',
+                '扩充 React 代码片段',
+                '项目页「开发」拆分为「浏览器开发」与「窗口开发」两个按钮，版本下拉框独占一行，操作按钮右对齐',
+                '「窗口开发」打开独立无边框 IDE 窗口：去掉系统标题栏，顶部标签栏可拖动，右上角自绘最小化 / 最大化（还原）/ 关闭按钮；在浏览器页面点「窗口开发」同样由桌面端打开该窗口',
+                '右下角收起态的终端胶囊支持拖动切换位置，并记住位置',
+                '设置页「浏览器首页」的扩展安装包改为直接下载 New-Tab-Redirect 的 .crx 文件',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复打包版终端报 terminal backend unavailable：共享终端事件流广播与无会话订阅',
+                '修复网页版 IDE 查找、替换等界面仍显示全英文，补充中文文案',
+                '网页版 IDE 右键菜单与状态栏行列提示中文化',
+                '修复网页字体加载晚于编辑器首次渲染导致光标与点击位置错位',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.5',
           date: '2026-12-18',
@@ -897,6 +925,34 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v3.8.6',
+          date: '2026-12-18',
+          summary:
+            'Polished the Web IDE editing experience and window shape: built-in inline error hints, colorful comments, indent rainbow, path completion, auto close/rename tag and inline Git blame plugins; new standalone borderless IDE window with custom window controls and a draggable collapsed terminal pill; fixed the packaged app terminal connection failure and English-only find/replace UI.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Built-in IDE plugins: Error Lens inline error hints, Better Comments, Indent Rainbow, Path Intellisense, Auto Close/Rename Tag, GitLens inline blame',
+                'Expanded React code snippets',
+                'Split Develop into Browser Dev and Window Dev buttons on the project card, with the version selector on its own row and actions right-aligned',
+                'Window Dev opens a standalone borderless IDE window: no system title bar, draggable top tab bar, custom minimize / maximize (restore) / close buttons at the top right; clicking Window Dev in a browser page also opens the same window through the desktop app',
+                'The collapsed terminal pill in the bottom-right corner can be dragged to a new position and remembers it',
+                'The browser homepage extension download in Settings now saves the New-Tab-Redirect .crx file directly',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed terminal backend unavailable in the packaged build via a shared terminal event stream broadcast and session-free subscription',
+                'Fixed the Web IDE find/replace UI still showing English by adding Chinese messages',
+                'Localized the Web IDE context menu and status bar position label',
+                'Fixed cursor and click offset when the web font loads after the editor first renders',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.5',
           date: '2026-12-18',

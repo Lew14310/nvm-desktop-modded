@@ -413,10 +413,43 @@ export function setupMonaco(): Monaco {
     installTypeScript();
     installThemes();
     installIdeIntellisense();
+    watchFontMetrics();
     // TextMate 语法（onigasm WASM 异步加载）就绪后接管主要 Web 语言的分词
     void installIdeTextMate(monaco);
   }
   return monaco;
+}
+
+let fontMetricsWatched = false;
+
+/**
+ * 网页字体（Maple Mono）晚于 Monaco 首次渲染才加载完时，字符宽度缓存仍按回退字体计算，
+ * 光标位置与点击映射会和实际渲染文字错位。字体就绪后清空缓存重新测量。
+ */
+function watchFontMetrics(): void {
+  if (
+    fontMetricsWatched ||
+    typeof document === 'undefined' ||
+    !document.fonts
+  ) {
+    return;
+  }
+  fontMetricsWatched = true;
+  let raf = 0;
+  const remeasure = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => monaco.editor.remeasureFonts());
+  };
+  document.fonts.addEventListener('loadingdone', remeasure);
+  // 主动触发编辑器常用字重 / 斜体加载；即使已经加载过也会立即重测一次
+  for (const font of [
+    "400 13px 'Maple Mono'",
+    "italic 400 13px 'Maple Mono'",
+    "700 13px 'Maple Mono'",
+  ]) {
+    void document.fonts.load(font).then(remeasure, () => {});
+  }
+  void document.fonts.ready.then(remeasure, () => {});
 }
 
 /** 当前界面主题对应的 Monaco 主题名 */

@@ -33,10 +33,14 @@ const MAX_EVENTS: usize = 800;
 
 enum SseFrame {
     Event { id: u64, json: String },
+    /// 共享事件流帧：data 是 `{ id, seq, event }`，不带 SSE id（与预览插件 ptyHub 一致）
+    Data(String),
     Ping,
 }
 
 struct WebTerminal {
+    /// 终端会话 id：共享事件流广播时需要带上，前端按 id 分发
+    id: String,
     cwd: String,
     manager: &'static str,
     cols: u16,
@@ -56,6 +60,10 @@ type Session = Arc<Mutex<WebTerminal>>;
 
 static TERMINALS: Lazy<Mutex<HashMap<String, Session>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// 共享事件流（`/__nvmd__/pty/events` 不带 id）的客户端队列：每次终端事件都广播成 `{ id, seq, event }`
+static PTY_HUB: Lazy<Mutex<Vec<mpsc::UnboundedSender<SseFrame>>>> =
+    Lazy::new(|| Mutex::new(Vec::new()));
+
 /// 取已有会话；不存在时建一个空壳（SSE 先连上、spawn 后补 Cwd 事件，与预览插件一致）
 fn terminal_session(id: &str) -> Session {
     if let Some(session) = TERMINALS.lock().get(id) {
@@ -66,6 +74,7 @@ fn terminal_session(id: &str) -> Session {
         return Arc::clone(session);
     }
     let session = Arc::new(Mutex::new(WebTerminal {
+        id: id.to_string(),
         cwd: String::new(),
         manager: "npm",
         cols: 80,
@@ -99,6 +108,12 @@ fn push_event(session: &mut WebTerminal, event: Value) {
         })
         .is_ok()
     });
+    // 共享事件流：与本页其它终端共用一条 SSE，按 id 分发（对应前端 shared-event-stream）
+    let mut hub = PTY_HUB.lock();
+    if !hub.is_empty() {
+        let shared = json!({ "id": session.id, "seq": seq, "event": event }).to_string();
+        hub.retain(|tx| tx.unbounded_send(SseFrame::Data(shared.clone())).is_ok());
+    }
 }
 
 fn push_data(session: &mut WebTerminal, bytes: &[u8]) {
@@ -457,16 +472,17 @@ async fn handle_pty_events(
         return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
     }
     let id = query.get("id").cloned().unwrap_or_default();
-    if id.is_empty() {
-        return Ok(json_resp(400, &json!({ "error": "missing id" })));
-    }
     let last_id = last_event_id
         .and_then(|value| value.trim().parse::<u64>().ok())
         .unwrap_or(0);
 
-    let session = terminal_session(&id);
     let (tx, rx) = mpsc::unbounded::<SseFrame>();
-    {
+    if id.is_empty() {
+        // 共享事件流：前端整页只开一条 SSE（不再按终端 id 单独连接），这里加入广播队列；
+        // 输出帧为 { id, seq, event }，事件本身由 push_event 顺带广播
+        PTY_HUB.lock().push(tx.clone());
+    } else {
+        let session = terminal_session(&id);
         let mut guard = session.lock();
         for (seq, json) in &guard.events {
             if *seq <= last_id {
@@ -491,15 +507,20 @@ async fn handle_pty_events(
         }
     });
 
-    let stream = rx.map(|frame| {
+    // 先发一条注释帧，保证 EventSource 尽快收到响应头进入 open（与预览插件一致）
+    let connected = futures::stream::once(async {
+        Ok::<_, Infallible>(warp::sse::Event::default().comment("connected"))
+    });
+    let stream = connected.chain(rx.map(|frame| {
         let event = match frame {
             SseFrame::Event { id, json } => {
                 warp::sse::Event::default().id(id.to_string()).data(json)
             }
+            SseFrame::Data(json) => warp::sse::Event::default().data(json),
             SseFrame::Ping => warp::sse::Event::default().comment("ping"),
         };
         Ok::<_, Infallible>(event)
-    });
+    }));
     let mut res = warp::sse::reply(stream).into_response();
     let headers = res.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -774,6 +795,32 @@ mod tests {
             )
         };
         assert_eq!(resolve_path(&base), expected);
+    }
+
+    /// 共享事件流（不带 id）必须被接受：前端整页只用这一条 SSE，缺 id 返回 400 会让页面直接报
+    /// `terminal backend unavailable`（打包版浏览器首页因此打不开终端）
+    #[tokio::test]
+    async fn pty_shared_events_stream_accepts_missing_id() {
+        let base = spawn_server().await;
+        let http = client();
+        let res = tokio::time::timeout(
+            Duration::from_secs(5),
+            http.get(format!("{base}/__nvmd__/pty/events")).send(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(res.status().as_u16(), 200);
+        let content_type = res
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            content_type.starts_with("text/event-stream"),
+            "content-type={content_type}"
+        );
+        drop(res);
     }
 
     #[tokio::test]

@@ -1520,6 +1520,10 @@ html[data-theme='dark'] .nvmd-ide-menu {
   min-width: 236px;
 }
 
+.nvmd-ide-menu--editor {
+  min-width: 224px;
+}
+
 .nvmd-ide-menu-sep {
   height: 1px;
   margin: 5px 8px;
@@ -3075,6 +3079,45 @@ html[data-theme='dark'] .nvmd-ide-diff-line.is-del {
   border-left: 1px solid var(--ide-line);
 }
 
+/* 无边框独立窗口：标签栏最右侧自绘最小化 / 最大化 / 关闭 */
+.nvmd-ide-win-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--ide-line);
+}
+
+.nvmd-ide-win-btn {
+  display: grid;
+  width: 28px;
+  height: 26px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--ide-muted);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ide-win-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-ide-win-btn:hover {
+  background: var(--ide-hover);
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-win-btn.is-close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+
 .nvmd-ide-tabbar.is-wrap {
   height: auto;
   min-height: 40px;
@@ -4338,4 +4381,232 @@ html[data-theme='dark'] .nvmd-ide-action.is-primary:hover:not(:disabled) {
   .nvmd-ide-plugin-card:hover .nvmd-ide-plugin-icon {
     transform: none;
   }
+}
+
+/* ============ 编辑器装饰层（Error Lens / Better Comments / Indent Rainbow / Git Blame） ============ */
+
+/* 内联装饰不要撑高行、不要被编辑器默认字体缩放影响 */
+.nvmd-ide-editor .nvmd-error-lens-msg,
+.nvmd-ide-editor .nvmd-git-blame-annotation {
+  font-family: inherit;
+  font-size: 0.9em;
+  letter-spacing: 0;
+  text-shadow: none;
+  white-space: pre;
+}
+
+/* Error Lens：整行底色 + 行尾诊断文字 */
+.nvmd-ide-editor .nvmd-error-lens-line-error {
+  background-color: rgba(209, 56, 61, 0.1);
+  box-shadow: inset 2px 0 0 rgba(209, 56, 61, 0.72);
+}
+
+.nvmd-ide-editor .nvmd-error-lens-line-warning {
+  background-color: rgba(217, 119, 6, 0.1);
+  box-shadow: inset 2px 0 0 rgba(217, 119, 6, 0.72);
+}
+
+.nvmd-ide-editor .nvmd-error-lens-line-info {
+  background-color: rgba(2, 132, 199, 0.09);
+  box-shadow: inset 2px 0 0 rgba(2, 132, 199, 0.66);
+}
+
+.nvmd-ide-editor .nvmd-error-lens-line-hint {
+  background-color: rgba(13, 148, 136, 0.08);
+  box-shadow: inset 2px 0 0 rgba(13, 148, 136, 0.6);
+}
+
+.nvmd-ide-editor .nvmd-error-lens-msg {
+  font-style: italic;
+  opacity: 0.92;
+  user-select: none;
+}
+
+.nvmd-ide-editor .nvmd-error-lens-msg-error {
+  color: #c02b30;
+}
+
+.nvmd-ide-editor .nvmd-error-lens-msg-warning {
+  color: #b45309;
+}
+
+.nvmd-ide-editor .nvmd-error-lens-msg-info {
+  color: #0369a1;
+}
+
+.nvmd-ide-editor .nvmd-error-lens-msg-hint {
+  color: #0f766e;
+}
+
+/* Better Comments：按前缀语义着色 */
+.nvmd-ide-editor .nvmd-better-comment {
+  font-style: inherit;
+}
+
+.nvmd-ide-editor .nvmd-better-comment-important {
+  color: #c2185b;
+  font-weight: 600;
+}
+
+.nvmd-ide-editor .nvmd-better-comment-alert {
+  color: #d1383d;
+  font-weight: 600;
+}
+
+.nvmd-ide-editor .nvmd-better-comment-query {
+  color: #0369a1;
+}
+
+.nvmd-ide-editor .nvmd-better-comment-todo {
+  color: #c2410c;
+}
+
+.nvmd-ide-editor .nvmd-better-comment-strike {
+  color: var(--ide-faint);
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+/* Indent Rainbow：前导空白按视觉缩进层级 6 色循环 */
+.nvmd-ide-editor .nvmd-indent-rainbow {
+  border-radius: 1px;
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-0 {
+  background-color: rgba(255, 214, 102, 0.3);
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-1 {
+  background-color: rgba(130, 196, 255, 0.3);
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-2 {
+  background-color: rgba(255, 140, 160, 0.28);
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-3 {
+  background-color: rgba(140, 225, 170, 0.28);
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-4 {
+  background-color: rgba(190, 160, 255, 0.28);
+}
+
+.nvmd-ide-editor .nvmd-indent-rainbow-5 {
+  background-color: rgba(255, 170, 110, 0.28);
+}
+
+/* GitLens 精简版：当前行尾 blame 注解 */
+.nvmd-ide-editor .nvmd-git-blame-annotation {
+  color: var(--ide-faint);
+  font-style: italic;
+  opacity: 0.9;
+  padding-left: 1.2em;
+}
+
+/* 深色主题：提高文字亮度、压低底色透明度 */
+html.dark .nvmd-ide-root .nvmd-error-lens-line-error,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-line-error {
+  background-color: rgba(248, 113, 113, 0.14);
+  box-shadow: inset 2px 0 0 rgba(248, 113, 113, 0.8);
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-line-warning,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-line-warning {
+  background-color: rgba(251, 191, 36, 0.12);
+  box-shadow: inset 2px 0 0 rgba(251, 191, 36, 0.8);
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-line-info,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-line-info {
+  background-color: rgba(56, 189, 248, 0.12);
+  box-shadow: inset 2px 0 0 rgba(56, 189, 248, 0.74);
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-line-hint,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-line-hint {
+  background-color: rgba(52, 211, 153, 0.1);
+  box-shadow: inset 2px 0 0 rgba(52, 211, 153, 0.68);
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-msg-error,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-msg-error {
+  color: #fca5a5;
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-msg-warning,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-msg-warning {
+  color: #fcd34d;
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-msg-info,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-msg-info {
+  color: #7dd3fc;
+}
+
+html.dark .nvmd-ide-root .nvmd-error-lens-msg-hint,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-error-lens-msg-hint {
+  color: #6ee7b7;
+}
+
+html.dark .nvmd-ide-root .nvmd-better-comment-important,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-better-comment-important {
+  color: #f9a8d4;
+}
+
+html.dark .nvmd-ide-root .nvmd-better-comment-alert,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-better-comment-alert {
+  color: #fca5a5;
+}
+
+html.dark .nvmd-ide-root .nvmd-better-comment-query,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-better-comment-query {
+  color: #7dd3fc;
+}
+
+html.dark .nvmd-ide-root .nvmd-better-comment-todo,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-better-comment-todo {
+  color: #fdba74;
+}
+
+html.dark .nvmd-ide-root .nvmd-better-comment-strike,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-better-comment-strike {
+  color: var(--ide-faint);
+  opacity: 0.7;
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-0,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-0 {
+  background-color: rgba(255, 214, 102, 0.18);
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-1,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-1 {
+  background-color: rgba(130, 196, 255, 0.18);
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-2,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-2 {
+  background-color: rgba(255, 140, 160, 0.17);
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-3,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-3 {
+  background-color: rgba(140, 225, 170, 0.17);
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-4,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-4 {
+  background-color: rgba(190, 160, 255, 0.17);
+}
+
+html.dark .nvmd-ide-root .nvmd-indent-rainbow-5,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-indent-rainbow-5 {
+  background-color: rgba(255, 170, 110, 0.17);
+}
+
+html.dark .nvmd-ide-root .nvmd-git-blame-annotation,
+html[data-theme='dark'] .nvmd-ide-root .nvmd-git-blame-annotation {
+  color: var(--ide-muted);
+  opacity: 0.85;
 }

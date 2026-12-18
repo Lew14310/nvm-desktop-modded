@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('插件开关偏好', () => {
   it('默认全部开启', () => {
-    expect(IDE_PLUGIN_IDS.length).toBe(11);
+    expect(IDE_PLUGIN_IDS.length).toBe(17);
     expect(isDefaultPluginPrefs({ ...DEFAULT_IDE_PLUGIN_PREFS })).toBe(true);
     expect(IDE_PLUGIN_IDS.every((id) => DEFAULT_IDE_PLUGIN_PREFS[id])).toBe(
       true,
@@ -27,6 +27,12 @@ describe('插件开关偏好', () => {
         'ant-design-vue',
         'vant',
         'react',
+        'error-lens',
+        'better-comments',
+        'indent-rainbow',
+        'path-intellisense',
+        'auto-tag',
+        'gitlens',
       ]),
     );
   });

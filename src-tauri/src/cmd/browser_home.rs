@@ -109,20 +109,23 @@ pub fn browser_home_url() -> String {
     }
 }
 
-/// 把打包进应用的扩展压缩包写到系统下载目录，返回保存路径。
+/// 内置浏览器首页扩展安装包（public/extensions 下同名文件）
+const EXTENSION_FILE: &str = "New-Tab-Redirect-hcgnaibeefpfacibeljajkgmdnogiaci.crx";
+
+/// 把打包进应用的扩展安装包写到系统下载目录，返回保存路径。
 /// 打包版窗口跑在 tauri 协议上，`<a download>` 不一定能落盘，桌面端走这条命令。
 #[tauri::command]
 pub fn browser_home_save_extension() -> Result<String, String> {
     let handle = Handle::try_app_handle().ok_or_else(|| "应用尚未初始化".to_string())?;
     let asset = handle
         .asset_resolver()
-        .get("/extensions/new-tab-redirect.zip".to_string())
-        .ok_or_else(|| "未找到扩展压缩包".to_string())?;
+        .get(format!("/extensions/{EXTENSION_FILE}"))
+        .ok_or_else(|| "未找到扩展安装包".to_string())?;
     let dir = dirs::download_dir()
         .or_else(|| dirs::home_dir().map(|home| home.join("Downloads")))
         .ok_or_else(|| "找不到下载目录".to_string())?;
     std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-    let target = dir.join("new-tab-redirect.zip");
+    let target = dir.join(EXTENSION_FILE);
     std::fs::write(&target, asset.bytes()).map_err(|err| err.to_string())?;
     Ok(target.to_string_lossy().to_string())
 }

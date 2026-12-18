@@ -99,6 +99,40 @@ const DEFAULT_TAB_ID = 'local-default';
 
 const MIN_TERM_HEIGHT = 200;
 const TERM_HEIGHT_KEY = 'nvmd.terminal.height';
+const TERM_POS_KEY = 'nvmd.terminal.pos';
+const TERM_FAB_POS_KEY = 'nvmd.terminal.fab.pos';
+/** 拖动时终端浮窗距视口边缘的最小留白 */
+const DOCK_EDGE_MARGIN = 8;
+
+type DockOffset = { x: number; y: number };
+
+function readDockOffset(key: string): DockOffset {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { x: 0, y: 0 };
+    const parsed = JSON.parse(raw) as Partial<DockOffset> | null;
+    if (
+      parsed &&
+      typeof parsed.x === 'number' &&
+      Number.isFinite(parsed.x) &&
+      typeof parsed.y === 'number' &&
+      Number.isFinite(parsed.y)
+    ) {
+      return { x: Math.round(parsed.x), y: Math.round(parsed.y) };
+    }
+  } catch {
+    /* 隐私模式 / 坏数据时回到默认位置 */
+  }
+  return { x: 0, y: 0 };
+}
+
+function readTermOffset(): DockOffset {
+  return readDockOffset(TERM_POS_KEY);
+}
+
+function readFabOffset(): DockOffset {
+  return readDockOffset(TERM_FAB_POS_KEY);
+}
 
 function defaultTermHeight() {
   if (typeof window === 'undefined') return 300;
@@ -420,6 +454,30 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
   // 终端高度可拖动顶部横杠调整，最低 200px（状态存在 Provider，见上）
   const dockRef = useRef<HTMLDivElement>(null);
   const [resizing, setResizing] = useState(false);
+  const [offset, setOffset] = useState<DockOffset>(readTermOffset);
+  const [moving, setMoving] = useState(false);
+  const offsetRef = useRef(offset);
+  const moveRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    rect: DOMRect;
+  } | null>(null);
+  // 右下角收起胶囊也能拖动换位置，单独记住偏移量
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const [fabOffset, setFabOffset] = useState<DockOffset>(readFabOffset);
+  const [fabMoving, setFabMoving] = useState(false);
+  const fabOffsetRef = useRef(fabOffset);
+  const fabDragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    rect: DOMRect;
+    moved: boolean;
+  } | null>(null);
+  const fabSuppressClickRef = useRef(false);
   const heightRef = useRef(termHeight);
   const dragRef = useRef<{
     startY: number;
@@ -430,6 +488,220 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
   useEffect(() => {
     heightRef.current = termHeight;
   }, [termHeight]);
+
+  useEffect(() => {
+    offsetRef.current = offset;
+  }, [offset]);
+
+  useEffect(() => {
+    fabOffsetRef.current = fabOffset;
+  }, [fabOffset]);
+
+  // 拖动工具栏空白处移动终端浮窗位置，限制在视口内并落 localStorage
+  const onMoveStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        'button, [role="tab"], input, textarea, select, a, .nvmd-terminal-resize',
+      )
+    ) {
+      return;
+    }
+    const dock = dockRef.current;
+    if (!dock || collapsed) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    moveRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: offsetRef.current.x,
+      originY: offsetRef.current.y,
+      rect: dock.getBoundingClientRect(),
+    };
+    setMoving(true);
+  };
+
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = moveRef.current;
+    if (!drag) return;
+    const minDx = DOCK_EDGE_MARGIN - drag.rect.left;
+    const maxDx = Math.max(
+      minDx,
+      window.innerWidth - DOCK_EDGE_MARGIN - drag.rect.right,
+    );
+    const minDy = DOCK_EDGE_MARGIN - drag.rect.top;
+    const maxDy = Math.max(
+      minDy,
+      window.innerHeight - DOCK_EDGE_MARGIN - drag.rect.bottom,
+    );
+    const dx = Math.max(minDx, Math.min(maxDx, event.clientX - drag.startX));
+    const dy = Math.max(minDy, Math.min(maxDy, event.clientY - drag.startY));
+    const next = {
+      x: Math.round(drag.originX + dx),
+      y: Math.round(drag.originY + dy),
+    };
+    if (next.x === offsetRef.current.x && next.y === offsetRef.current.y) {
+      return;
+    }
+    offsetRef.current = next;
+    setOffset(next);
+  };
+
+  const persistOffset = (key: string, next: DockOffset) => {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* 忽略持久化失败 */
+    }
+  };
+
+  const onMoveEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!moveRef.current) return;
+    moveRef.current = null;
+    setMoving(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    persistOffset(TERM_POS_KEY, offsetRef.current);
+  };
+
+  // 窗口缩放或终端高度变化后把浮窗拉回视口内
+  useEffect(() => {
+    if (collapsed) return;
+    const clamp = () => {
+      const dock = dockRef.current;
+      if (!dock) return;
+      const rect = dock.getBoundingClientRect();
+      const current = offsetRef.current;
+      const baseLeft = rect.left - current.x;
+      const baseTop = rect.top - current.y;
+      const minX = DOCK_EDGE_MARGIN - baseLeft;
+      const maxX = Math.max(
+        minX,
+        window.innerWidth - DOCK_EDGE_MARGIN - (baseLeft + rect.width),
+      );
+      const minY = DOCK_EDGE_MARGIN - baseTop;
+      const maxY = Math.max(
+        minY,
+        window.innerHeight - DOCK_EDGE_MARGIN - (baseTop + rect.height),
+      );
+      const next = {
+        x: Math.round(Math.max(minX, Math.min(maxX, current.x))),
+        y: Math.round(Math.max(minY, Math.min(maxY, current.y))),
+      };
+      if (next.x === current.x && next.y === current.y) return;
+      offsetRef.current = next;
+      setOffset(next);
+      persistOffset(TERM_POS_KEY, next);
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    return () => window.removeEventListener('resize', clamp);
+  }, [collapsed, termHeight]);
+
+  // 收起胶囊拖动：跟手移动、限制在视口内；松手后区分拖拽与点击
+  const onFabPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const fab = fabRef.current;
+    if (!fab) return;
+    fabSuppressClickRef.current = false;
+    fabDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: fabOffsetRef.current.x,
+      originY: fabOffsetRef.current.y,
+      rect: fab.getBoundingClientRect(),
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onFabPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = fabDragRef.current;
+    if (!drag) return;
+    const rawDx = event.clientX - drag.startX;
+    const rawDy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(rawDx, rawDy) < 4) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      setFabMoving(true);
+    }
+    event.preventDefault();
+    const minDx = DOCK_EDGE_MARGIN - drag.rect.left;
+    const maxDx = Math.max(
+      minDx,
+      window.innerWidth - DOCK_EDGE_MARGIN - drag.rect.right,
+    );
+    const minDy = DOCK_EDGE_MARGIN - drag.rect.top;
+    const maxDy = Math.max(
+      minDy,
+      window.innerHeight - DOCK_EDGE_MARGIN - drag.rect.bottom,
+    );
+    const dx = Math.max(minDx, Math.min(maxDx, rawDx));
+    const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+    const next = {
+      x: Math.round(drag.originX + dx),
+      y: Math.round(drag.originY + dy),
+    };
+    if (
+      next.x === fabOffsetRef.current.x &&
+      next.y === fabOffsetRef.current.y
+    ) {
+      return;
+    }
+    fabOffsetRef.current = next;
+    setFabOffset(next);
+  };
+
+  const finishFabDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = fabDragRef.current;
+    if (!drag) return;
+    fabDragRef.current = null;
+    setFabMoving(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      fabSuppressClickRef.current = true;
+      persistOffset(TERM_FAB_POS_KEY, fabOffsetRef.current);
+    }
+  };
+
+  // 窗口缩放后把收起胶囊拉回可视区域
+  useEffect(() => {
+    if (!collapsed) return;
+    const clamp = () => {
+      const fab = fabRef.current;
+      if (!fab) return;
+      const rect = fab.getBoundingClientRect();
+      const current = fabOffsetRef.current;
+      const baseLeft = rect.left - current.x;
+      const baseTop = rect.top - current.y;
+      const minX = DOCK_EDGE_MARGIN - baseLeft;
+      const maxX = Math.max(
+        minX,
+        window.innerWidth - DOCK_EDGE_MARGIN - (baseLeft + rect.width),
+      );
+      const minY = DOCK_EDGE_MARGIN - baseTop;
+      const maxY = Math.max(
+        minY,
+        window.innerHeight - DOCK_EDGE_MARGIN - (baseTop + rect.height),
+      );
+      const next = {
+        x: Math.round(Math.max(minX, Math.min(maxX, current.x))),
+        y: Math.round(Math.max(minY, Math.min(maxY, current.y))),
+      };
+      if (next.x === current.x && next.y === current.y) return;
+      fabOffsetRef.current = next;
+      setFabOffset(next);
+      persistOffset(TERM_FAB_POS_KEY, next);
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    return () => window.removeEventListener('resize', clamp);
+  }, [collapsed]);
 
   const maxTermHeight = useCallback(() => {
     const parentHeight =
@@ -546,8 +818,15 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
           'nvmd-terminal-dock',
           collapsed && 'is-collapsed',
           resizing && 'is-resizing',
+          moving && 'is-dragging',
         )}
-        style={{ '--nvmd-term-h': `${termHeight}px` } as CSSProperties}
+        style={
+          {
+            '--nvmd-term-h': `${termHeight}px`,
+            '--nvmd-term-x': `${offset.x}px`,
+            '--nvmd-term-y': `${offset.y}px`,
+          } as CSSProperties
+        }
         aria-hidden={collapsed}
       >
         <div
@@ -569,8 +848,18 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
         >
           <span className='nvmd-terminal-resize-grip' aria-hidden='true' />
         </div>
-        <div className='nvmd-terminal-toolbar'>
-          <div className='nvmd-terminal-title'>
+        <div
+          className='nvmd-terminal-toolbar'
+          onPointerDown={onMoveStart}
+          onPointerMove={onMove}
+          onPointerUp={onMoveEnd}
+          onPointerCancel={onMoveEnd}
+          onLostPointerCapture={onMoveEnd}
+        >
+          <div
+            className='nvmd-terminal-title'
+            title={t('Project-Terminal-Drag')}
+          >
             <span className='nvmd-terminal-mark' aria-hidden='true'>
               <TerminalIcon className='size-3' />
             </span>
@@ -786,11 +1075,30 @@ function TerminalDockView({ state }: { state: TerminalDockStateValue }) {
       </div>
       {collapsed && (
         <button
+          ref={fabRef}
           type='button'
-          className='nvmd-terminal-fab'
+          className={cn('nvmd-terminal-fab', fabMoving && 'is-dragging')}
+          style={
+            {
+              '--nvmd-fab-x': `${fabOffset.x}px`,
+              '--nvmd-fab-y': `${fabOffset.y}px`,
+            } as CSSProperties
+          }
           title={t('Project-Terminal-Expand')}
           aria-label={t('Project-Terminal-Expand')}
-          onClick={() => setCollapsed(false)}
+          onPointerDown={onFabPointerDown}
+          onPointerMove={onFabPointerMove}
+          onPointerUp={finishFabDrag}
+          onPointerCancel={finishFabDrag}
+          onLostPointerCapture={finishFabDrag}
+          onClick={(event) => {
+            if (fabSuppressClickRef.current) {
+              fabSuppressClickRef.current = false;
+              event.preventDefault();
+              return;
+            }
+            setCollapsed(false);
+          }}
         >
           <span className='nvmd-terminal-fab-icon' aria-hidden='true'>
             <TerminalIcon className='size-4' />

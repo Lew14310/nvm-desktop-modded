@@ -1107,6 +1107,101 @@ pub fn web_ide_git_log(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct IdeGitBlameLine {
+    pub line: u32,
+    pub hash: String,
+    pub short_hash: String,
+    pub author: String,
+    pub author_time: i64,
+    pub summary: String,
+    pub uncommitted: bool,
+}
+
+/// 按行读取 git blame（工作区文件当前状态）。未跟踪 / 无提交返回空列表，不当作错误。
+#[tauri::command]
+pub fn web_ide_git_blame(root: String, path: String) -> CmdResult<Vec<IdeGitBlameLine>> {
+    let rel = rel_in_root(&root, &path)?;
+    let output = git_command(&root, &["blame", "--line-porcelain", "--", &rel])
+        .output()
+        .stringify_err()?;
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut lines = Vec::new();
+    let mut pending: Option<(String, u32)> = None;
+    let mut author = String::new();
+    let mut author_time = 0i64;
+    let mut summary = String::new();
+    for raw_line in raw.lines() {
+        if let Some((hash, line_no)) = pending.as_ref() {
+            // 块内：元数据若干行，最后以 `\t` 开头的原始行结束
+            if raw_line.strip_prefix('\t').is_some() {
+                let uncommitted = hash.chars().all(|ch| ch == '0');
+                let short_hash: String = hash.chars().take(7).collect();
+                lines.push(IdeGitBlameLine {
+                    line: *line_no,
+                    hash: hash.clone(),
+                    short_hash,
+                    author: if uncommitted {
+                        String::new()
+                    } else {
+                        std::mem::take(&mut author)
+                    },
+                    author_time: if uncommitted { 0 } else { author_time },
+                    summary: if uncommitted {
+                        String::new()
+                    } else {
+                        std::mem::take(&mut summary)
+                    },
+                    uncommitted,
+                });
+                author_time = 0;
+                pending = None;
+                continue;
+            }
+            if let Some(rest) = raw_line.strip_prefix("author ") {
+                author = rest.trim().to_string();
+            } else if let Some(rest) = raw_line.strip_prefix("author-time ") {
+                author_time = rest.trim().parse::<i64>().unwrap_or(0);
+            } else if let Some(rest) = raw_line.strip_prefix("summary ") {
+                summary = rest.trim().to_string();
+            }
+            continue;
+        }
+        // header: `<sha> <orig-line> <final-line> [<num-lines>]`
+        let mut parts = raw_line.split_whitespace();
+        let Some(hash_raw) = parts.next() else {
+            continue;
+        };
+        if hash_raw.len() < 7
+            || !hash_raw
+                .chars()
+                .all(|ch| ch.is_ascii_hexdigit() || ch == '^')
+        {
+            continue;
+        }
+        let _orig = parts.next();
+        let Some(final_line) = parts.next() else {
+            continue;
+        };
+        let Ok(line_no) = final_line.parse::<u32>() else {
+            continue;
+        };
+        let hash = hash_raw.trim_start_matches('^').to_string();
+        if hash.len() < 7 {
+            continue;
+        }
+        author.clear();
+        author_time = 0;
+        summary.clear();
+        pending = Some((hash, line_no));
+    }
+    Ok(lines)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct IdeGitBranches {
     pub current: String,
     pub branches: Vec<String>,
@@ -1844,4 +1939,54 @@ pub fn web_ide_package_types(dir: String, types: String) -> CmdResult<Vec<IdeTyp
         files.push(IdeTypeFile { path: rel, content });
     }
     Ok(files)
+}
+
+/// 从桌面端打开网页版 IDE 的独立无边框窗口。
+/// 浏览器首页 / 预览页面里点「窗口开发」时经预览桥调用这条命令，复用同一套窗口配置；
+/// 已存在同项目窗口则聚焦并还原，不重复创建。
+#[tauri::command]
+pub async fn open_web_ide_window(
+    app: tauri::AppHandle,
+    project: String,
+    path: String,
+    label: String,
+) -> CmdResult<()> {
+    use tauri::Manager;
+
+    let trimmed = path.trim();
+    if !trimmed.starts_with('/')
+        || trimmed.starts_with("//")
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+    {
+        return Err("invalid ide path".into());
+    }
+    if !label.starts_with("web-ide-")
+        || label.len() > 64
+        || !label
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+    {
+        return Err("invalid window label".into());
+    }
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let relative = trimmed.trim_start_matches('/');
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        label,
+        tauri::WebviewUrl::App(relative.into()),
+    )
+    .title(project)
+    .inner_size(1280.0, 840.0)
+    .min_inner_size(900.0, 600.0)
+    .center()
+    .decorations(false)
+    .build()
+    .stringify_err()?;
+    let _ = window.set_focus();
+    Ok(())
 }

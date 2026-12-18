@@ -618,6 +618,14 @@ const handlers = {
     );
   },
 
+  web_ide_git_blame: (params) => {
+    const root = params.get('root') ?? '';
+    const file = params.get('path') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    if (!file || !isAbsolute(file)) throw new Error('bad path');
+    return ideGitBlame(root, file);
+  },
+
   web_ide_git_branches: (params) => {
     const root = params.get('root') ?? '';
     if (!root || !isAbsolute(root)) throw new Error('bad root');
@@ -1313,6 +1321,46 @@ function ideGitCommitFile(root, hash, file) {
     old: oldVersion.ok ? oldVersion.stdout : '',
     new: newVersion.ok ? newVersion.stdout : '',
   };
+}
+
+function ideGitBlame(root, file) {
+  const rel = ideRelInRoot(root, file);
+  const result = ideGitRun(root, ['blame', '--line-porcelain', '--', rel]);
+  if (!result.ok) return [];
+  const lines = [];
+  let pending = null;
+  let author = '';
+  let authorTime = 0;
+  let summary = '';
+  for (const raw of result.stdout.split('\n')) {
+    if (pending) {
+      if (raw.startsWith('\t')) {
+        const uncommitted = /^0+$/.test(pending.hash);
+        lines.push({
+          line: pending.line,
+          hash: pending.hash,
+          shortHash: pending.hash.slice(0, 7),
+          author: uncommitted ? '' : author,
+          authorTime: uncommitted ? 0 : authorTime,
+          summary: uncommitted ? '' : summary,
+          uncommitted,
+        });
+        pending = null;
+        author = '';
+        authorTime = 0;
+        summary = '';
+        continue;
+      }
+      if (raw.startsWith('author ')) author = raw.slice(7).trim();
+      else if (raw.startsWith('author-time '))
+        authorTime = Number.parseInt(raw.slice(12).trim(), 10) || 0;
+      else if (raw.startsWith('summary ')) summary = raw.slice(8).trim();
+      continue;
+    }
+    const match = /^\^?([0-9a-f]{7,40}) \d+ (\d+)(?: \d+)?$/.exec(raw.trim());
+    if (match) pending = { hash: match[1], line: Number(match[2]) };
+  }
+  return lines;
 }
 
 function ideGitLog(root, limit, file) {

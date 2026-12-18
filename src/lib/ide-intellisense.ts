@@ -7,6 +7,8 @@ import {
   installIdeAntDesignVue,
   uninstallIdeAntDesignVue,
 } from './ide-ant-design-vue';
+import { installIdeAutoTag, uninstallIdeAutoTag } from './ide-auto-tag';
+import { refreshIdeEditorFeature } from './ide-editor-features';
 import {
   installIdeElementPlus,
   uninstallIdeElementPlus,
@@ -14,7 +16,15 @@ import {
 import { installIdeEmmet, uninstallIdeEmmet } from './ide-emmet';
 import { installIdeEslint, uninstallIdeEslint } from './ide-eslint';
 import { installIdeFormat, uninstallIdeFormat } from './ide-format';
-import { readPluginPrefs, type IdePluginId } from './ide-plugins';
+import {
+  installIdePathCompletion,
+  uninstallIdePathCompletion,
+} from './ide-path-completion';
+import {
+  IDE_PLUGIN_IDS,
+  readPluginPrefs,
+  type IdePluginId,
+} from './ide-plugins';
 import { installIdeReact, uninstallIdeReact } from './ide-react';
 import { installIdeSnippets, uninstallIdeSnippets } from './ide-snippets';
 import { installIdeTailwind, uninstallIdeTailwind } from './ide-tailwind';
@@ -38,27 +48,33 @@ export function installIdeIntellisense() {
   installIdeReact();
   installIdeEslint();
   installIdeFormat();
+  installIdePathCompletion();
+  installIdeAutoTag();
   // 按本机保存的插件开关恢复停用项
   const saved = readPluginPrefs();
-  for (const id of [
-    'snippets',
-    'emmet',
-    'tailwind',
-    'vue',
-    'element-plus',
-    'ant-design-vue',
-    'vant',
-    'react',
-    'eslint',
-    'format',
-  ] as const) {
-    if (!saved[id]) setIdePluginEnabled(id, false);
+  for (const id of IDE_PLUGIN_IDS) {
+    if (id !== 'lsp' && !saved[id]) setIdePluginEnabled(id, false);
   }
 }
 
 /** 按插件开关启用 / 停用内置语言能力（LSP 单独处理，传进来会被忽略） */
 export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
   switch (id) {
+    case 'error-lens':
+    case 'better-comments':
+    case 'indent-rainbow':
+    case 'gitlens':
+      refreshIdeEditorFeature(id, enabled);
+      break;
+    case 'path-intellisense':
+      if (enabled) installIdePathCompletion();
+      else uninstallIdePathCompletion();
+      break;
+    case 'auto-tag':
+      if (enabled) installIdeAutoTag();
+      else uninstallIdeAutoTag();
+      refreshIdeEditorFeature(id, enabled);
+      break;
     case 'snippets':
       if (enabled) installIdeSnippets();
       else uninstallIdeSnippets();

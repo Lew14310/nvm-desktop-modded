@@ -12,6 +12,7 @@ import {
   Check,
   ChevronRight,
   ChevronsDownUp,
+  CircleAlert,
   ClipboardPaste,
   CloudDownload,
   Code2,
@@ -26,6 +27,7 @@ import {
   Files,
   FolderOpen,
   FolderPlus,
+  FolderSearch,
   Eye,
   GitBranch,
   GitCommitHorizontal,
@@ -36,6 +38,9 @@ import {
   ListTree,
   LoaderCircle,
   LocateFixed,
+  MessageSquareText,
+  Minus,
+  Paintbrush,
   PanelBottom,
   PanelRight,
   Pencil,
@@ -46,11 +51,14 @@ import {
   Replace,
   RotateCcw,
   Rows2,
+  Scissors,
   Search,
   Settings,
   ShieldCheck,
   Smartphone,
+  Square,
   SquareTerminal,
+  Tags,
   Trash2,
   Undo2,
   Upload,
@@ -79,10 +87,15 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
 import { useTerminalDockLayout } from '@/components/terminal-dock';
+import { attachIdeEditorFeatures } from '@/lib/ide-editor-features';
 import { fileIconUrl, folderIconUrl } from '@/lib/file-icons';
 import { formatIdeSource } from '@/lib/ide-format';
 import { setIdePluginEnabled } from '@/lib/ide-intellisense';
 import { connectIdeLsp, disconnectIdeLsp } from '@/lib/ide-lsp';
+import {
+  registerIdeModelPath,
+  setIdeWorkspaceRoot,
+} from '@/lib/ide-workspace-context';
 import {
   extractOutlineSymbols,
   symbolsAtLine,
@@ -98,6 +111,7 @@ import {
   type IdePluginPrefs,
 } from '@/lib/ide-plugins';
 import { loadProjectTypes } from '@/lib/ide-project-types';
+import { getWebIdeAppWindow } from '@/services/web-ide-window';
 import {
   applyIdeShadowTheme,
   ideThemeName,
@@ -221,6 +235,8 @@ const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
     formatOnType: true,
     autoClosingOvertype: 'auto',
     linkedEditing: true,
+    // 内置右键菜单只有英文，改用工作区自己的中文操作面板
+    contextmenu: false,
     scrollbar: {
       verticalScrollbarSize: 10,
       horizontalScrollbarSize: 10,
@@ -361,6 +377,14 @@ type TabMenuState = {
   bounds: MenuBounds;
 };
 
+/** 编辑器右键菜单：中文操作面板，挂在当前编辑器实例上触发动作 */
+type EditorMenuState = {
+  editor: CodeEditor;
+  x: number;
+  y: number;
+  bounds: MenuBounds;
+};
+
 /** 拆分出来的第二编辑器组：方向（右侧/下方）+ 当前显示的文件 */
 type SplitPaneState = {
   direction: 'row' | 'column';
@@ -432,6 +456,12 @@ const PLUGIN_LABEL_KEYS: Record<IdePluginId, string> = {
   react: 'WebIde-Plugin-React-Label',
   eslint: 'WebIde-Plugin-Eslint-Label',
   format: 'WebIde-Plugin-Format-Label',
+  'error-lens': 'WebIde-Plugin-ErrorLens-Label',
+  'better-comments': 'WebIde-Plugin-BetterComments-Label',
+  'indent-rainbow': 'WebIde-Plugin-IndentRainbow-Label',
+  'path-intellisense': 'WebIde-Plugin-PathIntellisense-Label',
+  'auto-tag': 'WebIde-Plugin-AutoTag-Label',
+  gitlens: 'WebIde-Plugin-GitLens-Label',
   lsp: 'WebIde-Plugin-Lsp-Label',
 };
 
@@ -446,6 +476,12 @@ const PLUGIN_HINT_KEYS: Record<IdePluginId, string> = {
   react: 'WebIde-Plugin-React-Hint',
   eslint: 'WebIde-Plugin-Eslint-Hint',
   format: 'WebIde-Plugin-Format-Hint',
+  'error-lens': 'WebIde-Plugin-ErrorLens-Hint',
+  'better-comments': 'WebIde-Plugin-BetterComments-Hint',
+  'indent-rainbow': 'WebIde-Plugin-IndentRainbow-Hint',
+  'path-intellisense': 'WebIde-Plugin-PathIntellisense-Hint',
+  'auto-tag': 'WebIde-Plugin-AutoTag-Hint',
+  gitlens: 'WebIde-Plugin-GitLens-Hint',
   lsp: 'WebIde-Plugin-Lsp-Hint',
 };
 
@@ -461,6 +497,12 @@ const PLUGIN_ICONS: Record<IdePluginId, typeof Puzzle> = {
   react: Atom,
   eslint: ShieldCheck,
   format: AlignLeft,
+  'error-lens': CircleAlert,
+  'better-comments': MessageSquareText,
+  'indent-rainbow': Paintbrush,
+  'path-intellisense': FolderSearch,
+  'auto-tag': Tags,
+  gitlens: GitCommitHorizontal,
   lsp: Radio,
 };
 
@@ -986,6 +1028,36 @@ const FOLDER_TEMPLATE =
 
 const MENU_WIDTH = 196;
 const MENU_ROW_HEIGHT = 30;
+const EDITOR_MENU_WIDTH = 224;
+const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 6 + 18 + 16;
+
+/** 把弹出菜单夹到 IDE 可见范围内（不被终端停靠区或视口边缘裁掉） */
+function clampIdeMenuPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): { x: number; y: number; bounds: MenuBounds } {
+  const rootEl = document.querySelector('.nvmd-ide-root');
+  let minTop = 8;
+  let maxBottom = window.innerHeight - 8;
+  let minLeft = 8;
+  let maxRight = window.innerWidth - 8;
+  if (rootEl) {
+    const rect = rootEl.getBoundingClientRect();
+    const padBottom =
+      Number.parseFloat(getComputedStyle(rootEl).paddingBottom) || 0;
+    minTop = Math.max(8, rect.top + 8);
+    maxBottom = Math.min(window.innerHeight - 8, rect.bottom - padBottom - 8);
+    minLeft = Math.max(8, rect.left + 8);
+    maxRight = Math.min(window.innerWidth - 8, rect.right - 8);
+  }
+  return {
+    x: Math.max(minLeft, Math.min(x, maxRight - width)),
+    y: Math.max(minTop, Math.min(y, maxBottom - height)),
+    bounds: { minTop, maxBottom, minLeft, maxRight },
+  };
+}
 const SUBMENU_WIDTH = 228;
 
 const menuGlyph = (Icon: typeof FilePlus) => (
@@ -1071,6 +1143,28 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const { t } = useTranslation();
   const { collapsed, setCollapsed } = useTerminalDockLayout();
 
+  // 桌面端无边框独立窗口：右上角自绘最小化/最大化/关闭
+  const appWindow = useMemo(() => getWebIdeAppWindow(), []);
+  const [windowMaximized, setWindowMaximized] = useState(false);
+  useEffect(() => {
+    if (!appWindow) return;
+    let active = true;
+    const sync = () => {
+      void appWindow
+        .isMaximized()
+        .then((value) => {
+          if (active) setWindowMaximized(value);
+        })
+        .catch(() => {});
+    };
+    sync();
+    const unlisten = appWindow.onResized(sync);
+    return () => {
+      active = false;
+      void unlisten.then((off) => off()).catch(() => {});
+    };
+  }, [appWindow]);
+
   const [initialPrefs] = useState(readExplorerPrefs);
   const [sortMode, setSortMode] = useState<SortMode>(initialPrefs.sortMode);
   const [showIgnored, setShowIgnored] = useState(initialPrefs.showIgnored);
@@ -1135,6 +1229,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [branchMenu, setBranchMenu] = useState<BranchMenuState | null>(null);
   const [newBranchName, setNewBranchName] = useState('');
   const [tabMenu, setTabMenu] = useState<TabMenuState | null>(null);
+  const [editorMenu, setEditorMenu] = useState<EditorMenuState | null>(null);
   // 头部标签拖动排序：拖起哪一个、当前悬在哪个标签的左边/右边
   const [tabDrag, setTabDrag] = useState<TabDragState | null>(null);
   // 编辑器拆分（向右 / 向下）：第二编辑器组只展示一个文件，可关闭
@@ -1164,6 +1259,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [sessionTick, setSessionTick] = useState(0);
   const [bootSession] = useState<IdeSession | null>(() => readSession(root));
   const gitKnownRef = useRef<Set<string>>(new Set());
+  const rootRef = useRef(root);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<CodeEditor | null>(null);
@@ -1741,6 +1837,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           const stale = monaco.editor.getModel(uri);
           if (stale && stale !== oldModel) stale.dispose();
           const newModel = monaco.editor.createModel(value, tab.language, uri);
+          registerIdeModelPath(newModel, newPath);
           models.delete(tab.path);
           models.set(newPath, newModel);
           saved.delete(tab.path);
@@ -1884,6 +1981,33 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     inlineEditRef.current = inlineEdit;
   }, [inlineEdit]);
 
+  const openEditorContextMenu = (editor: CodeEditor, native: MouseEvent) => {
+    native.preventDefault();
+    native.stopPropagation();
+    setMenu(null);
+    setTabMenu(null);
+    const placed = clampIdeMenuPosition(
+      native.clientX,
+      native.clientY,
+      EDITOR_MENU_WIDTH,
+      EDITOR_MENU_HEIGHT,
+    );
+    setEditorMenu({ editor, ...placed });
+  };
+
+  const runEditorContextAction = (actionId: string) => {
+    const editor = editorMenu?.editor;
+    setEditorMenu(null);
+    if (!editor) return;
+    editor.focus();
+    editor.trigger('ide-context-menu', actionId, null);
+  };
+
+  const bindEditorContextMenu = (editor: CodeEditor) =>
+    editor.onContextMenu((event) => {
+      openEditorContextMenu(editor, event.event.browserEvent);
+    });
+
   // 创建一次编辑器实例（容器始终挂着，空状态提示叠在它上面）
   useEffect(() => {
     const container = containerRef.current;
@@ -1898,6 +2022,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       theme: ideThemeName(prefDark(editorPrefsRef.current, isDarkTheme())),
     });
     editorRef.current = editor;
+    // Error Lens / Better Comments / Indent Rainbow / Git Blame / Auto Close Tag
+    attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
+    const contextMenuSub = bindEditorContextMenu(editor);
     // 清理阶段不能再读 ref.current（拿到的可能是已被替换的新值），先把当前这几张表抓住
     const models = modelsRef.current;
     const savedFiles = savedRef.current;
@@ -1910,6 +2037,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
     return () => {
       cursorSub.dispose();
+      contextMenuSub.dispose();
       editor.dispose();
       editorRef.current = null;
       for (const model of models.values()) model.dispose();
@@ -1966,6 +2094,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
     writeEditorPrefs(editorPrefs);
   }, [editorPrefs]);
+
+  // 工作区根目录同步给非 React 的 Monaco 能力模块（路径补全 / Git Blame）
+  useEffect(() => {
+    rootRef.current = root;
+    setIdeWorkspaceRoot(root);
+  }, [root]);
 
   // 切换激活文件：记住旧文件的滚动 / 光标，挂上新模型并恢复它自己的
   useEffect(() => {
@@ -2027,6 +2161,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         theme: ideThemeName(prefDark(editorPrefsRef.current, isDarkTheme())),
       });
       splitEditorRef.current = editor;
+      attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
+      const contextMenuSub = bindEditorContextMenu(editor);
+      editor.onDidDispose(() => contextMenuSub.dispose());
     }
     const previous = splitPreviousPathRef.current;
     if (previous && previous !== splitPane.path) {
@@ -2074,6 +2211,37 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       window.removeEventListener('blur', onResize);
     };
   }, [tabMenu]);
+
+  // 编辑器右键菜单：点空白处、按 Esc、窗口失焦或缩放都关闭
+  useEffect(() => {
+    if (!editorMenu) return;
+    const close = () => setEditorMenu(null);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('.nvmd-ide-menu--editor')
+      ) {
+        return;
+      }
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [editorMenu]);
 
   // 右键 / 新建菜单打开时：点空白处、按 Esc、窗口失焦或缩放都关闭
   useEffect(() => {
@@ -2762,6 +2930,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const stale = monaco.editor.getModel(uri);
       if (stale) stale.dispose();
       const model = monaco.editor.createModel(content, language, uri);
+      registerIdeModelPath(model, entry.path);
       model.updateOptions({
         tabSize: editorPrefsRef.current.tabSize,
         insertSpaces: true,
@@ -5715,8 +5884,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   'nvmd-ide-tabbar',
                   editorPrefs.tabWrap && 'is-wrap',
                 )}
+                data-tauri-drag-region
               >
-                <div className='nvmd-ide-tabs' role='tablist'>
+                <div
+                  className='nvmd-ide-tabs'
+                  role='tablist'
+                  data-tauri-drag-region
+                >
                   {tabs.map((tab) => {
                     const active = tab.path === activePath;
                     return (
@@ -5835,6 +6009,49 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     >
                       <ListTree aria-hidden='true' />
                     </button>
+                  )}
+                  {appWindow && (
+                    <div className='nvmd-ide-win-controls'>
+                      <button
+                        type='button'
+                        className='nvmd-ide-win-btn'
+                        title={t('WebIde-Window-Minimize')}
+                        aria-label={t('WebIde-Window-Minimize')}
+                        onClick={() => void appWindow.minimize()}
+                      >
+                        <Minus aria-hidden='true' />
+                      </button>
+                      <button
+                        type='button'
+                        className='nvmd-ide-win-btn'
+                        title={
+                          windowMaximized
+                            ? t('WebIde-Window-Restore')
+                            : t('WebIde-Window-Maximize')
+                        }
+                        aria-label={
+                          windowMaximized
+                            ? t('WebIde-Window-Restore')
+                            : t('WebIde-Window-Maximize')
+                        }
+                        onClick={() => void appWindow.toggleMaximize()}
+                      >
+                        {windowMaximized ? (
+                          <Copy aria-hidden='true' />
+                        ) : (
+                          <Square aria-hidden='true' />
+                        )}
+                      </button>
+                      <button
+                        type='button'
+                        className='nvmd-ide-win-btn is-close'
+                        title={t('WebIde-Window-Close')}
+                        aria-label={t('WebIde-Window-Close')}
+                        onClick={() => void appWindow.close()}
+                      >
+                        <X aria-hidden='true' />
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -5977,8 +6194,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             </div>
             {splitPane && (
               <div className='nvmd-ide-group nvmd-ide-group--split'>
-                <div className='nvmd-ide-tabbar'>
-                  <div className='nvmd-ide-tabs' role='tablist'>
+                <div className='nvmd-ide-tabbar' data-tauri-drag-region>
+                  <div
+                    className='nvmd-ide-tabs'
+                    role='tablist'
+                    data-tauri-drag-region
+                  >
                     <div className='nvmd-ide-tab is-active'>
                       <button
                         type='button'
@@ -6043,7 +6264,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             {activeTab && <span>{languageLabel(activeTab.language)}</span>}
             {activeTab && (
               <span>
-                Ln {cursor.line}, Col {cursor.column}
+                {t('WebIde-Status-Position', {
+                  line: cursor.line,
+                  column: cursor.column,
+                })}
               </span>
             )}
             <button
@@ -6058,6 +6282,65 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           </footer>
         </section>
       </div>
+
+      {editorMenu && (
+        <div
+          className='nvmd-ide-menu nvmd-ide-menu--editor'
+          role='menu'
+          style={{ left: editorMenu.x, top: editorMenu.y }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <MenuButton
+            label={t('WebIde-Menu-ChangeAll')}
+            icon={menuGlyph(Replace)}
+            shortcut={`${modKeyLabel}F2`}
+            onClick={() => runEditorContextAction('editor.action.changeAll')}
+          />
+          <MenuButton
+            label={t('WebIde-Cmd-Format')}
+            icon={menuGlyph(AlignLeft)}
+            shortcut='Shift+Alt+F'
+            onClick={() =>
+              runEditorContextAction('editor.action.formatDocument')
+            }
+          />
+          <div className='nvmd-ide-menu-sep' role='separator' />
+          <MenuButton
+            label={t('Cut')}
+            icon={menuGlyph(Scissors)}
+            shortcut={`${modKeyLabel}X`}
+            onClick={() =>
+              runEditorContextAction('editor.action.clipboardCutAction')
+            }
+          />
+          <MenuButton
+            label={t('Copy')}
+            icon={menuGlyph(Copy)}
+            shortcut={`${modKeyLabel}C`}
+            onClick={() =>
+              runEditorContextAction('editor.action.clipboardCopyAction')
+            }
+          />
+          <MenuButton
+            label={t('Paste')}
+            icon={menuGlyph(ClipboardPaste)}
+            shortcut={`${modKeyLabel}V`}
+            onClick={() =>
+              runEditorContextAction('editor.action.clipboardPasteAction')
+            }
+          />
+          <div className='nvmd-ide-menu-sep' role='separator' />
+          <MenuButton
+            label={t('WebIde-Menu-CommandPalette')}
+            icon={menuGlyph(Command)}
+            shortcut='F1'
+            onClick={() => {
+              setEditorMenu(null);
+              openPalette('commands');
+            }}
+          />
+        </div>
+      )}
 
       {menu && (
         <div
