@@ -8,7 +8,7 @@ import {
   uninstallIdeAntDesignVue,
 } from './ide-ant-design-vue';
 import { installIdeAutoTag, uninstallIdeAutoTag } from './ide-auto-tag';
-import { installIdeColors } from './ide-color';
+import { installIdeCodeActions } from './ide-code-actions';
 import { refreshIdeEditorFeature } from './ide-editor-features';
 import {
   installIdeElementPlus,
@@ -35,14 +35,6 @@ import { installIdeSnippets, uninstallIdeSnippets } from './ide-snippets';
 import { installIdeTailwind, uninstallIdeTailwind } from './ide-tailwind';
 import { installIdeVant, uninstallIdeVant } from './ide-vant';
 import { installIdeVue, uninstallIdeVue } from './ide-vue';
-import {
-  installIdeVueQuickFix,
-  uninstallIdeVueQuickFix,
-} from './ide-vue-quick-fix';
-import {
-  installIdeVueRefactor,
-  uninstallIdeVueRefactor,
-} from './ide-vue-refactor';
 import { installIdeVueScript, uninstallIdeVueScript } from './ide-vue-script';
 
 let installed = false;
@@ -53,11 +45,8 @@ export function installIdeIntellisense() {
   installIdeSnippets();
   installIdeEmmet();
   installIdeTailwind();
-  installIdeColors();
   installIdeVue();
   installIdeVueScript();
-  installIdeVueRefactor();
-  installIdeVueQuickFix();
   installIdeElementPlus();
   installIdeAntDesignVue();
   installIdeVant();
@@ -67,6 +56,7 @@ export function installIdeIntellisense() {
   installIdePathCompletion();
   installIdeAutoTag();
   installIdeImportCompletion();
+  installIdeCodeActions();
   // 按本机保存的插件开关恢复停用项
   const saved = readPluginPrefs();
   for (const id of IDE_PLUGIN_IDS) {
@@ -108,13 +98,9 @@ export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
       if (enabled) {
         installIdeVue();
         installIdeVueScript();
-        installIdeVueRefactor();
-        installIdeVueQuickFix();
       } else {
         uninstallIdeVue();
         uninstallIdeVueScript();
-        uninstallIdeVueRefactor();
-        uninstallIdeVueQuickFix();
       }
       break;
     case 'element-plus':

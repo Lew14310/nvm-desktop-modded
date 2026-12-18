@@ -584,7 +584,26 @@ const handlers = {
     const query = (params.get('query') ?? '').trim();
     if (!root || !isAbsolute(root)) throw new Error('bad root');
     if (!query) return [];
-    return ideSearch(root, query, params.get('content') !== 'false');
+    const matchCase =
+      (params.get('matchCase') ?? params.get('match_case')) === 'true';
+    const wholeWord =
+      (params.get('wholeWord') ?? params.get('whole_word')) === 'true';
+    return ideSearch(root, query, params.get('content') !== 'false', {
+      matchCase,
+      wholeWord,
+    });
+  },
+
+  web_ide_todos: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideTodos(root);
+  },
+
+  web_ide_review_files: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    return ideReviewFiles(root);
   },
 
   web_ide_git_status: (params) => {
@@ -627,6 +646,13 @@ const handlers = {
       Number.isFinite(limit) ? limit : 30,
       params.get('path'),
     );
+  },
+
+  web_ide_git_graph: (params) => {
+    const root = params.get('root') ?? '';
+    if (!root || !isAbsolute(root)) throw new Error('bad root');
+    const limit = Number.parseInt(params.get('limit') ?? '', 10);
+    return ideGitGraph(root, Number.isFinite(limit) ? limit : 80);
   },
 
   web_ide_git_blame: (params) => {
@@ -828,6 +854,67 @@ const IDE_SEARCH_MAX_HITS = 200;
 const IDE_SEARCH_MAX_FILES = 20000;
 const IDE_SEARCH_MAX_BYTES = 512 * 1024;
 const IDE_SEARCH_MAX_LINE_HITS = 5;
+const IDE_TODO_MAX_HITS = 400;
+const IDE_TODO_MAX_PER_FILE = 30;
+const IDE_REVIEW_MAX_FILES = 800;
+const IDE_REVIEW_MAX_BYTES = 512 * 1024;
+const IDE_REVIEW_EXTENSIONS = new Set([
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.jsx',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.tsx',
+  '.vue',
+  '.html',
+  '.htm',
+]);
+
+const IDE_WORD_CHAR_RE = /[A-Za-z0-9_$]/;
+
+/** 全词匹配：手写边界扫描，不用 lookbehind（旧 WebView 不支持会 SyntaxError） */
+function ideWholeWordIncludes(hay, needle) {
+  let from = 0;
+  while (from <= hay.length) {
+    const index = hay.indexOf(needle, from);
+    if (index < 0) return false;
+    const before = index > 0 ? hay[index - 1] : undefined;
+    const after =
+      index + needle.length < hay.length
+        ? hay[index + needle.length]
+        : undefined;
+    if (
+      !(before !== undefined && IDE_WORD_CHAR_RE.test(before)) &&
+      !(after !== undefined && IDE_WORD_CHAR_RE.test(after))
+    ) {
+      return true;
+    }
+    from = index + 1;
+  }
+  return false;
+}
+
+/** 与 Rust 侧 TextMatcher / 前端 web-ide-search 同口径：字面量匹配，可选区分大小写 / 全词 */
+function ideCreateMatcher(needle, matchCase, wholeWord) {
+  if (!needle) return () => false;
+  const lowerNeedle = matchCase ? needle : needle.toLowerCase();
+  if (!wholeWord) {
+    if (matchCase) return (text) => text.includes(needle);
+    return (text) => text.toLowerCase().includes(lowerNeedle);
+  }
+  if (matchCase) return (text) => ideWholeWordIncludes(text, needle);
+  return (text) => ideWholeWordIncludes(text.toLowerCase(), lowerNeedle);
+}
+
+// 与前端 TODO_PATTERN 同口径：关键词可带 `(负责人)` / `[标签]`，后接冒号 / 短横线 / 空白 / 行尾
+const IDE_TODO_LINE_RE =
+  /\b(?:TODO|FIXME|HACK|NOTE|XXX)\b(?:\s*(?:\([^)\]\s][^)\]]*\)|\[[^)\]\s][^)\]]*\]))?(?:\s*[:：-]\s*|\s+|$)/i;
+
+function ideLineHasTodo(line) {
+  return IDE_TODO_LINE_RE.test(line);
+}
 
 function ideTrashRoot() {
   return join(resolveHome(), 'ide-trash');
@@ -969,9 +1056,12 @@ function ideCopy(from, toDir, newName) {
   return target;
 }
 
-function ideSearch(root, query, searchContent) {
-  const needle = query.trim().toLowerCase();
+function ideSearch(root, query, searchContent, options = {}) {
+  const needle = query.trim();
   if (!needle) return [];
+  const matchCase = Boolean(options.matchCase);
+  const wholeWord = Boolean(options.wholeWord);
+  const matches = ideCreateMatcher(needle, matchCase, wholeWord);
   const hits = [];
   let visited = 0;
   const walk = (dir) => {
@@ -1014,7 +1104,7 @@ function ideSearch(root, query, searchContent) {
         return;
       }
       visited += 1;
-      if (item.name.toLowerCase().includes(needle)) {
+      if (matches(item.name)) {
         hits.push({
           name: item.name,
           path: item.full,
@@ -1049,7 +1139,7 @@ function ideSearch(root, query, searchContent) {
           break;
         }
         const line = lines[index];
-        if (!line.toLowerCase().includes(needle)) continue;
+        if (!matches(line)) continue;
         hits.push({
           name: item.name,
           path: item.full,
@@ -1064,6 +1154,151 @@ function ideSearch(root, query, searchContent) {
   };
   walk(root);
   return hits;
+}
+
+function ideTodos(root) {
+  const hits = [];
+  let visited = 0;
+  const walk = (dir) => {
+    if (hits.length >= IDE_TODO_MAX_HITS || visited >= IDE_SEARCH_MAX_FILES) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const items = [];
+    for (const entry of entries) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      items.push({ name, full, isDir, stats });
+    }
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    for (const item of items) {
+      if (hits.length >= IDE_TODO_MAX_HITS || visited >= IDE_SEARCH_MAX_FILES) {
+        return;
+      }
+      visited += 1;
+      if (item.isDir) {
+        walk(item.full);
+        continue;
+      }
+      if (item.stats.size > IDE_SEARCH_MAX_BYTES) continue;
+      let bytes;
+      try {
+        bytes = readFileSync(item.full);
+      } catch {
+        continue;
+      }
+      if (bytes.subarray(0, 4096).includes(0)) continue;
+      const text = bytes.toString('utf8');
+      if (!Buffer.from(text, 'utf8').equals(bytes)) continue;
+      const lines = text.split(/\r?\n/);
+      let inFile = 0;
+      for (let index = 0; index < lines.length; index += 1) {
+        if (
+          inFile >= IDE_TODO_MAX_PER_FILE ||
+          hits.length >= IDE_TODO_MAX_HITS
+        ) {
+          break;
+        }
+        const line = lines[index];
+        if (!ideLineHasTodo(line)) continue;
+        hits.push({
+          name: item.name,
+          path: item.full,
+          isDir: false,
+          mtime: Math.round(item.stats.mtimeMs),
+          line: index + 1,
+          preview: [...line.trim()].slice(0, 160).join(''),
+        });
+        inFile += 1;
+      }
+    }
+  };
+  walk(root);
+  return hits;
+}
+
+function ideReviewFiles(root) {
+  const files = [];
+  let visited = 0;
+  const walk = (dir) => {
+    if (
+      files.length >= IDE_REVIEW_MAX_FILES ||
+      visited >= IDE_SEARCH_MAX_FILES
+    ) {
+      return;
+    }
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const items = [];
+    for (const entry of entries) {
+      const name = entry.name;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      const isDir = stats.isDirectory();
+      if (isDir) {
+        if (HIDDEN_IDE_DIRS.has(name)) continue;
+      } else if (name === '.DS_Store' || name === 'Thumbs.db') {
+        continue;
+      }
+      items.push({ name, full, isDir, stats });
+    }
+    items.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    for (const item of items) {
+      if (
+        files.length >= IDE_REVIEW_MAX_FILES ||
+        visited >= IDE_SEARCH_MAX_FILES
+      ) {
+        return;
+      }
+      visited += 1;
+      if (item.isDir) {
+        walk(item.full);
+        continue;
+      }
+      if (item.stats.size > IDE_REVIEW_MAX_BYTES) continue;
+      if (!IDE_REVIEW_EXTENSIONS.has(extnameOf(item.name).toLowerCase()))
+        continue;
+      files.push({
+        path: item.full,
+        size: item.stats.size,
+        mtime: Math.round(item.stats.mtimeMs),
+      });
+    }
+  };
+  walk(root);
+  return files;
 }
 
 function ideGitStatus(root) {
@@ -1403,6 +1638,179 @@ function ideGitLog(root, limit, file) {
       };
     })
     .filter(Boolean);
+}
+
+function ideGitGraph(root, limit) {
+  const max = Math.min(Math.max(Number.isFinite(limit) ? limit : 80, 1), 300);
+  const result = ideGitRun(root, [
+    'log',
+    '--all',
+    '--topo-order',
+    '-n',
+    String(max),
+    '--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ar%x1f%s%x1f%D%x1e',
+  ]);
+  if (!result.ok) return [];
+  return result.stdout
+    .split('\x1e')
+    .map((record) => record.trim())
+    .filter(Boolean)
+    .map((record) => {
+      const fields = record.split('\x1f');
+      if (fields.length < 7) return null;
+      return {
+        hash: fields[0],
+        shortHash: fields[1],
+        parents: fields[2].split(/\s+/).filter(Boolean),
+        author: fields[3],
+        date: fields[4],
+        subject: fields[5],
+        refs: fields[6]
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .map((value) => value.replace(/^HEAD -> /, '').replace(/^tag: /, '')),
+      };
+    })
+    .filter(Boolean);
+}
+
+function ideGitApplyPatch(root, patch, cached, reverse) {
+  if (typeof patch !== 'string' || !patch.trim()) {
+    throw new Error('empty patch');
+  }
+  const args = ['-C', root, 'apply', '--whitespace=nowarn'];
+  if (cached) args.push('--cached');
+  if (reverse) args.push('-R');
+  args.push('-');
+  try {
+    execFileSync('git', args, {
+      encoding: 'utf8',
+      env: IDE_GIT_ENV,
+      timeout: 15000,
+      input: patch,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    const stderr = error && error.stderr ? String(error.stderr).trim() : '';
+    throw new Error(stderr || String((error && error.message) || error));
+  }
+}
+
+function ideKillPort(port) {
+  const value = Number(port);
+  if (!Number.isInteger(value) || value < 1024 || value > 65535) {
+    throw new Error('invalid port');
+  }
+  if (process.platform === 'win32') {
+    const raw = execFileSync('netstat', ['-ano', '-p', 'tcp'], {
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    const pids = new Set();
+    for (const line of raw.split(/\r?\n/)) {
+      const cols = line.trim().split(/\s+/);
+      if (
+        cols.length >= 5 &&
+        cols[1].endsWith(`:${value}`) &&
+        cols[3].toUpperCase() === 'LISTENING'
+      ) {
+        pids.add(cols[4]);
+      }
+    }
+    if (!pids.size) throw new Error(`no process listening on port ${value}`);
+    for (const pid of pids) {
+      editTry(() => execFileSync('taskkill', ['/PID', pid, '/T', '/F']));
+    }
+    return `killed pid ${Array.from(pids).join(',')}`;
+  }
+  const raw = execFileSync('lsof', ['-ti', `tcp:${value}`, '-sTCP:LISTEN'], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  const pids = raw.split(/\s+/).filter((item) => /^\d+$/.test(item));
+  if (!pids.length) throw new Error(`no process listening on port ${value}`);
+  for (const pid of pids) {
+    editTry(() => execFileSync('kill', ['-9', pid]));
+  }
+  return `killed pid ${pids.join(',')}`;
+}
+
+function editTry(fn) {
+  try {
+    fn();
+  } catch {
+    // 进程可能已退出
+  }
+}
+
+const ideScriptChildren = new Map();
+
+function ideScriptManager(root) {
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(join(root, 'yarn.lock'))) return 'yarn';
+  if (
+    existsSync(join(root, 'bun.lockb')) ||
+    existsSync(join(root, 'bun.lock'))
+  ) {
+    return 'bun';
+  }
+  return 'npm';
+}
+
+function ideScriptRun(root, name) {
+  const scriptName = String(name ?? '').trim();
+  if (
+    !scriptName ||
+    scriptName.startsWith('-') ||
+    !/^[A-Za-z0-9:_.\-/]+$/.test(scriptName)
+  ) {
+    throw new Error('invalid script name');
+  }
+  const manager = ideScriptManager(root);
+  const key = `${root}\u0000${scriptName}`;
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const child = spawn(manager, ['run', scriptName], {
+      cwd: root,
+      env: process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: process.platform === 'win32',
+    });
+    ideScriptChildren.set(key, child);
+    let output = '';
+    const append = (chunk) => {
+      if (output.length >= 64000) return;
+      output += chunk.toString('utf8');
+    };
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
+    child.on('error', (error) => {
+      if (ideScriptChildren.get(key) === child) ideScriptChildren.delete(key);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      if (ideScriptChildren.get(key) === child) ideScriptChildren.delete(key);
+      resolve({
+        code: typeof code === 'number' ? code : -1,
+        durationMs: Date.now() - started,
+        output: output.slice(0, 64000),
+      });
+    });
+  });
+}
+
+function ideScriptStop(root, name) {
+  const key = `${root}\u0000${String(name ?? '').trim()}`;
+  const child = ideScriptChildren.get(key);
+  if (!child) return;
+  if (process.platform === 'win32' && child.pid) {
+    editTry(() =>
+      execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F']),
+    );
+  } else {
+    editTry(() => child.kill('SIGKILL'));
+  }
 }
 
 function ideGitBranches(root) {
@@ -2261,7 +2669,11 @@ export default function nvmdPreviewPlugin() {
             rest === 'web_ide_git_push' ||
             rest === 'web_ide_git_pull' ||
             rest === 'web_ide_git_checkout' ||
-            rest === 'web_ide_git_branch_create') &&
+            rest === 'web_ide_git_branch_create' ||
+            rest === 'web_ide_git_apply_patch' ||
+            rest === 'web_ide_kill_port' ||
+            rest === 'web_ide_script_run' ||
+            rest === 'web_ide_script_stop') &&
           req.method === 'POST'
         ) {
           if (!allowedOrigin(req)) {
@@ -2277,7 +2689,30 @@ export default function nvmdPreviewPlugin() {
               return value;
             };
             let result = null;
-            if (rest.startsWith('web_ide_git_')) {
+            if (rest === 'web_ide_script_stop') {
+              ideScriptStop(body.root, body.name);
+            } else if (rest === 'web_ide_script_run') {
+              const root = absolutePath(body.root);
+              if (!root) {
+                sendJson(res, 400, { error: 'bad root' });
+                return;
+              }
+              result = await ideScriptRun(root, body.name);
+            } else if (rest === 'web_ide_kill_port') {
+              result = ideKillPort(body.port);
+            } else if (rest === 'web_ide_git_apply_patch') {
+              const root = absolutePath(body.root);
+              if (!root) {
+                sendJson(res, 400, { error: 'bad root' });
+                return;
+              }
+              ideGitApplyPatch(
+                root,
+                body.patch,
+                body.cached === true,
+                body.reverse === true,
+              );
+            } else if (rest.startsWith('web_ide_git_')) {
               const root = absolutePath(body.root);
               if (!root) {
                 sendJson(res, 400, { error: 'bad root' });

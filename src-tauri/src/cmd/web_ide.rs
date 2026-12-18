@@ -3,8 +3,9 @@
 // 目录按需逐层展开，避免一上来递归整棵项目树把前端卡住；体量大或纯产物的
 // 目录在列表里默认隐藏（可在界面上切到显示），JSON 能看懂的文件全部保留。
 use std::{
+    borrow::Cow,
     collections::HashMap,
-    ffi::{OsStr, OsString},
+    ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -487,9 +488,85 @@ pub struct IdeSearchHit {
     pub preview: Option<String>,
 }
 
+/// 全词匹配的单词字符：与前端 `[A-Za-z0-9_$]` 保持一致
+fn is_word_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
+}
+
+/// 全词匹配：在已统一大小写的文本里找 needle，避免 `(?<!…)` 一类依赖；
+/// 命中在词中间时从命中的下一个字符继续找，不会漏掉紧邻的候选
+fn whole_word_contains(hay: &str, needle: &str) -> bool {
+    let mut offset = 0usize;
+    while offset < hay.len() {
+        let Some(found) = hay[offset..].find(needle) else {
+            return false;
+        };
+        let start = offset + found;
+        let end = start + needle.len();
+        let before = hay[..start].chars().next_back();
+        let after = hay[end..].chars().next();
+        if before.map_or(true, |ch| !is_word_char(ch))
+            && after.map_or(true, |ch| !is_word_char(ch))
+        {
+            return true;
+        }
+        let Some(ch) = hay[start..].chars().next() else {
+            return false;
+        };
+        offset = start + ch.len_utf8();
+        if offset >= hay.len() {
+            break;
+        }
+    }
+    false
+}
+
+/// 搜索 / 待办扫描共用的匹配器：查询串（及小写形式）只预计算一次，逐行 / 逐文件名复用
+struct TextMatcher<'a> {
+    query: Cow<'a, str>,
+    match_case: bool,
+    whole_word: bool,
+}
+
+impl<'a> TextMatcher<'a> {
+    fn new(needle: &'a str, match_case: bool, whole_word: bool) -> Self {
+        let query = if match_case {
+            Cow::Borrowed(needle)
+        } else {
+            Cow::Owned(needle.to_lowercase())
+        };
+        Self {
+            query,
+            match_case,
+            whole_word,
+        }
+    }
+
+    /// 按字面量匹配一段文本：可选区分大小写与全词匹配（全词两侧不能紧邻字母 / 数字 / _ / $）
+    fn matches(&self, text: &str) -> bool {
+        if self.query.is_empty() {
+            return false;
+        }
+        if self.match_case {
+            if self.whole_word {
+                whole_word_contains(text, &self.query)
+            } else {
+                text.contains(self.query.as_ref())
+            }
+        } else {
+            let hay = text.to_lowercase();
+            if self.whole_word {
+                whole_word_contains(&hay, &self.query)
+            } else {
+                hay.contains(self.query.as_ref())
+            }
+        }
+    }
+}
+
 fn search_walk(
     dir: &Path,
-    needle: &str,
+    matcher: &TextMatcher,
     search_content: bool,
     hits: &mut Vec<IdeSearchHit>,
     visited: &mut usize,
@@ -523,7 +600,7 @@ fn search_walk(
             return;
         }
         *visited += 1;
-        if name.to_lowercase().contains(needle) {
+        if matcher.matches(&name) {
             hits.push(IdeSearchHit {
                 name: name.clone(),
                 path: path.to_string_lossy().to_string(),
@@ -534,7 +611,7 @@ fn search_walk(
             });
         }
         if is_dir {
-            search_walk(&path, needle, search_content, hits, visited);
+            search_walk(&path, matcher, search_content, hits, visited);
             continue;
         }
         if !search_content {
@@ -560,7 +637,7 @@ fn search_walk(
             if in_file >= MAX_SEARCH_LINE_HITS || hits.len() >= MAX_SEARCH_HITS {
                 break;
             }
-            if !line.to_lowercase().contains(needle) {
+            if !matcher.matches(line) {
                 continue;
             }
             let preview: String = line.trim().chars().take(140).collect();
@@ -583,8 +660,10 @@ pub fn web_ide_search(
     root: String,
     query: String,
     content: Option<bool>,
+    match_case: Option<bool>,
+    whole_word: Option<bool>,
 ) -> CmdResult<Vec<IdeSearchHit>> {
-    let needle = query.trim().to_lowercase();
+    let needle = query.trim().to_string();
     if needle.is_empty() {
         return Ok(Vec::new());
     }
@@ -592,16 +671,267 @@ pub fn web_ide_search(
     if !root_path.is_dir() {
         return Err("root is not a folder".into());
     }
+    let matcher = TextMatcher::new(
+        &needle,
+        match_case.unwrap_or(false),
+        whole_word.unwrap_or(false),
+    );
     let mut hits = Vec::new();
     let mut visited = 0usize;
     search_walk(
         root_path,
-        &needle,
+        &matcher,
         content.unwrap_or(true),
         &mut hits,
         &mut visited,
     );
     Ok(hits)
+}
+
+const MAX_TODOS: usize = 400;
+const MAX_TODOS_PER_FILE: usize = 30;
+const TODO_KEYWORDS: &[&str] = &["TODO", "FIXME", "HACK", "NOTE", "XXX"];
+
+/// 行首关键词匹配：返回关键词长度（字节），大小写不敏感
+fn todo_keyword_len(rest: &str) -> Option<usize> {
+    for keyword in TODO_KEYWORDS {
+        let len = keyword.len();
+        let Some(head) = rest.as_bytes().get(..len) else {
+            continue;
+        };
+        if head.eq_ignore_ascii_case(keyword.as_bytes()) {
+            return Some(len);
+        }
+    }
+    None
+}
+
+/// 跳过空白并告诉调用方是否真的跳过了
+fn skip_leading_ws(text: &str) -> (&str, bool) {
+    let trimmed = text.trim_start();
+    (trimmed, trimmed.len() != text.len())
+}
+
+/// 关键词后面是否跟着 `(负责人)` / `[标签]` 与冒号 / 短横线 / 空白 / 行尾；
+/// 与前端 TODO_PATTERN 同口径，避免后端命中但前端解析丢弃
+fn todo_separator_follows(rest: &str) -> bool {
+    let (after_ws, had_ws) = skip_leading_ws(rest);
+    let mut tail = after_ws;
+    let mut had_ws = had_ws;
+    if let Some(open) = tail
+        .chars()
+        .next()
+        .filter(|ch| *ch == '(' || *ch == '[')
+    {
+        let close = if open == '(' { ')' } else { ']' };
+        let Some(close_offset) = tail.find(close) else {
+            return false;
+        };
+        let inner = &tail[1..close_offset];
+        if inner
+            .chars()
+            .next()
+            .map_or(true, |ch| ch.is_whitespace())
+            || inner.contains(')')
+            || inner.contains(']')
+        {
+            return false;
+        }
+        let (after_bracket, bracket_ws) = skip_leading_ws(&tail[close_offset + 1..]);
+        tail = after_bracket;
+        had_ws = bracket_ws;
+    }
+    if tail.is_empty() {
+        return true;
+    }
+    match tail.chars().next() {
+        Some(ch) if ch == ':' || ch == '：' || ch == '-' => true,
+        _ => had_ws,
+    }
+}
+
+/// 一行是否包含 TODO / FIXME / HACK / NOTE / XXX 关键词（不区分大小写，整词，且后接分隔符）
+fn line_has_todo(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let mut prev: Option<char> = None;
+    for (start, ch) in lower.char_indices() {
+        if prev.map_or(true, |prev_ch| !is_word_char(prev_ch)) {
+            if let Some(len) = todo_keyword_len(&lower[start..]) {
+                if todo_separator_follows(&lower[start + len..]) {
+                    return true;
+                }
+            }
+        }
+        prev = Some(ch);
+    }
+    false
+}
+
+fn todo_walk(dir: &Path, hits: &mut Vec<IdeSearchHit>, visited: &mut usize) {
+    if hits.len() >= MAX_TODOS || *visited >= MAX_SEARCH_FILES {
+        return;
+    }
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<(String, PathBuf, bool)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        if is_dir {
+            if HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        items.push((name, path, is_dir));
+    }
+    items.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    for (name, path, is_dir) in items {
+        if hits.len() >= MAX_TODOS || *visited >= MAX_SEARCH_FILES {
+            return;
+        }
+        *visited += 1;
+        if is_dir {
+            todo_walk(&path, hits, visited);
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_SEARCH_BYTES {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        if bytes.iter().take(4096).any(|byte| *byte == 0) {
+            continue;
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let mut in_file = 0usize;
+        for (index, line) in text.lines().enumerate() {
+            if in_file >= MAX_TODOS_PER_FILE || hits.len() >= MAX_TODOS {
+                break;
+            }
+            if !line_has_todo(line) {
+                continue;
+            }
+            let preview: String = line.trim().chars().take(160).collect();
+            hits.push(IdeSearchHit {
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+                is_dir: false,
+                mtime: mtime_ms(&path),
+                line: Some((index + 1) as u32),
+                preview: Some(preview),
+            });
+            in_file += 1;
+        }
+    }
+}
+
+/// 扫描工作区里的 TODO / FIXME / HACK / NOTE / XXX 注释行，按文件顺序返回命中
+#[tauri::command]
+pub fn web_ide_todos(root: String) -> CmdResult<Vec<IdeSearchHit>> {
+    let root_path = Path::new(&root);
+    if !root_path.is_dir() {
+        return Err("root is not a folder".into());
+    }
+    let mut hits = Vec::new();
+    let mut visited = 0usize;
+    todo_walk(root_path, &mut hits, &mut visited);
+    Ok(hits)
+}
+
+const MAX_REVIEW_FILES: usize = 800;
+const MAX_REVIEW_BYTES: u64 = 512 * 1024;
+const REVIEW_EXTENSIONS: &[&str] = &[
+    "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "html", "htm",
+];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeReviewFile {
+    pub path: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+fn review_walk(dir: &Path, files: &mut Vec<IdeReviewFile>, visited: &mut usize) {
+    if files.len() >= MAX_REVIEW_FILES || *visited >= MAX_SEARCH_FILES {
+        return;
+    }
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<(String, PathBuf, bool)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        if is_dir {
+            if HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+        } else if name == ".DS_Store" || name == "Thumbs.db" {
+            continue;
+        }
+        items.push((name, path, is_dir));
+    }
+    items.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    for (_, path, is_dir) in items {
+        if files.len() >= MAX_REVIEW_FILES || *visited >= MAX_SEARCH_FILES {
+            return;
+        }
+        *visited += 1;
+        if is_dir {
+            review_walk(&path, files, visited);
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_REVIEW_BYTES {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(|value| value.to_ascii_lowercase())
+            .unwrap_or_default();
+        if !REVIEW_EXTENSIONS.contains(&ext.as_str()) {
+            continue;
+        }
+        files.push(IdeReviewFile {
+            path: path.to_string_lossy().to_string(),
+            size: meta.len(),
+            mtime: mtime_ms(&path),
+        });
+    }
+}
+
+/// 列出工作区里需要自动审查的前端源码文件（跳过依赖 / 构建目录与超大文件）
+#[tauri::command]
+pub fn web_ide_review_files(root: String) -> CmdResult<Vec<IdeReviewFile>> {
+    let root_path = Path::new(&root);
+    if !root_path.is_dir() {
+        return Err("root is not a folder".into());
+    }
+    let mut files = Vec::new();
+    let mut visited = 0usize;
+    review_walk(root_path, &mut files, &mut visited);
+    Ok(files)
 }
 
 #[derive(Serialize)]
@@ -1121,6 +1451,284 @@ pub fn web_ide_git_log(
         })
         .collect();
     Ok(commits)
+}
+
+/// 提交图谱节点：包含父提交与分支装饰，前端按拓扑顺序绘制分支合并线
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeGitGraphCommit {
+    pub hash: String,
+    pub short_hash: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+    pub refs: Vec<String>,
+}
+
+/// 全部分支的提交图谱（拓扑顺序，带父提交与分支/标签装饰）
+#[tauri::command]
+pub fn web_ide_git_graph(root: String, limit: Option<u32>) -> CmdResult<Vec<IdeGitGraphCommit>> {
+    let max = limit.unwrap_or(80).clamp(1, 300).to_string();
+    let args = [
+        "log",
+        "--all",
+        "--topo-order",
+        "-n",
+        &max,
+        "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ar%x1f%s%x1f%D%x1e",
+    ];
+    let Ok(output) = git_command(&root, &args).output() else {
+        return Ok(Vec::new());
+    };
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).to_string();
+    let commits = raw
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let record = record.trim();
+            if record.is_empty() {
+                return None;
+            }
+            let fields: Vec<&str> = record.split('\u{1f}').collect();
+            if fields.len() < 7 {
+                return None;
+            }
+            let parents = fields[2]
+                .split_whitespace()
+                .map(|value| value.to_string())
+                .collect();
+            let refs = fields[6]
+                .split(',')
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(|value| value.trim_start_matches("HEAD -> ").trim_start_matches("tag: ").to_string())
+                .collect();
+            Some(IdeGitGraphCommit {
+                hash: fields[0].to_string(),
+                short_hash: fields[1].to_string(),
+                parents,
+                author: fields[3].to_string(),
+                date: fields[4].to_string(),
+                subject: fields[5].to_string(),
+                refs,
+            })
+        })
+        .collect();
+    Ok(commits)
+}
+
+/// 将补丁（区块级 diff）应用到仓库：cached=true 只改暂存区，reverse=true 反向应用（放弃修改）
+#[tauri::command]
+pub fn web_ide_git_apply_patch(
+    root: String,
+    patch: String,
+    cached: Option<bool>,
+    reverse: Option<bool>,
+) -> CmdResult<()> {
+    if patch.trim().is_empty() {
+        return Err("empty patch".into());
+    }
+    let mut args: Vec<&str> = vec!["apply", "--whitespace=nowarn"];
+    if cached.unwrap_or(false) {
+        args.push("--cached");
+    }
+    if reverse.unwrap_or(false) {
+        args.push("-R");
+    }
+    args.push("-");
+    let mut child = git_command(&root, &args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .stringify_err()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(patch.as_bytes()).stringify_err()?;
+    }
+    let output = child.wait_with_output().stringify_err()?;
+    if !output.status.success() {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if message.is_empty() {
+            "git apply failed".into()
+        } else {
+            message
+        });
+    }
+    Ok(())
+}
+
+/// 正在运行的脚本任务：key = root + NUL + script，value = 进程 pid
+static RUNNING_SCRIPTS: LazyLock<Mutex<HashMap<String, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeScriptRunResult {
+    pub code: i32,
+    pub duration_ms: u64,
+    pub output: String,
+}
+
+fn ide_package_manager(root: &Path) -> String {
+    if root.join("pnpm-lock.yaml").exists() {
+        "pnpm".into()
+    } else if root.join("yarn.lock").exists() {
+        "yarn".into()
+    } else if root.join("bun.lockb").exists() || root.join("bun.lock").exists() {
+        "bun".into()
+    } else {
+        "npm".into()
+    }
+}
+
+/// 任务面板运行 package.json 脚本：阻塞等待退出并返回退出码 / 耗时 / 输出
+#[tauri::command]
+pub async fn web_ide_script_run(root: String, name: String) -> CmdResult<IdeScriptRunResult> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('-')
+        || !trimmed
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '_' | '-' | '.' | '/'))
+    {
+        return Err("invalid script name".into());
+    }
+    let manager = ide_package_manager(Path::new(&root));
+    let key = format!("{root}\0{trimmed}");
+    let started = SystemTime::now();
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", &format!("{manager} run {trimmed}")]);
+        cmd
+    };
+    #[cfg(not(target_os = "windows"))]
+    let mut command = {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &format!("{manager} run {trimmed}")]);
+        cmd
+    };
+    let child = command
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .stringify_err()?;
+    if let Ok(mut map) = RUNNING_SCRIPTS.lock() {
+        map.insert(key.clone(), child.id());
+    }
+    let output = child.wait_with_output().stringify_err()?;
+    if let Ok(mut map) = RUNNING_SCRIPTS.lock() {
+        map.remove(&key);
+    }
+    let duration_ms = started
+        .elapsed()
+        .ok()
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    if !stderr.trim().is_empty() {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    let text: String = text.chars().take(64_000).collect();
+    Ok(IdeScriptRunResult {
+        code: output.status.code().unwrap_or(-1),
+        duration_ms,
+        output: text,
+    })
+}
+
+/// 结束任务面板里正在运行的脚本
+#[tauri::command]
+pub fn web_ide_script_stop(root: String, name: String) -> CmdResult<()> {
+    let key = format!("{root}\0{}", name.trim());
+    let pid = RUNNING_SCRIPTS
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&key).copied());
+    let Some(pid) = pid else {
+        return Ok(());
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .status();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status();
+    }
+    Ok(())
+}
+
+/// 结束监听指定端口的进程（端口面板一键释放）
+#[tauri::command]
+pub fn web_ide_kill_port(port: u16) -> CmdResult<String> {
+    if port < 1024 {
+        return Err("refusing to kill privileged port".into());
+    }
+    let port_text = port.to_string();
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("netstat")
+            .args(["-ano", "-p", "tcp"])
+            .output()
+            .stringify_err()?;
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        let suffix = format!(":{}", port);
+        let mut pids: Vec<String> = Vec::new();
+        for line in raw.lines() {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 5 {
+                continue;
+            }
+            if cols[1].ends_with(&suffix) && cols[3].eq_ignore_ascii_case("LISTENING") {
+                pids.push(cols[4].to_string());
+            }
+        }
+        pids.sort();
+        pids.dedup();
+        if pids.is_empty() {
+            return Err(format!("no process listening on port {port}"));
+        }
+        for pid in &pids {
+            let _ = Command::new("taskkill")
+                .args(["/PID", pid, "/T", "/F"])
+                .status();
+        }
+        return Ok(format!("killed pid {}", pids.join(",")));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let output = Command::new("lsof")
+            .args(["-ti", &format!("tcp:{}", port_text), "-sTCP:LISTEN"])
+            .output()
+            .stringify_err()?;
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        let pids: Vec<String> = raw
+            .split_whitespace()
+            .filter(|value| value.chars().all(|ch| ch.is_ascii_digit()))
+            .map(|value| value.to_string())
+            .collect();
+        if pids.is_empty() {
+            return Err(format!("no process listening on port {port}"));
+        }
+        for pid in &pids {
+            let _ = Command::new("kill").args(["-9", pid]).status();
+        }
+        Ok(format!("killed pid {}", pids.join(",")))
+    }
 }
 
 #[derive(Serialize)]

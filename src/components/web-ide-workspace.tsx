@@ -8,6 +8,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Atom,
+  BookOpen,
   Bookmark,
   Braces,
   Boxes,
@@ -39,7 +40,7 @@ import {
   Info,
   Keyboard,
   Layers,
-  Lightbulb,
+  ListTodo,
   ListTree,
   LoaderCircle,
   LocateFixed,
@@ -96,6 +97,8 @@ import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
 import { IdeImageView } from '@/components/ide-image-view';
+import { IdeManualDialog } from '@/components/ide-manual-dialog';
+import { IdeMarkdownCodeBlock } from '@/components/ide-markdown-code-block';
 import { IdeMarkdownImage } from '@/components/ide-markdown-image';
 import { IdeUptime } from '@/components/ide-uptime';
 import { useTerminalDockLayout } from '@/components/terminal-dock';
@@ -106,12 +109,43 @@ import { attachIdeImportLinks } from '@/lib/ide-import-links';
 import { setIdePluginEnabled } from '@/lib/ide-intellisense';
 import { connectIdeLsp, disconnectIdeLsp } from '@/lib/ide-lsp';
 import {
+  buildHunkPatch,
+  parseUnifiedDiff,
+  type IdeParsedDiff,
+} from '@/lib/ide-diff-hunks';
+import { layoutIdeGitGraph, type IdeGitGraphLayout } from '@/lib/ide-git-graph';
+import {
+  activeHeadingIndex,
+  extractMarkdownHeadings,
+  scrollRatio,
+  type IdeMarkdownHeading,
+} from '@/lib/ide-markdown-toc';
+import {
+  parseConflictBlocks,
+  resolveAllConflicts,
+  resolveConflictBlock,
+  type IdeConflictBlock,
+  type IdeConflictChoice,
+} from '@/lib/ide-merge-conflict';
+import {
+  findIdentifierOccurrences,
+  isIdentifierName,
+  renameIdentifierInSource,
+} from '@/lib/ide-rename';
+import {
+  indexWorkspaceSymbols,
+  isScriptLikePath,
+  searchWorkspaceSymbols,
+  type IdeWorkspaceSymbol,
+} from '@/lib/ide-symbols';
+import {
   loadIdeProjectCompilerOptions,
   scheduleIdeModulePrime,
 } from '@/lib/ide-module-resolution';
 import {
   registerIdeModelPath,
   setIdeFileOpener,
+  setIdeSymbolsProvider,
   setIdeWorkspaceRoot,
 } from '@/lib/ide-workspace-context';
 import { isImagePath } from '@/lib/ide-media';
@@ -123,9 +157,29 @@ import {
   toggleIdeBookmark,
   type IdeBookmark,
 } from '@/lib/ide-bookmarks';
+import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
+import {
+  IDE_CUSTOM_PLUGIN_FILE_LIMIT,
+  mergeCustomPlugins,
+  parseCustomPluginsText,
+  readCustomPlugins,
+  writeCustomPlugins,
+  type IdeCustomPlugin,
+  type IdeCustomPluginError,
+} from '@/lib/ide-custom-plugins';
+import {
+  countTodoKinds,
+  groupTodoItems,
+  todoItemsFromHits,
+  type IdeTodoItem,
+  type IdeTodoKind,
+} from '@/lib/ide-todo';
+import { reviewSource } from '@/lib/ide-review';
 import {
   groupIdeProblems,
   countIdeProblems,
+  mergeIdeProblems,
+  sortIdeProblems,
   type IdeProblem,
 } from '@/lib/ide-problems';
 import {
@@ -147,6 +201,8 @@ import {
   type IdePluginPrefs,
 } from '@/lib/ide-plugins';
 import { loadProjectTypes } from '@/lib/ide-project-types';
+import { loadProjectAutoImports } from '@/lib/ide-auto-imports';
+import { refreshIdeVueDiagnostics } from '@/lib/ide-vue-script';
 import { getWebIdeAppWindow } from '@/services/web-ide-window';
 import {
   applyIdeShadowTheme,
@@ -215,10 +271,13 @@ import {
   webIdeGitCommit,
   webIdeGitDiff,
   webIdeGitDiscard,
+  webIdeGitGraph,
+  webIdeGitApplyPatch,
   webIdeGitLog,
   webIdeGitPull,
   webIdeGitPush,
   webIdeGitStatus,
+  webIdeKillPort,
   webIdeList,
   webIdeMkdir,
   webIdeOpenTerminal,
@@ -226,14 +285,19 @@ import {
   webIdeRename,
   webIdeRestore,
   webIdeReveal,
+  webIdeReviewFiles,
   webIdeSearch,
+  webIdeScriptRun,
+  webIdeScriptStop,
   webIdeStat,
+  webIdeTodos,
   webIdeWrite,
   type WebIdeEntry,
   type WebIdeGitCommit,
   type WebIdeGitCommitFile,
   type WebIdeGitConflictCheck,
   type WebIdeGitEntry,
+  type WebIdeGitGraphCommit,
   type WebIdeGitStatus,
   type WebIdeSearchHit,
   type WebIdeStat,
@@ -249,12 +313,15 @@ type ViewState = MonacoNs.editor.ICodeEditorViewState;
 const IDE_EDITOR_OPTIONS: MonacoNs.editor.IStandaloneEditorConstructionOptions =
   {
     automaticLayout: true,
+    // CSS / LESS / SCSS / JS / TS / Vue 等行内颜色块与取色器
+    colorDecorators: true,
+    colorDecoratorsActivatedOn: 'clickAndHover',
+    colorDecoratorsLimit: 1000,
+    defaultColorDecorators: 'auto',
     // 缩进宽度由设置面板统一控制，不按文件内容自动改写
     detectIndentation: false,
     // 行书签渲染在 glyph margin
     glyphMargin: true,
-    // CSS / Vue style 里的颜色显示色块，点开取色器
-    colorDecorators: true,
     // 随包内置 Maple Mono（连字字体），没命中时回落 JetBrains Mono
     fontFamily:
       "'Maple Mono', 'Maple Mono NF', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
@@ -385,11 +452,58 @@ type ExternalDialogState = {
   diskContent: string;
 };
 
-/** 命令面板：mode=files 快速打开文件，mode=commands 执行命令 */
+/** 命令面板：mode=files 快速打开文件，commands 执行命令，symbols 全局符号（Ctrl+T） */
 type PaletteState = {
-  mode: 'files' | 'commands';
+  mode: 'files' | 'commands' | 'symbols';
   query: string;
   index: number;
+};
+
+/** F2 重命名符号弹窗（跨文件） */
+type RenameDialogState = {
+  oldName: string;
+  value: string;
+  loading: boolean;
+  error: string | null;
+};
+
+/** Shift+F12 查找引用结果 */
+type ReferenceItem = {
+  path: string;
+  line: number;
+  column: number;
+  preview: string;
+};
+
+type ReferencesDialogState = {
+  query: string;
+  loading: boolean;
+  error: string | null;
+  items: ReferenceItem[];
+};
+
+/** Git 提交图谱弹窗 */
+type GitGraphDialogState = {
+  loading: boolean;
+  error: string | null;
+  commits: WebIdeGitGraphCommit[];
+};
+
+/** 合并冲突逐块解决面板 */
+type ConflictDialogState = {
+  path: string;
+  name: string;
+  blocks: IdeConflictBlock[];
+};
+
+/** 项目脚本任务面板条目 */
+type ScriptTask = {
+  name: string;
+  script: string;
+  status: 'idle' | 'running' | 'done' | 'error';
+  exitCode: number | null;
+  startedAt: number | null;
+  durationMs: number | null;
 };
 
 /** 历史里按文件路径过滤的结果（整仓历史 + 文件范围时向后端查询） */
@@ -435,8 +549,6 @@ type SplitPaneState = {
 /** 头部标签拖动排序：正在拖的标签 + 当前悬停目标及插入位置 */
 type TabDragState = {
   path: string;
-  /** 从主标签栏还是拆分窗格拖出 */
-  source: 'tabs' | 'split';
   over: string | null;
   side: 'before' | 'after';
 };
@@ -596,6 +708,7 @@ type RowAction = 'new-file' | 'rename' | 'delete';
 type ActivityId =
   | 'explorer'
   | 'problems'
+  | 'todos'
   | 'bookmarks'
   | 'source'
   | 'search'
@@ -636,6 +749,16 @@ function writeExplorerPrefs(prefs: {
 }
 
 /** Git 状态字母 -> 提示文案的 i18n key */
+const CUSTOM_PLUGIN_ERROR_KEYS: Record<IdeCustomPluginError, string> = {
+  json: 'WebIde-Plugins-Upload-Err-Json',
+  shape: 'WebIde-Plugins-Upload-Err-Shape',
+  name: 'WebIde-Plugins-Upload-Err-Name',
+  snippets: 'WebIde-Plugins-Upload-Err-Snippets',
+  snippet: 'WebIde-Plugins-Upload-Err-Snippet',
+  languages: 'WebIde-Plugins-Upload-Err-Languages',
+  limit: 'WebIde-Plugins-Upload-Err-Limit',
+};
+
 const GIT_STATUS_KEYS: Record<string, string> = {
   U: 'WebIde-Git-U',
   M: 'WebIde-Git-M',
@@ -1063,6 +1186,7 @@ const ACTIVITIES: {
 }[] = [
   { id: 'explorer', icon: Files, labelKey: 'WebIde-Activity-Explorer' },
   { id: 'problems', icon: CircleAlert, labelKey: 'WebIde-Activity-Problems' },
+  { id: 'todos', icon: ListTodo, labelKey: 'WebIde-Activity-Todos' },
   { id: 'bookmarks', icon: Bookmark, labelKey: 'WebIde-Activity-Bookmarks' },
   { id: 'source', icon: GitCommitHorizontal, labelKey: 'WebIde-Activity-Git' },
   { id: 'search', icon: Search, labelKey: 'WebIde-Activity-Search' },
@@ -1082,7 +1206,7 @@ const FOLDER_TEMPLATE =
 const MENU_WIDTH = 196;
 const MENU_ROW_HEIGHT = 30;
 const EDITOR_MENU_WIDTH = 224;
-const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 11 + 52;
+const EDITOR_MENU_HEIGHT = MENU_ROW_HEIGHT * 8 + 44;
 
 /** 把弹出菜单夹到 IDE 可见范围内（不被终端停靠区或视口边缘裁掉） */
 function clampIdeMenuPosition(
@@ -1424,7 +1548,8 @@ function IdeRunControl({ root }: { root: string }) {
 
 export function WebIdeWorkspace({ root }: { root: string }) {
   const { t } = useTranslation();
-  const { collapsed, setCollapsed } = useTerminalDockLayout();
+  const { collapsed, setCollapsed, openProjectTerminal } =
+    useTerminalDockLayout();
 
   // 桌面端无边框独立窗口：右上角自绘最小化/最大化/关闭
   const appWindow = useMemo(() => getWebIdeAppWindow(), []);
@@ -1480,10 +1605,26 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<WebIdeSearchHit[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchMatchCase, setSearchMatchCase] = useState(false);
+  const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [replaceValue, setReplaceValue] = useState('');
   const [replaceBusy, setReplaceBusy] = useState(false);
   // 替换后 +1 触发重新搜索
   const [searchTick, setSearchTick] = useState(0);
+  // TODO / FIXME 待办面板
+  const [todos, setTodos] = useState<IdeTodoItem[]>([]);
+  const [todosLoading, setTodosLoading] = useState(false);
+  const [todosError, setTodosError] = useState<string | null>(null);
+  const [todoTick, setTodoTick] = useState(0);
+  // 项目代码自动审查（问题面板）：扫描未打开文件；已打开文件用 Monaco markers 实时结果
+  const [reviewProblems, setReviewProblems] = useState<IdeProblem[]>([]);
+  const reviewProblemsRef = useRef<IdeProblem[]>([]);
+  reviewProblemsRef.current = reviewProblems;
+  const reviewRootRef = useRef<string | null>(null);
+  const reviewDirtyRef = useRef(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewTick, setReviewTick] = useState(0);
   const [git, setGit] = useState<WebIdeGitStatus>({
     available: false,
     branch: '',
@@ -1496,6 +1637,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [amend, setAmend] = useState(false);
   const [gitBusy, setGitBusy] = useState(false);
   const [diffDialog, setDiffDialog] = useState<DiffDialogState | null>(null);
+  const [hunkBusy, setHunkBusy] = useState(false);
   const [commitCheck, setCommitCheck] = useState<CommitCheckState | null>(null);
   // 图标按钮悬停提示（pointerover 委托，不逐个改按钮）
   const [iconTip, setIconTip] = useState<IconTipState | null>(null);
@@ -1514,10 +1656,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [editorMenu, setEditorMenu] = useState<EditorMenuState | null>(null);
   // 头部标签拖动排序：拖起哪一个、当前悬在哪个标签的左边/右边
   const [tabDrag, setTabDrag] = useState<TabDragState | null>(null);
-  // 拖动标签到编辑区边缘时的分屏落点提示（右侧 / 下方）
-  const [splitDrop, setSplitDrop] = useState<'row' | 'column' | null>(null);
-  // 拖动标签悬停在已有拆分窗格上（松手把该文件放进分屏）
-  const [splitTarget, setSplitTarget] = useState(false);
   // 编辑器拆分（向右 / 向下）：第二编辑器组只展示一个文件，可关闭
   const [splitPane, setSplitPane] = useState<SplitPaneState | null>(null);
   // 左侧文件区宽度：可拖分隔线调整，最小 50，落 localStorage
@@ -1530,6 +1668,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [quickFiles, setQuickFiles] = useState<string[] | null>(null);
   const [quickLoading, setQuickLoading] = useState(false);
   const [shortcutHelp, setShortcutHelp] = useState(false);
+  // 右上角功能手册弹窗
+  const [manualOpen, setManualOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   // 当前激活文件的文本（防抖后更新），供 Markdown / HTML 预览、大纲、面包屑使用
   const [activeText, setActiveText] = useState('');
@@ -1542,8 +1682,53 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   );
   const [externalDialog, setExternalDialog] =
     useState<ExternalDialogState | null>(null);
+  // 二/三期增强：重命名、引用、提交图谱、合并冲突、脚本任务面板
+  const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(
+    null,
+  );
+  const [referencesDialog, setReferencesDialog] =
+    useState<ReferencesDialogState | null>(null);
+  const [gitGraphDialog, setGitGraphDialog] =
+    useState<GitGraphDialogState | null>(null);
+  const [conflictDialog, setConflictDialog] =
+    useState<ConflictDialogState | null>(null);
+  const [scriptsOpen, setScriptsOpen] = useState(false);
+  const [scriptTasks, setScriptTasks] = useState<ScriptTask[]>([]);
+  const [scriptsLoading, setScriptsLoading] = useState(false);
+  // Markdown 预览目录高亮 / 代码块复制反馈
+  const [activeTocIndex, setActiveTocIndex] = useState(0);
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const scrollSyncGuardRef = useRef(false);
+  const [portMenuOpen, setPortMenuOpen] = useState(false);
+  const [portBusy, setPortBusy] = useState<string | null>(null);
+  // 全局符号索引缓存（Ctrl+T 与 Quick Fix 补全缺失 import 共用）
+  const symbolIndexRef = useRef<IdeWorkspaceSymbol[] | null>(null);
+  const symbolPromiseRef = useRef<{
+    version: number;
+    promise: Promise<IdeWorkspaceSymbol[]>;
+  } | null>(null);
+  const symbolIndexVersionRef = useRef(0);
+  const activityRef = useRef(activity);
+  activityRef.current = activity;
+  // 任何落盘 / 改名 / 删除 / 外部同步后让全局符号缓存失效
+  const invalidateWorkspaceSymbols = useCallback(() => {
+    symbolIndexVersionRef.current += 1;
+    symbolIndexRef.current = null;
+    symbolPromiseRef.current = null;
+    setTodoTick((value) => value + 1);
+    reviewDirtyRef.current = true;
+    if (activityRef.current === 'problems') {
+      setReviewTick((value) => value + 1);
+    }
+  }, []);
+  // 重命名 / 查找引用过程中的并发保护
+  const renameBusyRef = useRef(false);
   const [sessionTick, setSessionTick] = useState(0);
   const [problems, setProblems] = useState<IdeProblem[]>([]);
+  // 问题面板按文件分组默认折叠，记录已展开的文件路径
+  const [expandedProblemGroups, setExpandedProblemGroups] = useState<
+    Set<string>
+  >(new Set());
   const previewUrls = useSyncExternalStore(subscribeIdePreviewUrls, () =>
     getIdePreviewUrls(root),
   );
@@ -1584,8 +1769,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     useRef<MonacoNs.editor.IEditorDecorationsCollection | null>(null);
   // 头部标签拖动排序的实时状态（drop 事件没触发时，dragend 靠它兜底落位）
   const tabDragRef = useRef<TabDragState | null>(null);
-  const splitDropRef = useRef<'row' | 'column' | null>(null);
-  const splitTargetRef = useRef(false);
   // 悬停提示临时从元素上摘下的原生 title（离开时还原，避免两套提示叠在一起）
   const tipStashRef = useRef<{ el: HTMLElement; title: string } | null>(null);
   const splitPreviousPathRef = useRef<string | null>(null);
@@ -1608,6 +1791,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const previewDismissedRef = useRef<Set<string>>(new Set());
   // 预留的自定义插件上传入口（仅选文件占位提示，安装逻辑待开发）
   const pluginUploadRef = useRef<HTMLInputElement>(null);
+  const [customPlugins, setCustomPlugins] =
+    useState<IdeCustomPlugin[]>(readCustomPlugins);
   // 外部修改检测：上次读到的磁盘 stat 签名（mtime:size）、当前覆盖提示、是否正在检查
   const diskStatRef = useRef(new Map<string, string>());
   const externalDialogRef = useRef<ExternalDialogState | null>(null);
@@ -1765,6 +1950,442 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
   }, [root]);
 
+  // ---------- 二/三期增强：全局符号、重命名、引用、合并冲突、提交图谱、脚本任务 ----------
+
+  /** 递归收集项目内可索引的脚本/组件文件（上限 300，避免大仓库卡顿） */
+  const collectScriptPaths = useCallback(async () => {
+    const paths: string[] = [];
+    const walk = async (dir: string, depth: number) => {
+      if (paths.length >= 300 || depth > 8) return;
+      let entries: WebIdeEntry[];
+      try {
+        const listed = await webIdeList(dir, false);
+        entries = Array.isArray(listed) ? listed : [];
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (paths.length >= 300) break;
+        if (entry.isDir) {
+          if (IGNORED_DIR_NAMES.has(entry.name)) continue;
+          await walk(entry.path, depth + 1);
+        } else if (isScriptLikePath(entry.path)) {
+          paths.push(entry.path);
+        }
+      }
+    };
+    await walk(rootRef.current, 0);
+    return paths;
+  }, []);
+
+  /** 构建 / 取缓存的全局符号索引（Quick Fix 与 Ctrl+T 共用） */
+  const ensureWorkspaceSymbols = useCallback(
+    async (force = false): Promise<IdeWorkspaceSymbol[]> => {
+      if (!force && symbolIndexRef.current) return symbolIndexRef.current;
+      const pending = symbolPromiseRef.current;
+      if (pending && pending.version === symbolIndexVersionRef.current) {
+        return pending.promise;
+      }
+      const version = symbolIndexVersionRef.current;
+      const promise: Promise<IdeWorkspaceSymbol[]> = (async () => {
+        const paths = await collectScriptPaths();
+        const files: { path: string; content: string }[] = [];
+        const chunkSize = 8;
+        for (let index = 0; index < paths.length; index += chunkSize) {
+          const chunk = paths.slice(index, index + chunkSize);
+          const results = await Promise.all(
+            chunk.map(async (path) => {
+              try {
+                const content = await webIdeRead(path);
+                return typeof content === 'string' ? { path, content } : null;
+              } catch {
+                return null;
+              }
+            }),
+          );
+          for (const item of results) if (item) files.push(item);
+        }
+        const symbols = indexWorkspaceSymbols(files);
+        if (symbolIndexVersionRef.current === version) {
+          symbolIndexRef.current = symbols;
+        }
+        return symbols;
+      })()
+        .then((symbols) => symbols)
+        .finally(() => {
+          if (symbolPromiseRef.current?.promise === promise) {
+            symbolPromiseRef.current = null;
+          }
+        });
+      symbolPromiseRef.current = { version, promise };
+      return promise;
+    },
+    [collectScriptPaths],
+  );
+
+  // Quick Fix 需要通过上下文拿到全局符号索引（缺失 import 修复用）
+  useEffect(() => {
+    setIdeSymbolsProvider(() => ensureWorkspaceSymbols());
+    return () => setIdeSymbolsProvider(null);
+  }, [ensureWorkspaceSymbols]);
+
+  /** 收集引用/重命名扫描的目标文件内容：优先内存里未保存的 model，其次磁盘 */
+  const collectSymbolSources = useCallback(async (name: string) => {
+    const map = new Map<string, string>();
+    for (const [path, model] of modelsRef.current) {
+      if (!isScriptLikePath(path)) continue;
+      const value = model.getValue();
+      if (value.includes(name)) map.set(path, value);
+    }
+    try {
+      const hits = await webIdeSearch(rootRef.current, name, true);
+      const paths = Array.from(
+        new Set((Array.isArray(hits) ? hits : []).map((hit) => hit.path)),
+      )
+        .filter((path) => isScriptLikePath(path) && !map.has(path))
+        .slice(0, 120);
+      await Promise.all(
+        paths.map(async (path) => {
+          try {
+            const content = await webIdeRead(path);
+            if (typeof content === 'string' && content.includes(name)) {
+              map.set(path, content);
+            }
+          } catch {
+            // 读取失败 / 二进制文件跳过
+          }
+        }),
+      );
+    } catch {
+      // 搜索失败时至少保留已打开文件
+    }
+    return map;
+  }, []);
+
+  const startRenameSymbol = useCallback(
+    (editor: CodeEditor) => {
+      const model = editor.getModel();
+      const position = editor.getPosition();
+      const word = model && position ? model.getWordAtPosition(position) : null;
+      if (!word || !isIdentifierName(word.word)) {
+        toast(t('WebIde-Rename-None'), { duration: 1600 });
+        return;
+      }
+      setRenameDialog({
+        oldName: word.word,
+        value: word.word,
+        loading: false,
+        error: null,
+      });
+    },
+    [t],
+  );
+
+  const submitRenameSymbol = useCallback(
+    async (oldName: string, rawNext: string) => {
+      const nextName = rawNext.trim();
+      if (!isIdentifierName(nextName)) {
+        setRenameDialog((previous) =>
+          previous
+            ? { ...previous, error: t('WebIde-Rename-Invalid') }
+            : previous,
+        );
+        return;
+      }
+      if (nextName === oldName) {
+        setRenameDialog(null);
+        return;
+      }
+      if (renameBusyRef.current) return;
+      renameBusyRef.current = true;
+      setRenameDialog((previous) =>
+        previous ? { ...previous, loading: true, error: null } : previous,
+      );
+      try {
+        const sources = await collectSymbolSources(oldName);
+        let changedFiles = 0;
+        let total = 0;
+        for (const [path, source] of sources) {
+          const result = renameIdentifierInSource(source, oldName, nextName);
+          if (!result.count) continue;
+          const model = modelsRef.current.get(path);
+          if (model) {
+            if (model.getValue() !== result.text) {
+              model.pushEditOperations(
+                [],
+                [{ range: model.getFullModelRange(), text: result.text }],
+                () => null,
+              );
+            }
+          } else {
+            await webIdeWrite(path, result.text);
+          }
+          changedFiles += 1;
+          total += result.count;
+        }
+        invalidateWorkspaceSymbols();
+        setRenameDialog(null);
+        if (total > 0) {
+          toast.success(
+            t('WebIde-Rename-Done', {
+              name: nextName,
+              files: changedFiles,
+              count: total,
+            }),
+            { duration: 2200 },
+          );
+          void refreshGit();
+        } else {
+          toast(t('WebIde-Rename-None'), { duration: 1800 });
+        }
+      } catch (error) {
+        setRenameDialog((previous) =>
+          previous
+            ? { ...previous, loading: false, error: String(error) }
+            : previous,
+        );
+      } finally {
+        renameBusyRef.current = false;
+      }
+    },
+    [collectSymbolSources, invalidateWorkspaceSymbols, refreshGit, t],
+  );
+
+  const findSymbolReferences = useCallback(
+    async (rawName: string) => {
+      const name = rawName.trim();
+      if (!isIdentifierName(name)) return;
+      setReferencesDialog({
+        query: name,
+        loading: true,
+        error: null,
+        items: [],
+      });
+      try {
+        const sources = await collectSymbolSources(name);
+        const items: ReferenceItem[] = [];
+        for (const [path, source] of sources) {
+          const lines = source.split(/\r?\n/);
+          for (const occ of findIdentifierOccurrences(source, name)) {
+            items.push({
+              path,
+              line: occ.line,
+              column: occ.column,
+              preview: (lines[occ.line - 1] ?? '').trim().slice(0, 140) || name,
+            });
+          }
+        }
+        items.sort(
+          (a, b) =>
+            a.path.localeCompare(b.path) ||
+            a.line - b.line ||
+            a.column - b.column,
+        );
+        setReferencesDialog({
+          query: name,
+          loading: false,
+          error: null,
+          items: items.slice(0, 300),
+        });
+      } catch (error) {
+        setReferencesDialog({
+          query: name,
+          loading: false,
+          error: String(error),
+          items: [],
+        });
+      }
+    },
+    [collectSymbolSources],
+  );
+
+  const startFindReferencesAtCursor = useCallback(
+    (editor: CodeEditor) => {
+      const model = editor.getModel();
+      const position = editor.getPosition();
+      const word = model && position ? model.getWordAtPosition(position) : null;
+      if (!word || !isIdentifierName(word.word)) {
+        toast(t('WebIde-Rename-None'), { duration: 1600 });
+        return;
+      }
+      void findSymbolReferences(word.word);
+    },
+    [findSymbolReferences, t],
+  );
+
+  const openSymbolPalette = useCallback(() => {
+    setShortcutHelp(false);
+    setManualOpen(false);
+    setPalette({ mode: 'symbols', query: '', index: 0 });
+    void ensureWorkspaceSymbols().then(() => {
+      setPalette((previous) =>
+        previous && previous.mode === 'symbols' ? { ...previous } : previous,
+      );
+    });
+  }, [ensureWorkspaceSymbols]);
+
+  const openConflictDialog = useCallback(() => {
+    const path = activeRef.current;
+    const model = path ? modelsRef.current.get(path) : null;
+    if (!path || !model) {
+      toast(t('WebIde-Conflict-None'), { duration: 1600 });
+      return;
+    }
+    const blocks = parseConflictBlocks(model.getValue());
+    if (!blocks.length) {
+      toast(t('WebIde-Conflict-None'), { duration: 1600 });
+      return;
+    }
+    setConflictDialog({ path, name: baseName(path), blocks });
+  }, [t]);
+
+  const applyConflictChoice = useCallback(
+    (index: number, choice: IdeConflictChoice) => {
+      const previous = conflictDialog;
+      if (!previous) return;
+      const model = modelsRef.current.get(previous.path);
+      const block = previous.blocks[index];
+      if (!model || !block) return;
+      const result = resolveConflictBlock(model.getValue(), block, choice);
+      model.pushEditOperations(
+        [],
+        [{ range: model.getFullModelRange(), text: result.text }],
+        () => null,
+      );
+      const boxes = parseConflictBlocks(model.getValue());
+      invalidateWorkspaceSymbols();
+      setConflictDialog(boxes.length ? { ...previous, blocks: boxes } : null);
+    },
+    [conflictDialog, invalidateWorkspaceSymbols],
+  );
+
+  const resolveAllConflictBlocks = useCallback(
+    (choice: IdeConflictChoice) => {
+      const previous = conflictDialog;
+      if (!previous) return;
+      const model = modelsRef.current.get(previous.path);
+      if (!model) return;
+      const result = resolveAllConflicts(model.getValue(), choice);
+      if (!result.count) return;
+      model.pushEditOperations(
+        [],
+        [{ range: model.getFullModelRange(), text: result.text }],
+        () => null,
+      );
+      invalidateWorkspaceSymbols();
+      setConflictDialog(null);
+      toast.success(t('WebIde-Conflict-Resolved', { count: result.count }), {
+        duration: 1800,
+      });
+    },
+    [conflictDialog, invalidateWorkspaceSymbols, t],
+  );
+
+  const openGitGraphDialog = useCallback(async () => {
+    setGitGraphDialog({ loading: true, error: null, commits: [] });
+    try {
+      const commits = await webIdeGitGraph(rootRef.current, 120);
+      setGitGraphDialog({
+        loading: false,
+        error: null,
+        commits: Array.isArray(commits) ? commits : [],
+      });
+    } catch (error) {
+      setGitGraphDialog({
+        loading: false,
+        error: String(error),
+        commits: [],
+      });
+    }
+  }, []);
+
+  const openScriptsPanel = useCallback(async () => {
+    setScriptsOpen(true);
+    setScriptsLoading(true);
+    try {
+      const list = await projectScripts(rootRef.current);
+      const items = Array.isArray(list) ? list : [];
+      setScriptTasks((previous) => {
+        const byName = new Map(previous.map((task) => [task.name, task]));
+        return items.map((item) => {
+          const existing = byName.get(item.name);
+          return (
+            existing ?? {
+              name: item.name,
+              script: item.script,
+              status: 'idle' as const,
+              exitCode: null,
+              startedAt: null,
+              durationMs: null,
+            }
+          );
+        });
+      });
+    } catch (error) {
+      toast.error(`${t('WebIde-Tasks-Load-Failed')}: ${String(error)}`);
+    } finally {
+      setScriptsLoading(false);
+    }
+  }, [t]);
+
+  const runScriptTask = useCallback(
+    async (name: string) => {
+      setScriptTasks((previous) =>
+        previous.map((task) =>
+          task.name === name
+            ? {
+                ...task,
+                status: 'running',
+                exitCode: null,
+                startedAt: Date.now(),
+                durationMs: null,
+              }
+            : task,
+        ),
+      );
+      try {
+        const result = await webIdeScriptRun(rootRef.current, name);
+        setScriptTasks((previous) =>
+          previous.map((task) =>
+            task.name === name
+              ? {
+                  ...task,
+                  status: result.code === 0 ? 'done' : 'error',
+                  exitCode: result.code,
+                  durationMs: result.durationMs,
+                }
+              : task,
+          ),
+        );
+      } catch (error) {
+        setScriptTasks((previous) =>
+          previous.map((task) =>
+            task.name === name
+              ? {
+                  ...task,
+                  status: 'error',
+                  exitCode: -1,
+                  durationMs: task.startedAt
+                    ? Date.now() - task.startedAt
+                    : null,
+                }
+              : task,
+          ),
+        );
+        toast.error(`${t('WebIde-Tasks-Run-Failed')}: ${String(error)}`);
+      }
+    },
+    [t],
+  );
+
+  const stopScriptTask = useCallback(async (name: string) => {
+    try {
+      await webIdeScriptStop(rootRef.current, name);
+    } catch {
+      // 进程可能已结束
+    }
+  }, []);
+
   // 接入 LSP（typescript-language-server）：编辑器挂载完成后立即启动，不再人为延迟
   useEffect(() => {
     if (!pluginPrefs.lsp) {
@@ -1843,6 +2464,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           }
         }
         await webIdeWrite(path, value);
+        invalidateWorkspaceSymbols();
         savedRef.current.set(path, value);
         setTabs((previous) =>
           previous.map((tab) =>
@@ -1862,7 +2484,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         toast.error(`${t('WebIde-Save-Failed')}: ${String(error)}`);
       }
     },
-    [refreshGit, t],
+    [invalidateWorkspaceSymbols, refreshGit, t],
   );
 
   savePathRef.current = (path: string, silent?: boolean) => {
@@ -1895,6 +2517,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     (path: string, content: string) => {
       const model = modelsRef.current.get(path);
       if (!model || model.isDisposed()) return;
+      invalidateWorkspaceSymbols();
       clearAutoSaveTimer(path);
       savedRef.current.set(path, content);
       if (model.getValue() !== content) {
@@ -1906,7 +2529,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       }
       markPathClean(path);
     },
-    [clearAutoSaveTimer, markPathClean],
+    [clearAutoSaveTimer, invalidateWorkspaceSymbols, markPathClean],
   );
 
   // 外部工具 / 终端 / git 改了已打开文件：没有本地改动就静默覆盖更新，
@@ -2410,6 +3033,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyB],
       run: (target) => toggleBookmarkAtCursor(target as CodeEditor),
     });
+    const renameActionSub = editor.addAction({
+      id: 'nvmd.ide.renameSymbol',
+      label: 'Rename Symbol',
+      keybindings: [monaco.KeyCode.F2],
+      run: (target) => startRenameSymbol(target as CodeEditor),
+    });
+    const referencesActionSub = editor.addAction({
+      id: 'nvmd.ide.findReferences',
+      label: 'Find All References',
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
+      run: (target) => startFindReferencesAtCursor(target as CodeEditor),
+    });
     // 清理阶段不能再读 ref.current（拿到的可能是已被替换的新值），先把当前这几张表抓住
     const models = modelsRef.current;
     const savedFiles = savedRef.current;
@@ -2423,6 +3058,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     return () => {
       bookmarkClickSub.dispose();
       bookmarkActionSub.dispose();
+      renameActionSub.dispose();
+      referencesActionSub.dispose();
       bookmarkCollectionRef.current?.clear();
       bookmarkCollectionRef.current = null;
       cursorSub.dispose();
@@ -2443,7 +3080,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       setTabs([]);
       setActivePath(null);
     };
-  }, [toggleBookmarkAtCursor, toggleBookmarkAtLine]);
+  }, [
+    toggleBookmarkAtCursor,
+    toggleBookmarkAtLine,
+    startRenameSymbol,
+    startFindReferencesAtCursor,
+  ]);
 
   // 编辑器全局主题：开发模式固定暗色，不跟随界面 / 系统主题切换
   useEffect(() => {
@@ -2566,16 +3208,31 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         }
         if (!position) return;
         event.event.preventDefault();
-        toggleBookmarkAtLine(editor, position.lineNumber);
+        toggleBookmarkAtLine(editor!, position.lineNumber);
+      });
+      const splitRenameAction = editor.addAction({
+        id: 'nvmd.ide.renameSymbol.split',
+        label: 'Rename Symbol',
+        keybindings: [monaco.KeyCode.F2],
+        run: (target) => startRenameSymbol(target as CodeEditor),
+      });
+      const splitRefsAction = editor.addAction({
+        id: 'nvmd.ide.findReferences.split',
+        label: 'Find All References',
+        keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
+        run: (target) => startFindReferencesAtCursor(target as CodeEditor),
       });
       editor.onDidDispose(() => {
         bookmarkClickSub.dispose();
+        splitRenameAction.dispose();
+        splitRefsAction.dispose();
         splitBookmarkCollectionRef.current?.clear();
         splitBookmarkCollectionRef.current = null;
         contextMenuSub.dispose();
         importLinksSub.dispose();
       });
     }
+    if (!editor) return;
     const previous = splitPreviousPathRef.current;
     if (previous && previous !== splitPane.path) {
       const previousModel = modelsRef.current.get(previous);
@@ -2592,7 +3249,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const view = splitViewStatesRef.current.get(splitPane.path);
       if (view) editor.restoreViewState(view);
     }
-  }, [splitPane, toggleBookmarkAtLine]);
+  }, [
+    splitPane,
+    toggleBookmarkAtLine,
+    startRenameSymbol,
+    startFindReferencesAtCursor,
+  ]);
 
   // 行书签装饰：按当前挂载的 model 高亮 glyph margin 与滚动条
   useEffect(() => {
@@ -2854,6 +3516,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   useEffect(() => {
     // 打开项目时把它的 node_modules 里 vue 系列类型声明注入 TS worker（没有就静默跳过）
     void loadProjectTypes(root);
+    // 读取 unplugin-auto-import 生成的声明（或按 vite 配置注入 Vue 全局 API 兜底），避免 ref 等误报未定义
+    void loadProjectAutoImports(root, refreshIdeVueDiagnostics);
     // 应用项目 tsconfig / jsconfig 的路径别名（@/ 等）
     void loadIdeProjectCompilerOptions(root);
     void refreshGit();
@@ -2920,7 +3584,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setSearchLoading(true);
     let alive = true;
     const timer = window.setTimeout(() => {
-      void webIdeSearch(root, query, true)
+      void webIdeSearch(root, query, true, {
+        matchCase: searchMatchCase,
+        wholeWord: searchWholeWord,
+      })
         .then((hits) => {
           if (!alive) return;
           const list = Array.isArray(hits) ? hits : [];
@@ -2938,7 +3605,41 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [activity, root, searchQuery, searchTick]);
+  }, [
+    activity,
+    root,
+    searchQuery,
+    searchMatchCase,
+    searchWholeWord,
+    searchTick,
+  ]);
+
+  // TODO / FIXME 面板：切到该面板（或文件变动 / 手动刷新）时扫描工作区
+  useEffect(() => {
+    if (activity !== 'todos') return;
+    setTodosLoading(true);
+    setTodosError(null);
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void webIdeTodos(root)
+        .then((hits) => {
+          if (!alive) return;
+          setTodos(todoItemsFromHits(Array.isArray(hits) ? hits : []));
+        })
+        .catch((error: unknown) => {
+          if (!alive) return;
+          setTodos([]);
+          setTodosError(String(error));
+        })
+        .finally(() => {
+          if (alive) setTodosLoading(false);
+        });
+    }, 120);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [activity, root, todoTick]);
 
   // Ctrl/Cmd + S：捕获阶段拦下，避免 Monaco 自己的按键绑定重复触发
   useEffect(() => {
@@ -3194,6 +3895,35 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setSplitPane(null);
   };
 
+  /** 拆分窗格独立切换文件：从已打开标签里选，原独占文件放回主标签避免丢失 */
+  const switchSplitFile = (path: string) => {
+    const pane = splitRef.current;
+    if (!pane || pane.path === path) return;
+    const tab = tabsRef.current.find((item) => item.path === path);
+    if (!tab || tab.language === 'image') return;
+    if (!tabsRef.current.some((item) => item.path === pane.path)) {
+      const oldModel = modelsRef.current.get(pane.path);
+      const restored: Tab = {
+        path: pane.path,
+        name: pane.name,
+        language: pane.language,
+        dirty: oldModel
+          ? oldModel.getValue() !== (savedRef.current.get(pane.path) ?? '')
+          : pane.dirty,
+      };
+      const nextTabs = [...tabsRef.current, restored];
+      tabsRef.current = nextTabs;
+      setTabs(nextTabs);
+    }
+    setSplitPane({
+      direction: pane.direction,
+      path: tab.path,
+      name: tab.name,
+      language: tab.language,
+      dirty: tab.dirty,
+    });
+  };
+
   /** 头部标签拖动排序：把 fromPath 插到 toPath 的前 / 后 */
   const reorderTabs = (
     fromPath: string,
@@ -3214,73 +3944,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     setTabs(next);
   };
 
-  const clearTabDragUi = () => {
-    tabDragRef.current = null;
-    setTabDrag(null);
-    splitDropRef.current = null;
-    setSplitDrop(null);
-    splitTargetRef.current = false;
-    setSplitTarget(false);
-  };
-
-  /** 把拆分窗格里的文件并回主标签栏（可落在指定标签前 / 后，不传则追加到末尾） */
-  const mergeSplitIntoTab = (
-    toPath: string | null,
-    side: 'before' | 'after' = 'after',
-  ) => {
-    const pane = splitRef.current;
-    if (!pane) return;
-    const list = tabsRef.current;
-    if (!list.some((item) => item.path === pane.path)) {
-      const restored: Tab = {
-        path: pane.path,
-        name: pane.name,
-        language: pane.language,
-        dirty: pane.dirty,
-      };
-      const next = [...list];
-      if (toPath) {
-        const targetIndex = next.findIndex((item) => item.path === toPath);
-        if (targetIndex >= 0) {
-          next.splice(
-            side === 'after' ? targetIndex + 1 : targetIndex,
-            0,
-            restored,
-          );
-        } else {
-          next.push(restored);
-        }
-      } else {
-        next.push(restored);
-      }
-      tabsRef.current = next;
-      setTabs(next);
-    }
-    if (pendingSplitDisposeRef.current === pane.path) {
-      pendingSplitDisposeRef.current = null;
-    }
-    setSplitPane(null);
-    if (!activeRef.current) {
-      activeRef.current = pane.path;
-      setActivePath(pane.path);
-    }
-  };
-
-  const dropTabIntoSplit = (path: string) => {
-    const pane = splitRef.current;
-    if (!pane || pane.path === path) return;
-    splitActiveTab(pane.direction, true, path);
-  };
-
   const startTabDrag = (
     event: ReactDragEvent<HTMLDivElement>,
     path: string,
-    source: 'tabs' | 'split' = 'tabs',
   ) => {
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', path);
     setTabMenu(null);
-    const drag: TabDragState = { path, source, over: null, side: 'before' };
+    const drag: TabDragState = { path, over: null, side: 'before' };
     tabDragRef.current = drag;
     setTabDrag(drag);
   };
@@ -3313,14 +3984,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     fromPath: string,
     toPath: string | null,
     clientX?: number,
-    fromDrop = true,
   ) => {
     const drag = tabDragRef.current;
     let side: 'before' | 'after' = drag?.side ?? 'before';
-    const source = drag?.source ?? 'tabs';
-    clearTabDragUi();
+    tabDragRef.current = null;
+    setTabDrag(null);
     if (!toPath || toPath === fromPath) return;
-    if (source === 'split' && !fromDrop) return;
     if (typeof clientX === 'number') {
       const target = Array.from(
         document.querySelectorAll<HTMLElement>('.nvmd-ide-group .nvmd-ide-tab'),
@@ -3330,91 +3999,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         side = clientX < rect.left + rect.width / 2 ? 'before' : 'after';
       }
     }
-    if (source === 'split') {
-      mergeSplitIntoTab(toPath, side);
-      return;
-    }
     reorderTabs(fromPath, toPath, side);
-  };
-
-  /** 主编辑区拖动经过：靠近右 / 下边缘时提示可分屏 */
-  const stageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
-    const drag = tabDragRef.current;
-    if (!drag || drag.source !== 'tabs') return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    const rect = event.currentTarget.getBoundingClientRect();
-    const thresholdX = Math.min(180, rect.width * 0.3);
-    const thresholdY = Math.min(170, rect.height * 0.32);
-    const dx = rect.right - event.clientX;
-    const dy = rect.bottom - event.clientY;
-    let next: 'row' | 'column' | null = null;
-    if (dx >= 0 && dx <= thresholdX && dy >= 0 && dy <= thresholdY) {
-      next =
-        dx / Math.max(1, thresholdX) <= dy / Math.max(1, thresholdY)
-          ? 'row'
-          : 'column';
-    } else if (dx >= 0 && dx <= thresholdX) {
-      next = 'row';
-    } else if (dy >= 0 && dy <= thresholdY) {
-      next = 'column';
-    }
-    if (splitDropRef.current !== next) {
-      splitDropRef.current = next;
-      setSplitDrop(next);
-    }
-  };
-
-  const stageDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget as Node | null;
-    if (next && event.currentTarget.contains(next)) return;
-    if (splitDropRef.current !== null) {
-      splitDropRef.current = null;
-      setSplitDrop(null);
-    }
-  };
-
-  const stageDrop = (event: ReactDragEvent<HTMLDivElement>) => {
-    const drag = tabDragRef.current;
-    const direction = splitDropRef.current;
-    if (!drag || !direction) return;
-    event.preventDefault();
-    const { path, source } = drag;
-    clearTabDragUi();
-    if (source === 'tabs' && path) splitActiveTab(direction, true, path);
-  };
-
-  /** 已有拆分窗格的拖放：主标签拖进来替换分屏文件 */
-  const splitPaneDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
-    const drag = tabDragRef.current;
-    const pane = splitRef.current;
-    if (!drag || drag.source !== 'tabs' || !pane || drag.path === pane.path) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    if (!splitTargetRef.current) {
-      splitTargetRef.current = true;
-      setSplitTarget(true);
-    }
-  };
-
-  const splitPaneDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget as Node | null;
-    if (next && event.currentTarget.contains(next)) return;
-    if (splitTargetRef.current) {
-      splitTargetRef.current = false;
-      setSplitTarget(false);
-    }
-  };
-
-  const splitPaneDrop = (event: ReactDragEvent<HTMLDivElement>) => {
-    const drag = tabDragRef.current;
-    if (!drag || drag.source !== 'tabs') return;
-    event.preventDefault();
-    const { path } = drag;
-    clearTabDragUi();
-    if (path) dropTabIntoSplit(path);
   };
 
   /** 侧栏切换：按功能条上的上下顺序决定内容滑入方向 */
@@ -3593,12 +4178,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     };
   }, [activePath, activeTab?.path, sessionTick]);
 
-  // 问题面板：汇总所有已打开 Monaco model 的错误 / 警告 markers（TS / Vue / ESLint）
+  // 问题面板：已打开 model 的 markers（TS / Vue / 审查）+ 项目扫描的未打开文件
   const refreshProblems = useCallback(() => {
     const monaco = setupMonaco();
-    const next: IdeProblem[] = [];
+    const fromMarkers: IdeProblem[] = [];
+    const openPaths = new Set<string>();
     for (const [path, model] of modelsRef.current) {
       if (model.isDisposed()) continue;
+      openPaths.add(path);
       const markers = monaco.editor.getModelMarkers({ resource: model.uri });
       for (const marker of markers) {
         let severity: IdeProblem['severity'] | null = null;
@@ -3610,7 +4197,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         if (!severity) continue;
         const message = marker.message.trim();
         if (!message) continue;
-        next.push({
+        fromMarkers.push({
           path,
           line: marker.startLineNumber,
           column: marker.startColumn,
@@ -3620,6 +4207,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         });
       }
     }
+    const next = mergeIdeProblems(
+      fromMarkers,
+      reviewProblemsRef.current,
+      openPaths,
+    );
     setProblems((previous) => {
       if (
         previous.length === next.length &&
@@ -3662,6 +4254,98 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     const timer = window.setTimeout(refreshProblems, 60);
     return () => window.clearTimeout(timer);
   }, [tabs, sessionTick, refreshProblems]);
+
+  // 项目代码自动审查：扫描工作区前端文件，结果补充问题面板里的未打开文件
+  useEffect(() => {
+    if (!pluginPrefs.eslint) {
+      reviewRootRef.current = root;
+      reviewDirtyRef.current = false;
+      reviewProblemsRef.current = [];
+      setReviewProblems([]);
+      setReviewLoading(false);
+      setReviewError(null);
+      refreshProblems();
+      return;
+    }
+    if (reviewRootRef.current !== root) {
+      reviewRootRef.current = root;
+      reviewProblemsRef.current = [];
+      setReviewProblems([]);
+      refreshProblems();
+    }
+    reviewDirtyRef.current = false;
+    setReviewLoading(true);
+    setReviewError(null);
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const files = await webIdeReviewFiles(root);
+          if (!alive) return;
+          const list = Array.isArray(files) ? files : [];
+          const next: IdeProblem[] = [];
+          let index = 0;
+          const worker = async () => {
+            while (alive) {
+              const current = index;
+              index += 1;
+              if (current >= list.length) return;
+              const file = list[current]!;
+              let content: string;
+              try {
+                content = await webIdeRead(file.path);
+              } catch {
+                continue;
+              }
+              if (!alive) return;
+              for (const diagnostic of reviewSource(file.path, content)) {
+                next.push({
+                  path: file.path,
+                  line: diagnostic.line,
+                  column: diagnostic.column,
+                  severity: diagnostic.severity,
+                  message: diagnostic.message,
+                  source: diagnostic.ruleId
+                    ? `review:${diagnostic.ruleId}`
+                    : 'review',
+                });
+              }
+            }
+          };
+          const workerCount = Math.min(4, Math.max(1, list.length));
+          await Promise.all(
+            Array.from({ length: workerCount }, () => worker()),
+          );
+          if (!alive) return;
+          const sorted = sortIdeProblems(next);
+          reviewProblemsRef.current = sorted;
+          setReviewProblems(sorted);
+          refreshProblems();
+        } catch (error) {
+          if (alive) setReviewError(String(error));
+        } finally {
+          if (alive) setReviewLoading(false);
+        }
+      })();
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [root, pluginPrefs.eslint, reviewTick, refreshProblems]);
+
+  // 文件操作标脏后，进入问题面板时重新扫描（已在面板时 invalidate 会直接触发）
+  useEffect(() => {
+    if (
+      activity !== 'problems' ||
+      !pluginPrefs.eslint ||
+      !reviewDirtyRef.current
+    ) {
+      return;
+    }
+    reviewDirtyRef.current = false;
+    setReviewTick((value) => value + 1);
+  }, [activity, pluginPrefs.eslint]);
 
   // 自动保存定时器在卸载时清理
   useEffect(
@@ -3873,6 +4557,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       } else {
         await webIdeCreate(full, prompt.template.content);
       }
+      invalidateWorkspaceSymbols();
       await revealChain(prompt.dir, full);
       setPrompt(null);
       void refreshGit();
@@ -3943,6 +4628,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     inlineBusyRef.current = true;
     try {
       await webIdeRename(path, to);
+      invalidateWorkspaceSymbols();
       applyRename(path, to);
       setInlineEdit(null);
       inlineEditRef.current = null;
@@ -3976,6 +4662,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     for (const item of removed) {
       try {
         const restoredPath = await webIdeRestore(item.token);
+        if (restoredPath) invalidateWorkspaceSymbols();
         restored.push(restoredPath || item.path);
       } catch {
         // 目标位置被占用或回收站条目已过期，跳过
@@ -4020,6 +4707,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     for (const entry of entries) {
       try {
         const token = await webIdeDelete(entry.path);
+        invalidateWorkspaceSymbols();
         removed.push({ token, path: entry.path });
       } catch (error) {
         failed += 1;
@@ -4107,6 +4795,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
     try {
       const created = await webIdeCopy(clip.path, dir, undefined);
+      invalidateWorkspaceSymbols();
       await revealChain(parentDir(created) || root, created);
       void refreshGit();
       setSelectedPaths(new Set([created]));
@@ -4135,6 +4824,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         parentDir(entry.path) || root,
         duplicateName(entry.name),
       );
+      invalidateWorkspaceSymbols();
       await revealChain(parentDir(created) || root, created);
       void refreshGit();
       setSelectedPaths(new Set([created]));
@@ -4248,10 +4938,82 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
   };
 
+  // 内置片段能力开关变化后同步已注册的自定义片段补全
+  useEffect(() => {
+    refreshIdeCustomSnippets(pluginPrefs.snippets);
+  }, [pluginPrefs.snippets]);
+
   const updatePluginPref = (id: IdePluginId, enabled: boolean) => {
     setPluginPrefs((previous) =>
       previous[id] === enabled ? previous : { ...previous, [id]: enabled },
     );
+  };
+
+  const persistCustomPlugins = (next: IdeCustomPlugin[]): boolean => {
+    if (!writeCustomPlugins(next)) {
+      toast.error(t('WebIde-Plugins-Save-Failed'), { duration: 2600 });
+      return false;
+    }
+    setCustomPlugins(next);
+    refreshIdeCustomSnippets(pluginPrefs.snippets);
+    return true;
+  };
+
+  const toggleCustomPlugin = (id: string) => {
+    persistCustomPlugins(
+      customPlugins.map((plugin) =>
+        plugin.id === id ? { ...plugin, enabled: !plugin.enabled } : plugin,
+      ),
+    );
+  };
+
+  const removeCustomPlugin = (id: string) => {
+    const target = customPlugins.find((plugin) => plugin.id === id);
+    if (!target) return;
+    if (
+      !persistCustomPlugins(customPlugins.filter((plugin) => plugin.id !== id))
+    )
+      return;
+    toast(t('WebIde-Plugins-Custom-Removed', { name: target.name }), {
+      duration: 1600,
+    });
+  };
+
+  const handleCustomPluginUpload = async (file: File) => {
+    if (file.size > IDE_CUSTOM_PLUGIN_FILE_LIMIT) {
+      toast.error(t('WebIde-Plugins-Upload-Err-Size'), { duration: 2600 });
+      return;
+    }
+    try {
+      const parsed = parseCustomPluginsText(await file.text());
+      if (!parsed.ok) {
+        toast.error(t(CUSTOM_PLUGIN_ERROR_KEYS[parsed.error]), {
+          duration: 2600,
+        });
+        return;
+      }
+      const merged = mergeCustomPlugins(readCustomPlugins(), parsed.plugins);
+      if (!merged.ok) {
+        toast.error(t(CUSTOM_PLUGIN_ERROR_KEYS[merged.error]), {
+          duration: 2600,
+        });
+        return;
+      }
+      if (!persistCustomPlugins(merged.plugins)) return;
+      const snippetCount = merged.added.reduce(
+        (sum, plugin) => sum + plugin.snippets.length,
+        0,
+      );
+      toast.success(
+        t('WebIde-Plugins-Upload-Done', {
+          name: merged.added.map((plugin) => plugin.name).join('、'),
+          snippets: snippetCount,
+        }),
+        { duration: 2200 },
+      );
+    } catch (error) {
+      toast.error(`${t('WebIde-Plugins-Upload-Failed')}: ${String(error)}`);
+    }
   };
 
   const resetEditorPrefs = () => {
@@ -4462,6 +5224,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       const to = joinPath(targetDir, item.name);
       try {
         await webIdeRename(item.path, to);
+        invalidateWorkspaceSymbols();
         applyRename(item.path, to);
         moved += 1;
       } catch {
@@ -4515,6 +5278,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   /** 替换结果写盘，并同步已经打开的 Monaco model 与脏标记（打开的文件以内存内容为准） */
   const commitReplacedText = async (path: string, nextText: string) => {
     await webIdeWrite(path, nextText);
+    invalidateWorkspaceSymbols();
     const model = modelsRef.current.get(path);
     if (model) {
       savedRef.current.set(path, nextText);
@@ -4546,7 +5310,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     try {
       const model = modelsRef.current.get(hit.path);
       const text = model ? model.getValue() : await webIdeRead(hit.path);
-      const result = replaceFirstInLine(text, hit.line, query, replaceValue);
+      const result = replaceFirstInLine(text, hit.line, query, replaceValue, {
+        caseSensitive: searchMatchCase,
+        wholeWord: searchWholeWord,
+      });
       if (!result.count) {
         toast(t('WebIde-Replace-None'), { duration: 1400 });
         return;
@@ -4587,7 +5354,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       try {
         const model = modelsRef.current.get(path);
         const text = model ? model.getValue() : await webIdeRead(path);
-        const result = replaceAllMatches(text, query, replaceValue);
+        const result = replaceAllMatches(text, query, replaceValue, {
+          caseSensitive: searchMatchCase,
+          wholeWord: searchWholeWord,
+        });
         if (!result.count) continue;
         await commitReplacedText(path, result.text);
         total += result.count;
@@ -5006,9 +5776,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const openPalette = (mode: 'files' | 'commands') => {
     setShortcutHelp(false);
+    setManualOpen(false);
     setPalette({ mode, query: '', index: 0 });
     if (mode === 'files') void collectQuickFiles();
   };
+
+  const openManual = () => {
+    setShortcutHelp(false);
+    setPalette(null);
+    setManualOpen(true);
+  };
+
+  const closeManual = useCallback(() => setManualOpen(false), []);
 
   const closePalette = () => setPalette(null);
 
@@ -5042,6 +5821,21 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         toast.error(t('WebIde-Preview-Url-Failed'));
       }
     });
+  };
+
+  /** 端口面板：结束占用该端口的进程 */
+  const killPortProcess = async (host: string) => {
+    const port = Number.parseInt(host.split(':').pop() ?? '', 10);
+    if (!Number.isFinite(port)) return;
+    setPortBusy(host);
+    try {
+      const result = await webIdeKillPort(port);
+      toast.success(t('WebIde-Port-Killed', { result }), { duration: 1800 });
+    } catch (error) {
+      toast.error(`${t('WebIde-Port-Kill-Failed')}: ${String(error)}`);
+    } finally {
+      setPortBusy(null);
+    }
   };
 
   /** 问题面板条目：打开对应文件并定位到诊断所在行列 */
@@ -5092,6 +5886,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const openBookmark = (bookmark: IdeBookmark) =>
     revealLocation(bookmark.path, bookmark.line, 1);
+
+  const openTodo = (item: IdeTodoItem) =>
+    revealLocation(item.path, item.line, item.column);
 
   const openCommitDialog = async (commit: WebIdeGitCommit) => {
     setCommitDialog({
@@ -5180,13 +5977,22 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       if (event.key === 'F1') {
         event.preventDefault();
         event.stopPropagation();
+        setShortcutHelp(false);
+        setManualOpen(false);
         setPalette({ mode: 'commands', query: '', index: 0 });
+        return;
+      }
+      if (mod && !event.altKey && !event.shiftKey && key === 't') {
+        event.preventDefault();
+        event.stopPropagation();
+        openSymbolPalette();
         return;
       }
       if (mod && !event.altKey && key === 'p') {
         event.preventDefault();
         event.stopPropagation();
         setShortcutHelp(false);
+        setManualOpen(false);
         setPalette({
           mode: event.shiftKey ? 'commands' : 'files',
           query: '',
@@ -5448,6 +6254,150 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       : '';
   const diffLines = diffText ? diffText.replace(/\n$/, '').split('\n') : [];
   const diffTruncated = diffLines.length > MAX_DIFF_LINES;
+  const parsedDiff: IdeParsedDiff = useMemo(
+    () => parseUnifiedDiff(diffText),
+    [diffText],
+  );
+  const gitGraphLayout: IdeGitGraphLayout = useMemo(
+    () => layoutIdeGitGraph(gitGraphDialog?.commits ?? []),
+    [gitGraphDialog?.commits],
+  );
+  const markdownHeadings: IdeMarkdownHeading[] = useMemo(
+    () =>
+      previewLanguage === 'markdown' ? extractMarkdownHeadings(activeText) : [],
+    [activeText, previewLanguage],
+  );
+
+  const headingNodes = () =>
+    Array.from(
+      previewScrollRef.current?.querySelectorAll<HTMLElement>(
+        'h1,h2,h3,h4,h5,h6',
+      ) ?? [],
+    );
+
+  const scrollToMarkdownHeading = (index: number) => {
+    const container = previewScrollRef.current;
+    const node = headingNodes()[index];
+    if (!container || !node) return;
+    const rect = node.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const top = rect.top - containerRect.top + container.scrollTop;
+    container.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+    const heading = markdownHeadings[index];
+    const editor = editorRef.current;
+    if (editor && heading) editor.revealLineInCenter(heading.line);
+  };
+
+  const handlePreviewScroll = () => {
+    const container = previewScrollRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    const offsets = headingNodes().map(
+      (node) =>
+        node.getBoundingClientRect().top -
+        containerRect.top +
+        container.scrollTop,
+    );
+    if (offsets.length) {
+      setActiveTocIndex(activeHeadingIndex(offsets, container.scrollTop));
+    }
+    if (scrollSyncGuardRef.current) return;
+    const editor = editorRef.current;
+    if (!editor || !activeRef.current) return;
+    const maxEditor = editor.getScrollHeight() - editor.getLayoutInfo().height;
+    if (maxEditor <= 0) return;
+    const ratio = scrollRatio(
+      container.scrollTop,
+      container.scrollHeight,
+      container.clientHeight,
+    );
+    scrollSyncGuardRef.current = true;
+    editor.setScrollTop(Math.round(ratio * maxEditor));
+    window.setTimeout(() => {
+      scrollSyncGuardRef.current = false;
+    }, 80);
+  };
+
+  // 预览渲染后给标题补上 id（与 TOC 顺序一致）
+  useEffect(() => {
+    if (!previewOpen || previewLanguage !== 'markdown') return;
+    const nodes = headingNodes();
+    nodes.forEach((node, index) => {
+      const heading = markdownHeadings[index];
+      if (heading) node.id = heading.id;
+    });
+    // oxlint-disable-next-line react/set-state-in-effect
+    setActiveTocIndex(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeText, markdownHeadings, previewOpen, previewLanguage]);
+
+  // 编辑器滚动 → Markdown 预览滚动同步（按比例）
+  useEffect(() => {
+    if (!previewOpen || previewLanguage !== 'markdown') return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    const sub = editor.onDidScrollChange(() => {
+      if (scrollSyncGuardRef.current) return;
+      const container = previewScrollRef.current;
+      if (!container) return;
+      const ratio = scrollRatio(
+        editor.getScrollTop(),
+        editor.getScrollHeight(),
+        editor.getLayoutInfo().height,
+      );
+      scrollSyncGuardRef.current = true;
+      container.scrollTop = Math.round(
+        ratio * (container.scrollHeight - container.clientHeight),
+      );
+      window.setTimeout(() => {
+        scrollSyncGuardRef.current = false;
+      }, 80);
+    });
+    return () => sub.dispose();
+  }, [previewOpen, previewLanguage, activePath]);
+
+  /** 区块级暂存（cached 正向）/ 取消暂存（cached 反向）/ 放弃工作区改动（反向） */
+  const applyDiffHunk = async (
+    hunkIndex: number,
+    mode: 'stage' | 'unstage' | 'discard',
+  ) => {
+    const target = diffDialog;
+    if (!target || hunkBusy) return;
+    const patch = buildHunkPatch(parsedDiff, [hunkIndex]);
+    if (!patch) return;
+    setHunkBusy(true);
+    try {
+      if (mode === 'stage') {
+        await webIdeGitApplyPatch(root, patch, true, false);
+      } else if (mode === 'unstage') {
+        await webIdeGitApplyPatch(root, patch, true, true);
+      } else {
+        await webIdeGitApplyPatch(root, patch, false, true);
+      }
+      invalidateWorkspaceSymbols();
+      const diff = await webIdeGitDiff(root, target.path);
+      setDiffDialog((previous) =>
+        previous && previous.path === target.path
+          ? { ...previous, loading: false, diff, error: null }
+          : previous,
+      );
+      void refreshGit();
+      toast.success(
+        t(
+          mode === 'stage'
+            ? 'WebIde-Hunk-Staged'
+            : mode === 'unstage'
+              ? 'WebIde-Hunk-Unstaged'
+              : 'WebIde-Hunk-Discarded',
+        ),
+        { duration: 1500 },
+      );
+    } catch (error) {
+      toast.error(`${t('WebIde-Hunk-Failed')}: ${String(error)}`);
+    } finally {
+      setHunkBusy(false);
+    }
+  };
 
   const activeLanguage = activeTab?.language ?? '';
   const activeIsImage = activeLanguage === 'image';
@@ -5459,6 +6409,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       img: (props) => (
         <IdeMarkdownImage markdownPath={markdownPath} {...props} />
       ),
+      pre: (props) => (
+        <IdeMarkdownCodeBlock>
+          {props.children as ReactNode}
+        </IdeMarkdownCodeBlock>
+      ),
     }),
     [markdownPath],
   );
@@ -5466,6 +6421,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     ? previewUrls[previewUrls.length - 1]!
     : null;
   const problemGroups = useMemo(() => groupIdeProblems(problems), [problems]);
+  const todoGroups = useMemo(() => groupTodoItems(todos), [todos]);
+  const todoCounts = useMemo(() => countTodoKinds(todos), [todos]);
   const problemCounts = useMemo(() => countIdeProblems(problems), [problems]);
   const totalProblems = problemCounts.errors + problemCounts.warnings;
   const bookmarkGroups = useMemo(() => {
@@ -5543,24 +6500,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       run: () => triggerEditorAction('editor.action.formatDocument'),
     },
     {
-      id: 'quick-fix',
-      label: t('WebIde-Cmd-QuickFix'),
-      shortcut: `${modKeyLabel}.`,
-      run: () => triggerEditorAction('editor.action.quickFix'),
-    },
-    {
-      id: 'rename-symbol',
-      label: t('WebIde-Cmd-RenameSymbol'),
-      shortcut: 'F2',
-      run: () => triggerEditorAction('editor.action.rename'),
-    },
-    {
-      id: 'find-references',
-      label: t('WebIde-Cmd-FindReferences'),
-      shortcut: 'Shift+F12',
-      run: () => triggerEditorAction('editor.action.goToReferences'),
-    },
-    {
       id: 'find',
       label: t('WebIde-Cmd-Find'),
       shortcut: `${modKeyLabel}F`,
@@ -5591,6 +6530,45 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       run: () => openPalette('commands'),
     },
     {
+      id: 'goto-symbol',
+      label: t('WebIde-Cmd-GotoSymbol'),
+      shortcut: `${modKeyLabel}T`,
+      run: openSymbolPalette,
+    },
+    {
+      id: 'rename-symbol',
+      label: t('WebIde-Cmd-RenameSymbol'),
+      shortcut: 'F2',
+      run: () => {
+        const editor = editorRef.current;
+        if (editor) startRenameSymbol(editor);
+      },
+    },
+    {
+      id: 'find-references',
+      label: t('WebIde-Cmd-FindReferences'),
+      shortcut: 'Shift+F12',
+      run: () => {
+        const editor = editorRef.current;
+        if (editor) startFindReferencesAtCursor(editor);
+      },
+    },
+    {
+      id: 'resolve-conflicts',
+      label: t('WebIde-Cmd-Conflicts'),
+      run: openConflictDialog,
+    },
+    {
+      id: 'git-graph',
+      label: t('WebIde-Cmd-GitGraph'),
+      run: () => void openGitGraphDialog(),
+    },
+    {
+      id: 'tasks',
+      label: t('WebIde-Cmd-Tasks'),
+      run: () => void openScriptsPanel(),
+    },
+    {
       id: 'preview',
       label: t('WebIde-Cmd-Preview'),
       run: togglePreview,
@@ -5604,6 +6582,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       id: 'shortcuts',
       label: t('WebIde-Cmd-Shortcuts'),
       run: () => setShortcutHelp(true),
+    },
+    {
+      id: 'manual',
+      label: t('WebIde-Cmd-Manual'),
+      run: openManual,
     },
     {
       id: 'new-file',
@@ -5729,6 +6712,23 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           },
         });
       }
+    } else if (palette.mode === 'symbols') {
+      const matches = searchWorkspaceSymbols(
+        symbolIndexRef.current ?? [],
+        queryText,
+        80,
+      );
+      for (const symbol of matches) {
+        paletteItems.push({
+          key: `${symbol.path}:${symbol.line}:${symbol.name}:${symbol.kind}`,
+          title: symbol.name,
+          subtitle: `${symbol.kind} · ${relativeTo(root, symbol.path)}:${symbol.line}`,
+          run: () => {
+            closePalette();
+            void revealLocation(symbol.path, symbol.line, 1);
+          },
+        });
+      }
     } else if (queryText) {
       const ranked: { path: string; score: number }[] = [];
       for (const path of quickFiles ?? []) {
@@ -5839,6 +6839,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         {item.id === 'bookmarks' && bookmarks.length > 0 && (
           <span className='nvmd-ide-rail-badge is-bookmark' aria-hidden='true'>
             {bookmarks.length}
+          </span>
+        )}
+        {item.id === 'todos' && todos.length > 0 && (
+          <span className='nvmd-ide-rail-badge is-todo' aria-hidden='true'>
+            {todos.length}
           </span>
         )}
       </button>
@@ -6059,6 +7064,39 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     </button>
                   )}
                 </div>
+                <div className='nvmd-ide-search-options'>
+                  <button
+                    type='button'
+                    className={cn(
+                      'nvmd-ide-search-option',
+                      searchMatchCase && 'is-active',
+                    )}
+                    title={t('WebIde-Search-MatchCase')}
+                    aria-label={t('WebIde-Search-MatchCase')}
+                    aria-pressed={searchMatchCase}
+                    onClick={() => setSearchMatchCase((value) => !value)}
+                  >
+                    Aa
+                  </button>
+                  <button
+                    type='button'
+                    className={cn(
+                      'nvmd-ide-search-option',
+                      searchWholeWord && 'is-active',
+                    )}
+                    title={t('WebIde-Search-WholeWord')}
+                    aria-label={t('WebIde-Search-WholeWord')}
+                    aria-pressed={searchWholeWord}
+                    onClick={() => setSearchWholeWord((value) => !value)}
+                  >
+                    <span className='nvmd-ide-search-option-word'>ab</span>
+                  </button>
+                  <span className='nvmd-ide-search-options-hint'>
+                    {searchMatchCase || searchWholeWord
+                      ? t('WebIde-Search-Options-On')
+                      : t('WebIde-Search-Options-Hint')}
+                  </span>
+                </div>
                 <div className='nvmd-ide-replace'>
                   <div className='nvmd-ide-filter'>
                     <Replace aria-hidden='true' />
@@ -6154,26 +7192,177 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   )}
                 </div>
               </div>
+            ) : activity === 'todos' ? (
+              <div className='nvmd-ide-todos'>
+                <div className='nvmd-ide-todos-head'>
+                  <span className='nvmd-ide-todos-summary'>
+                    {t('WebIde-Todos-Summary', {
+                      count: todos.length,
+                      files: todoGroups.length,
+                    })}
+                  </span>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn'
+                    title={t('WebIde-Todos-Refresh')}
+                    aria-label={t('WebIde-Todos-Refresh')}
+                    disabled={todosLoading}
+                    onClick={() => setTodoTick((value) => value + 1)}
+                  >
+                    <RefreshCw
+                      className={todosLoading ? 'is-spin' : undefined}
+                      aria-hidden='true'
+                    />
+                  </button>
+                </div>
+                {todos.length > 0 && (
+                  <div className='nvmd-ide-todos-kinds'>
+                    {(Object.keys(todoCounts) as IdeTodoKind[]).map((kind) =>
+                      todoCounts[kind] > 0 ? (
+                        <span
+                          key={kind}
+                          className={`nvmd-ide-todo-kind is-${kind.toLowerCase()}`}
+                        >
+                          {kind} {todoCounts[kind]}
+                        </span>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+                {todosError && !todosLoading ? (
+                  <p
+                    className='nvmd-ide-tree-note nvmd-ide-todos-error'
+                    role='alert'
+                  >
+                    {t('WebIde-Todos-Failed', { error: todosError })}
+                  </p>
+                ) : todosLoading && !todos.length ? (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Todos-Loading')}
+                  </p>
+                ) : todos.length ? (
+                  <div className='nvmd-ide-todos-list'>
+                    {todoGroups.map((group) => (
+                      <section key={group.path} className='nvmd-ide-todo-group'>
+                        <div className='nvmd-ide-todo-file' title={group.path}>
+                          <FileTypeIcon name={group.name} />
+                          <span className='nvmd-ide-todo-file-name'>
+                            {group.name}
+                          </span>
+                          <span className='nvmd-ide-todo-file-path'>
+                            {relativeTo(root, group.path)}
+                          </span>
+                        </div>
+                        {group.items.map((item) => (
+                          <button
+                            key={`${item.line}:${item.column}:${item.text}`}
+                            type='button'
+                            className='nvmd-ide-todo-item'
+                            title={`${item.path}:${item.line} ${item.text}`}
+                            onClick={() => void openTodo(item)}
+                          >
+                            <span
+                              className={`nvmd-ide-todo-badge is-${item.kind.toLowerCase()}`}
+                            >
+                              {item.kind}
+                            </span>
+                            <span className='nvmd-ide-todo-text'>
+                              {item.text || t('WebIde-Todos-NoText')}
+                            </span>
+                            <span className='nvmd-ide-todo-line'>
+                              L{item.line}
+                            </span>
+                          </button>
+                        ))}
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Todos-Empty')}
+                  </p>
+                )}
+              </div>
             ) : activity === 'problems' ? (
               <div className='nvmd-ide-problems'>
-                {problems.length ? (
-                  <>
-                    <p className='nvmd-ide-problems-count'>
-                      {t('WebIde-Problems-Summary', {
-                        errors: problemCounts.errors,
-                        warnings: problemCounts.warnings,
-                      })}
-                    </p>
-                    <div className='nvmd-ide-problems-list'>
-                      {problemGroups.map((group) => (
+                <div className='nvmd-ide-problems-head'>
+                  <span className='nvmd-ide-problems-count'>
+                    {t('WebIde-Problems-Summary', {
+                      errors: problemCounts.errors,
+                      warnings: problemCounts.warnings,
+                    })}
+                  </span>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn'
+                    title={t('WebIde-Problems-Review-Refresh')}
+                    aria-label={t('WebIde-Problems-Review-Refresh')}
+                    disabled={reviewLoading}
+                    onClick={() => {
+                      reviewDirtyRef.current = false;
+                      setReviewTick((value) => value + 1);
+                    }}
+                  >
+                    <RefreshCw
+                      className={reviewLoading ? 'is-spin' : undefined}
+                      aria-hidden='true'
+                    />
+                  </button>
+                </div>
+                {reviewError && (
+                  <p
+                    className='nvmd-ide-tree-note nvmd-ide-problems-error'
+                    role='alert'
+                  >
+                    {t('WebIde-Problems-Failed', { error: reviewError })}
+                  </p>
+                )}
+                {reviewLoading && !problems.length ? (
+                  <p className='nvmd-ide-tree-note'>
+                    {t('WebIde-Problems-Loading')}
+                  </p>
+                ) : problems.length ? (
+                  <div className='nvmd-ide-problems-list'>
+                    {problemGroups.map((group) => {
+                      const expandedGroup = expandedProblemGroups.has(
+                        group.path,
+                      );
+                      const groupCounts = countIdeProblems(group.items);
+                      return (
                         <section
                           key={group.path}
-                          className='nvmd-ide-problem-group'
+                          className={cn(
+                            'nvmd-ide-problem-group',
+                            expandedGroup && 'is-expanded',
+                          )}
                         >
-                          <div
+                          <button
+                            type='button'
                             className='nvmd-ide-problem-file'
-                            title={group.path}
+                            title={`${group.path} · ${t(
+                              'WebIde-Problems-Summary',
+                              {
+                                errors: groupCounts.errors,
+                                warnings: groupCounts.warnings,
+                              },
+                            )}`}
+                            aria-expanded={expandedGroup}
+                            onClick={() =>
+                              setExpandedProblemGroups((previous) => {
+                                const next = new Set(previous);
+                                if (next.has(group.path)) {
+                                  next.delete(group.path);
+                                } else {
+                                  next.add(group.path);
+                                }
+                                return next;
+                              })
+                            }
                           >
+                            <ChevronRight
+                              className='nvmd-ide-problem-caret'
+                              aria-hidden='true'
+                            />
                             <FileTypeIcon name={group.name} />
                             <span className='nvmd-ide-problem-file-name'>
                               {group.name}
@@ -6181,45 +7370,73 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                             <span className='nvmd-ide-problem-file-path'>
                               {relativeTo(root, group.path)}
                             </span>
-                          </div>
-                          {group.items.map((item, index) => (
-                            <button
-                              key={`${item.line}:${item.column}:${index}:${item.message}`}
-                              type='button'
-                              className='nvmd-ide-problem-item'
-                              title={item.message}
-                              onClick={() => void openProblem(item)}
+                            <span
+                              className='nvmd-ide-problem-counts'
+                              aria-hidden='true'
                             >
                               <span
                                 className={cn(
-                                  'nvmd-ide-problem-badge',
-                                  item.severity === 'error'
+                                  'nvmd-ide-problem-count',
+                                  groupCounts.errors > 0
                                     ? 'is-error'
-                                    : 'is-warning',
+                                    : 'is-zero',
                                 )}
-                                aria-hidden='true'
                               >
-                                {item.severity === 'error' ? (
-                                  <CircleAlert />
-                                ) : (
-                                  <TriangleAlert />
+                                <CircleAlert aria-hidden='true' />
+                                <span>{groupCounts.errors}</span>
+                              </span>
+                              <span
+                                className={cn(
+                                  'nvmd-ide-problem-count',
+                                  groupCounts.warnings > 0
+                                    ? 'is-warning'
+                                    : 'is-zero',
                                 )}
+                              >
+                                <TriangleAlert aria-hidden='true' />
+                                <span>{groupCounts.warnings}</span>
                               </span>
-                              <span className='nvmd-ide-problem-body'>
-                                <span className='nvmd-ide-problem-message'>
-                                  {item.message}
+                            </span>
+                          </button>
+                          {expandedGroup &&
+                            group.items.map((item, index) => (
+                              <button
+                                key={`${item.line}:${item.column}:${index}:${item.message}`}
+                                type='button'
+                                className='nvmd-ide-problem-item'
+                                title={item.message}
+                                onClick={() => void openProblem(item)}
+                              >
+                                <span
+                                  className={cn(
+                                    'nvmd-ide-problem-badge',
+                                    item.severity === 'error'
+                                      ? 'is-error'
+                                      : 'is-warning',
+                                  )}
+                                  aria-hidden='true'
+                                >
+                                  {item.severity === 'error' ? (
+                                    <CircleAlert />
+                                  ) : (
+                                    <TriangleAlert />
+                                  )}
                                 </span>
-                                <span className='nvmd-ide-problem-meta'>
-                                  {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
+                                <span className='nvmd-ide-problem-body'>
+                                  <span className='nvmd-ide-problem-message'>
+                                    {item.message}
+                                  </span>
+                                  <span className='nvmd-ide-problem-meta'>
+                                    {`${item.source ? `${item.source} · ` : ''}L${item.line}:${item.column}`}
+                                  </span>
                                 </span>
-                              </span>
-                            </button>
-                          ))}
+                              </button>
+                            ))}
                         </section>
-                      ))}
-                    </div>
-                  </>
-                ) : (
+                      );
+                    })}
+                  </div>
+                ) : reviewError ? null : (
                   <p className='nvmd-ide-problems-empty'>
                     {t('WebIde-Problems-Empty')}
                   </p>
@@ -6582,7 +7799,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <div className='nvmd-ide-plugin-custom-head'>
                       <span>{t('WebIde-Plugins-Custom-Title')}</span>
                       <span className='nvmd-ide-plugin-badge'>
-                        {t('WebIde-Plugins-Custom-Soon')}
+                        {t('WebIde-Plugins-Custom-Count', {
+                          count: customPlugins.length,
+                        })}
                       </span>
                     </div>
                     <button
@@ -6605,19 +7824,71 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <input
                       ref={pluginUploadRef}
                       type='file'
-                      accept='.zip,.nvmd-plugin'
+                      accept='.json,.nvmd-plugin,application/json'
                       className='nvmd-ide-plugins-upload-input'
                       tabIndex={-1}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = '';
                         if (!file) return;
-                        toast.info(
-                          t('WebIde-Plugins-Upload-Soon', { name: file.name }),
-                          { duration: 2600 },
-                        );
+                        void handleCustomPluginUpload(file);
                       }}
                     />
+                    {customPlugins.length ? (
+                      <div className='nvmd-ide-custom-list'>
+                        {customPlugins.map((plugin) => (
+                          <div
+                            key={plugin.id}
+                            className={cn(
+                              'nvmd-ide-custom-item',
+                              plugin.enabled && 'is-on',
+                            )}
+                            title={plugin.description || plugin.name}
+                          >
+                            <div className='nvmd-ide-custom-main'>
+                              <span className='nvmd-ide-custom-name'>
+                                {plugin.name}
+                              </span>
+                              <span className='nvmd-ide-custom-meta'>
+                                {t('WebIde-Plugins-Custom-Meta', {
+                                  snippets: plugin.snippets.length,
+                                  languages: plugin.languages.join(' · '),
+                                })}
+                              </span>
+                            </div>
+                            <button
+                              type='button'
+                              role='switch'
+                              aria-checked={plugin.enabled}
+                              aria-label={plugin.name}
+                              className={cn(
+                                'nvmd-ide-switch',
+                                plugin.enabled && 'is-on',
+                              )}
+                              onClick={() => toggleCustomPlugin(plugin.id)}
+                            >
+                              <span
+                                className='nvmd-ide-switch-thumb'
+                                aria-hidden='true'
+                              />
+                            </button>
+                            <button
+                              type='button'
+                              className='nvmd-ide-custom-remove'
+                              title={t('WebIde-Plugins-Custom-Remove')}
+                              aria-label={t('WebIde-Plugins-Custom-Remove')}
+                              onClick={() => removeCustomPlugin(plugin.id)}
+                            >
+                              <Trash2 aria-hidden='true' />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className='nvmd-ide-custom-empty'>
+                        {t('WebIde-Plugins-Custom-Empty')}
+                      </p>
+                    )}
                   </div>
                   <p className='nvmd-ide-plugins-footnote'>
                     <span>
@@ -6905,32 +8176,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   className='nvmd-ide-tabs'
                   role='tablist'
                   data-tauri-drag-region
-                  onDragOver={(event) => {
-                    const drag = tabDragRef.current;
-                    if (!drag) return;
-                    if (
-                      event.target instanceof Element &&
-                      event.target.closest('.nvmd-ide-tab')
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                  }}
-                  onDrop={(event) => {
-                    if (
-                      event.target instanceof Element &&
-                      event.target.closest('.nvmd-ide-tab')
-                    ) {
-                      return;
-                    }
-                    const drag = tabDragRef.current;
-                    if (!drag) return;
-                    event.preventDefault();
-                    const fromSplit = drag.source === 'split';
-                    clearTabDragUi();
-                    if (fromSplit) mergeSplitIntoTab(null, 'after');
-                  }}
                 >
                   {tabs.map((tab) => {
                     const active = tab.path === activePath;
@@ -6962,7 +8207,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                             tab.path,
                             tabDragRef.current?.over ?? null,
                             event.clientX,
-                            false,
                           )
                         }
                       >
@@ -7018,6 +8262,15 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     onClick={() => setShortcutHelp(true)}
                   >
                     <Keyboard aria-hidden='true' />
+                  </button>
+                  <button
+                    type='button'
+                    className='nvmd-ide-icon-btn nvmd-ide-manual-btn'
+                    title={t('WebIde-Manual-Title')}
+                    aria-label={t('WebIde-Manual-Title')}
+                    onClick={openManual}
+                  >
+                    <BookOpen aria-hidden='true' />
                   </button>
                   {activeTab && previewable && (
                     <button
@@ -7128,28 +8381,41 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 </nav>
               )}
 
-              <div
-                className='nvmd-ide-work'
-                onDragOver={stageDragOver}
-                onDragLeave={stageDragLeave}
-                onDrop={stageDrop}
-              >
-                {splitDrop && (
-                  <div
-                    className={cn(
-                      'nvmd-ide-split-drop',
-                      splitDrop === 'row' ? 'is-row' : 'is-column',
-                    )}
-                    aria-hidden='true'
-                  >
-                    <span>
-                      {splitDrop === 'row'
-                        ? t('WebIde-Split-Drop-Right')
-                        : t('WebIde-Split-Drop-Bottom')}
-                    </span>
-                  </div>
-                )}
-                <div className='nvmd-ide-stage'>
+              <div className='nvmd-ide-work'>
+                <div
+                  className='nvmd-ide-stage'
+                  onDragOver={(event) => {
+                    const path = tabDragRef.current?.path;
+                    if (!path) return;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    if (!rect.width || !rect.height) return;
+                    const xRatio = (event.clientX - rect.left) / rect.width;
+                    const yRatio = (event.clientY - rect.top) / rect.height;
+                    if (xRatio < 0.22 || xRatio > 0.78 || yRatio > 0.78) {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                    }
+                  }}
+                  onDrop={(event) => {
+                    const path =
+                      tabDragRef.current?.path ||
+                      event.dataTransfer.getData('text/plain');
+                    if (!path) return;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    if (!rect.width || !rect.height) return;
+                    const xRatio = (event.clientX - rect.left) / rect.width;
+                    const yRatio = (event.clientY - rect.top) / rect.height;
+                    if (yRatio > 0.78) {
+                      event.preventDefault();
+                      splitActiveTab('column', false, path);
+                    } else if (xRatio < 0.22 || xRatio > 0.78) {
+                      event.preventDefault();
+                      splitActiveTab('row', false, path);
+                    }
+                    tabDragRef.current = null;
+                    setTabDrag(null);
+                  }}
+                >
                   <div ref={containerRef} className='nvmd-ide-editor' />
                   {activeTab && activeIsImage && (
                     <IdeImageView
@@ -7241,15 +8507,43 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     </div>
                     <div className='nvmd-ide-preview-body'>
                       {activeLanguage === 'markdown' ? (
-                        <div className='nvmd-ide-preview-markdown'>
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeRaw]}
-                            components={markdownComponents}
+                        <>
+                          {markdownHeadings.length > 0 && (
+                            <nav
+                              className='nvmd-ide-md-toc'
+                              aria-label={t('WebIde-Markdown-Toc')}
+                            >
+                              {markdownHeadings.map((heading, index) => (
+                                <button
+                                  key={heading.id}
+                                  type='button'
+                                  className={cn(
+                                    'nvmd-ide-md-toc-item',
+                                    `is-h${heading.level}`,
+                                    index === activeTocIndex && 'is-active',
+                                  )}
+                                  title={heading.text}
+                                  onClick={() => scrollToMarkdownHeading(index)}
+                                >
+                                  {heading.text}
+                                </button>
+                              ))}
+                            </nav>
+                          )}
+                          <div
+                            ref={previewScrollRef}
+                            className='nvmd-ide-preview-markdown'
+                            onScroll={handlePreviewScroll}
                           >
-                            {activeText}
-                          </ReactMarkdown>
-                        </div>
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              rehypePlugins={[rehypeRaw]}
+                              components={markdownComponents}
+                            >
+                              {activeText}
+                            </ReactMarkdown>
+                          </div>
+                        </>
                       ) : (
                         <iframe
                           className='nvmd-ide-preview-frame'
@@ -7264,43 +8558,20 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               </div>
             </div>
             {splitPane && (
-              <div
-                className={cn(
-                  'nvmd-ide-group nvmd-ide-group--split',
-                  splitTarget && 'is-drop-target',
-                )}
-                onDragOver={splitPaneDragOver}
-                onDragLeave={splitPaneDragLeave}
-                onDrop={splitPaneDrop}
-              >
+              <div className='nvmd-ide-group nvmd-ide-group--split'>
                 <div className='nvmd-ide-tabbar' data-tauri-drag-region>
                   <div
                     className='nvmd-ide-tabs'
                     role='tablist'
                     data-tauri-drag-region
                   >
-                    <div
-                      className={cn(
-                        'nvmd-ide-tab',
-                        'is-active',
-                        tabDrag?.source === 'split' &&
-                          tabDrag?.path === splitPane.path &&
-                          'is-dragging',
-                      )}
-                      draggable
-                      data-path={splitPane.path}
-                      onDragStart={(event) =>
-                        startTabDrag(event, splitPane.path, 'split')
-                      }
-                      onDragEnd={() => clearTabDragUi()}
-                    >
+                    <div className='nvmd-ide-tab is-active'>
                       <button
                         type='button'
                         role='tab'
                         aria-selected
                         className='nvmd-ide-tab-main'
                         title={splitPane.path}
-                        draggable={false}
                       >
                         <FileTypeIcon name={splitPane.name} />
                         <span className='nvmd-ide-tab-name'>
@@ -7319,27 +8590,33 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         className='nvmd-ide-tab-close'
                         title={t('WebIde-Split-Close')}
                         aria-label={t('WebIde-Split-Close')}
-                        draggable={false}
                         onClick={closeSplitPane}
                       >
                         <X aria-hidden='true' />
                       </button>
                     </div>
+                    <select
+                      className='nvmd-ide-split-pick'
+                      title={t('WebIde-Split-Pick')}
+                      aria-label={t('WebIde-Split-Pick')}
+                      value={splitPane.path}
+                      onChange={(event) => switchSplitFile(event.target.value)}
+                    >
+                      {!tabs.some((tab) => tab.path === splitPane.path) && (
+                        <option value={splitPane.path}>{splitPane.name}</option>
+                      )}
+                      {tabs
+                        .filter((tab) => tab.language !== 'image')
+                        .map((tab) => (
+                          <option key={tab.path} value={tab.path}>
+                            {tab.name}
+                          </option>
+                        ))}
+                    </select>
                   </div>
                 </div>
                 <div className='nvmd-ide-stage'>
                   <div ref={splitContainerRef} className='nvmd-ide-editor' />
-                  {tabDrag?.source === 'tabs' && (
-                    <div
-                      className={cn(
-                        'nvmd-ide-split-catcher',
-                        splitTarget && 'is-active',
-                      )}
-                      onDragOver={splitPaneDragOver}
-                      onDragLeave={splitPaneDragLeave}
-                      onDrop={splitPaneDrop}
-                    />
-                  )}
                 </div>
               </div>
             )}
@@ -7355,6 +8632,32 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               <PanelBottom aria-hidden='true' />
               <span>{t('WebIde-Terminal')}</span>
             </button>
+            {openProjectTerminal && (
+              <button
+                type='button'
+                className='nvmd-ide-status-btn'
+                title={t('WebIde-New-Terminal')}
+                onClick={() =>
+                  openProjectTerminal({
+                    path: root,
+                    name: baseName(root),
+                    newTab: true,
+                  })
+                }
+              >
+                <SquareTerminal aria-hidden='true' />
+                <span>{t('WebIde-New-Terminal')}</span>
+              </button>
+            )}
+            <button
+              type='button'
+              className='nvmd-ide-status-btn'
+              title={t('WebIde-Cmd-Tasks')}
+              onClick={() => void openScriptsPanel()}
+            >
+              <Play aria-hidden='true' />
+              <span>{t('WebIde-Tasks-Button')}</span>
+            </button>
             <span
               className='nvmd-ide-status-path'
               title={activeTab?.path ?? root}
@@ -7363,20 +8666,59 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             </span>
             <span className='nvmd-ide-status-spacer' />
             {latestPreviewUrl && (
-              <button
-                type='button'
-                className='nvmd-ide-status-btn nvmd-ide-status-preview'
-                title={t('WebIde-Preview-Url-Open', {
-                  url: latestPreviewUrl.url,
-                })}
-                aria-label={t('WebIde-Preview-Url-Open', {
-                  url: latestPreviewUrl.url,
-                })}
-                onClick={() => openPreviewUrl(latestPreviewUrl.url)}
-              >
-                <Globe aria-hidden='true' />
-                <span>{latestPreviewUrl.host}</span>
-              </button>
+              <div className='nvmd-ide-status-ports'>
+                <button
+                  type='button'
+                  className='nvmd-ide-status-btn nvmd-ide-status-preview'
+                  title={t('WebIde-Preview-Url-Open', {
+                    url: latestPreviewUrl.url,
+                  })}
+                  aria-label={t('WebIde-Preview-Url-Open', {
+                    url: latestPreviewUrl.url,
+                  })}
+                  onClick={() => openPreviewUrl(latestPreviewUrl.url)}
+                >
+                  <Globe aria-hidden='true' />
+                  <span>{latestPreviewUrl.host}</span>
+                </button>
+                <button
+                  type='button'
+                  className='nvmd-ide-status-ports-toggle'
+                  title={t('WebIde-Ports-Panel')}
+                  aria-label={t('WebIde-Ports-Panel')}
+                  aria-expanded={portMenuOpen}
+                  onClick={() => setPortMenuOpen((value) => !value)}
+                >
+                  <ChevronDown aria-hidden='true' />
+                </button>
+                {portMenuOpen && (
+                  <div className='nvmd-ide-port-menu' role='menu'>
+                    {previewUrls.map((item) => (
+                      <div key={item.url} className='nvmd-ide-port-row'>
+                        <button
+                          type='button'
+                          className='nvmd-ide-port-open'
+                          title={item.url}
+                          onClick={() => openPreviewUrl(item.url)}
+                        >
+                          <Globe aria-hidden='true' />
+                          <span>{item.host}</span>
+                        </button>
+                        <button
+                          type='button'
+                          className='nvmd-ide-port-kill'
+                          disabled={portBusy === item.host}
+                          title={t('WebIde-Port-Kill')}
+                          aria-label={t('WebIde-Port-Kill')}
+                          onClick={() => void killPortProcess(item.host)}
+                        >
+                          <X aria-hidden='true' />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             <button
               type='button'
@@ -7457,26 +8799,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             shortcut='Shift+Alt+F'
             onClick={() =>
               runEditorContextAction('editor.action.formatDocument')
-            }
-          />
-          <MenuButton
-            label={t('WebIde-Cmd-QuickFix')}
-            icon={menuGlyph(Lightbulb)}
-            shortcut={`${modKeyLabel}.`}
-            onClick={() => runEditorContextAction('editor.action.quickFix')}
-          />
-          <MenuButton
-            label={t('WebIde-Cmd-RenameSymbol')}
-            icon={menuGlyph(Pencil)}
-            shortcut='F2'
-            onClick={() => runEditorContextAction('editor.action.rename')}
-          />
-          <MenuButton
-            label={t('WebIde-Cmd-FindReferences')}
-            icon={menuGlyph(Search)}
-            shortcut='Shift+F12'
-            onClick={() =>
-              runEditorContextAction('editor.action.goToReferences')
             }
           />
           <div className='nvmd-ide-menu-sep' role='separator' />
@@ -8082,6 +9404,467 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         </div>
       )}
 
+      {renameDialog && (
+        <div
+          className='nvmd-ide-modal'
+          role='presentation'
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !renameDialog.loading) {
+              setRenameDialog(null);
+            }
+          }}
+        >
+          <div
+            className='nvmd-ide-dialog nvmd-ide-dialog--rename'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-Rename-Title')}
+          >
+            <p className='nvmd-ide-dialog-title'>{t('WebIde-Rename-Title')}</p>
+            <p className='nvmd-ide-dialog-hint'>
+              {t('WebIde-Rename-Hint', { name: renameDialog.oldName })}
+            </p>
+            <input
+              className='nvmd-ide-symbol-input'
+              value={renameDialog.value}
+              aria-label={t('WebIde-Rename-Title')}
+              spellCheck={false}
+              autoComplete='off'
+              autoFocus
+              disabled={renameDialog.loading}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) =>
+                setRenameDialog((previous) =>
+                  previous
+                    ? { ...previous, value: event.target.value, error: null }
+                    : previous,
+                )
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setRenameDialog(null);
+                  return;
+                }
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void submitRenameSymbol(
+                    renameDialog.oldName,
+                    renameDialog.value,
+                  );
+                }
+              }}
+            />
+            {renameDialog.error && (
+              <p className='nvmd-ide-dialog-error' role='alert'>
+                {renameDialog.error}
+              </p>
+            )}
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action'
+                disabled={renameDialog.loading}
+                onClick={() => setRenameDialog(null)}
+              >
+                {t('WebIde-Cancel')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                disabled={renameDialog.loading}
+                onClick={() =>
+                  void submitRenameSymbol(
+                    renameDialog.oldName,
+                    renameDialog.value,
+                  )
+                }
+              >
+                {t('WebIde-Rename-Confirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {referencesDialog && (
+        <div
+          className='nvmd-ide-modal'
+          role='presentation'
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setReferencesDialog(null);
+            }
+          }}
+        >
+          <div
+            className='nvmd-ide-dialog nvmd-ide-dialog--wide'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-References-Title', {
+              name: referencesDialog.query,
+            })}
+          >
+            <p className='nvmd-ide-dialog-title'>
+              {t('WebIde-References-Title', { name: referencesDialog.query })}
+            </p>
+            {referencesDialog.loading ? (
+              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Loading')}</p>
+            ) : referencesDialog.error ? (
+              <p className='nvmd-ide-dialog-error' role='alert'>
+                {referencesDialog.error}
+              </p>
+            ) : referencesDialog.items.length ? (
+              <ul className='nvmd-ide-reference-list'>
+                {referencesDialog.items.map((item, index) => (
+                  <li key={`${item.path}:${item.line}:${item.column}:${index}`}>
+                    <button
+                      type='button'
+                      className='nvmd-ide-reference-item'
+                      onClick={() => {
+                        setReferencesDialog(null);
+                        void revealLocation(item.path, item.line, item.column);
+                      }}
+                    >
+                      <span className='nvmd-ide-reference-loc'>
+                        {relativeTo(root, item.path)}:{item.line}:{item.column}
+                      </span>
+                      <span className='nvmd-ide-reference-preview'>
+                        {item.preview}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className='nvmd-ide-dialog-hint'>
+                {t('WebIde-References-Empty')}
+              </p>
+            )}
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                onClick={() => setReferencesDialog(null)}
+              >
+                {t('WebIde-Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {conflictDialog && (
+        <div
+          className='nvmd-ide-modal'
+          role='presentation'
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setConflictDialog(null);
+          }}
+        >
+          <div
+            className='nvmd-ide-dialog nvmd-ide-dialog--wide'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-Conflict-Title', {
+              name: conflictDialog.name,
+            })}
+          >
+            <p className='nvmd-ide-dialog-title'>
+              {t('WebIde-Conflict-Title', { name: conflictDialog.name })}
+            </p>
+            <p className='nvmd-ide-dialog-hint'>
+              {t('WebIde-Conflict-Hint', {
+                count: conflictDialog.blocks.length,
+              })}
+            </p>
+            <div className='nvmd-ide-conflict-blocks'>
+              {conflictDialog.blocks.map((block, index) => (
+                <section
+                  key={`${block.startLine}:${block.endLine}:${index}`}
+                  className='nvmd-ide-conflict-block'
+                >
+                  <div className='nvmd-ide-conflict-block-head'>
+                    <span>
+                      {t('WebIde-Conflict-Block', {
+                        index: index + 1,
+                        line: block.startLine,
+                      })}
+                    </span>
+                    <span className='nvmd-ide-diff-hunk-actions'>
+                      <button
+                        type='button'
+                        className='nvmd-ide-chiplink'
+                        onClick={() => applyConflictChoice(index, 'ours')}
+                      >
+                        {t('WebIde-Conflict-Use-Ours')}
+                      </button>
+                      <button
+                        type='button'
+                        className='nvmd-ide-chiplink'
+                        onClick={() => applyConflictChoice(index, 'theirs')}
+                      >
+                        {t('WebIde-Conflict-Use-Theirs')}
+                      </button>
+                      <button
+                        type='button'
+                        className='nvmd-ide-chiplink'
+                        onClick={() => applyConflictChoice(index, 'both')}
+                      >
+                        {t('WebIde-Conflict-Use-Both')}
+                      </button>
+                    </span>
+                  </div>
+                  <div className='nvmd-ide-conflict-sides'>
+                    <pre className='nvmd-ide-conflict-side is-ours'>
+                      <span>
+                        {block.oursLabel || t('WebIde-Conflict-Ours')}
+                      </span>
+                      {block.ours}
+                    </pre>
+                    <pre className='nvmd-ide-conflict-side is-theirs'>
+                      <span>
+                        {block.theirsLabel || t('WebIde-Conflict-Theirs')}
+                      </span>
+                      {block.theirs}
+                    </pre>
+                  </div>
+                </section>
+              ))}
+            </div>
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action'
+                onClick={() => resolveAllConflictBlocks('ours')}
+              >
+                {t('WebIde-Conflict-All-Ours')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-ide-action'
+                onClick={() => resolveAllConflictBlocks('theirs')}
+              >
+                {t('WebIde-Conflict-All-Theirs')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                onClick={() => setConflictDialog(null)}
+              >
+                {t('WebIde-Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {gitGraphDialog && (
+        <div
+          className='nvmd-ide-modal'
+          role='presentation'
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setGitGraphDialog(null);
+          }}
+        >
+          <div
+            className='nvmd-ide-dialog nvmd-ide-dialog--wide'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-Git-Graph')}
+          >
+            <p className='nvmd-ide-dialog-title'>{t('WebIde-Git-Graph')}</p>
+            {gitGraphDialog.loading ? (
+              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Git-Loading')}</p>
+            ) : gitGraphDialog.error ? (
+              <p className='nvmd-ide-dialog-error' role='alert'>
+                {gitGraphDialog.error}
+              </p>
+            ) : gitGraphDialog.commits.length ? (
+              <div className='nvmd-ide-graph-body'>
+                <svg
+                  className='nvmd-ide-graph-svg'
+                  width={Math.max(1, gitGraphLayout.lanes) * 16 + 8}
+                  height={gitGraphLayout.nodes.length * 30}
+                  aria-hidden='true'
+                >
+                  {gitGraphLayout.edges.map((edge, index) => {
+                    const x1 = edge.fromLane * 16 + 10;
+                    const y1 = edge.fromRow * 30 + 15;
+                    const x2 = edge.toLane * 16 + 10;
+                    const y2 =
+                      Math.min(gitGraphDialog.commits.length, edge.toRow) * 30 +
+                      15;
+                    return (
+                      <path
+                        key={`${index}:${edge.fromRow}:${edge.toRow}`}
+                        d={`M ${x1} ${y1} L ${x1} ${Math.max(y1, y2 - 8)} L ${x2} ${y2}`}
+                        className='nvmd-ide-graph-edge'
+                      />
+                    );
+                  })}
+                  {gitGraphLayout.nodes.map((node) => (
+                    <circle
+                      key={node.commit.hash}
+                      cx={node.lane * 16 + 10}
+                      cy={node.row * 30 + 15}
+                      r={4}
+                      className={cn(
+                        'nvmd-ide-graph-node',
+                        node.row === 0 && 'is-head',
+                      )}
+                    />
+                  ))}
+                </svg>
+                <ul className='nvmd-ide-graph-list'>
+                  {gitGraphDialog.commits.map((commit) => (
+                    <li key={commit.hash}>
+                      <button
+                        type='button'
+                        className='nvmd-ide-graph-row'
+                        onClick={() => {
+                          setGitGraphDialog(null);
+                          void openCommitDialog({
+                            hash: commit.hash,
+                            shortHash: commit.shortHash,
+                            author: commit.author,
+                            date: commit.date,
+                            subject: commit.subject,
+                          });
+                        }}
+                      >
+                        <span className='nvmd-ide-graph-hash'>
+                          {commit.shortHash}
+                        </span>
+                        {commit.refs.length > 0 && (
+                          <span className='nvmd-ide-graph-refs'>
+                            {commit.refs.map((ref) => (
+                              <span key={ref} className='nvmd-ide-graph-ref'>
+                                {ref}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                        <span className='nvmd-ide-graph-subject'>
+                          {commit.subject}
+                        </span>
+                        <span className='nvmd-ide-graph-meta'>
+                          {commit.author} · {commit.date}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className='nvmd-ide-dialog-hint'>
+                {t('WebIde-Git-Graph-Empty')}
+              </p>
+            )}
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                onClick={() => setGitGraphDialog(null)}
+              >
+                {t('WebIde-Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {scriptsOpen && (
+        <div
+          className='nvmd-ide-modal'
+          role='presentation'
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setScriptsOpen(false);
+          }}
+        >
+          <div
+            className='nvmd-ide-dialog nvmd-ide-dialog--wide'
+            role='dialog'
+            aria-modal='true'
+            aria-label={t('WebIde-Tasks-Title')}
+          >
+            <p className='nvmd-ide-dialog-title'>{t('WebIde-Tasks-Title')}</p>
+            {scriptsLoading ? (
+              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Loading')}</p>
+            ) : scriptTasks.length ? (
+              <ul className='nvmd-ide-task-list'>
+                {scriptTasks.map((task) => (
+                  <li key={task.name} className='nvmd-ide-task-row'>
+                    <div className='nvmd-ide-task-info'>
+                      <span className='nvmd-ide-task-name'>{task.name}</span>
+                      <span className='nvmd-ide-task-script'>
+                        {task.script}
+                      </span>
+                      <span
+                        className={cn(
+                          'nvmd-ide-task-status',
+                          `is-${task.status}`,
+                        )}
+                      >
+                        {task.status === 'running'
+                          ? t('WebIde-Tasks-Running')
+                          : task.status === 'done'
+                            ? t('WebIde-Tasks-Done', {
+                                code: task.exitCode ?? 0,
+                              })
+                            : task.status === 'error'
+                              ? t('WebIde-Tasks-Failed', {
+                                  code: task.exitCode ?? -1,
+                                })
+                              : t('WebIde-Tasks-Idle')}
+                        {task.durationMs !== null &&
+                          ` · ${(task.durationMs / 1000).toFixed(1)}s`}
+                      </span>
+                    </div>
+                    <div className='nvmd-ide-task-actions'>
+                      {task.status === 'running' ? (
+                        <button
+                          type='button'
+                          className='nvmd-ide-chiplink is-danger'
+                          onClick={() => void stopScriptTask(task.name)}
+                        >
+                          {t('WebIde-Tasks-Stop')}
+                        </button>
+                      ) : (
+                        <button
+                          type='button'
+                          className='nvmd-ide-chiplink'
+                          onClick={() => void runScriptTask(task.name)}
+                        >
+                          {t('WebIde-Tasks-Run')}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Tasks-Empty')}</p>
+            )}
+            <div className='nvmd-ide-dialog-actions'>
+              <button
+                type='button'
+                className='nvmd-ide-action'
+                onClick={() => void openScriptsPanel()}
+              >
+                {t('WebIde-Refresh')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-ide-action is-primary'
+                onClick={() => setScriptsOpen(false)}
+              >
+                {t('WebIde-Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {palette && (
         <div
           className='nvmd-ide-modal nvmd-ide-modal--palette'
@@ -8097,12 +9880,16 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             aria-label={
               palette.mode === 'files'
                 ? t('WebIde-Cmd-QuickOpen')
-                : t('WebIde-Cmd-Commands')
+                : palette.mode === 'symbols'
+                  ? t('WebIde-Cmd-GotoSymbol')
+                  : t('WebIde-Cmd-Commands')
             }
           >
             <div className='nvmd-ide-palette-input-row'>
               {palette.mode === 'files' ? (
                 <Search aria-hidden='true' />
+              ) : palette.mode === 'symbols' ? (
+                <Boxes aria-hidden='true' />
               ) : (
                 <Command aria-hidden='true' />
               )}
@@ -8113,7 +9900,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 placeholder={
                   palette.mode === 'files'
                     ? t('WebIde-Palette-Files-Placeholder')
-                    : t('WebIde-Palette-Commands-Placeholder')
+                    : palette.mode === 'symbols'
+                      ? t('WebIde-Palette-Symbols-Placeholder')
+                      : t('WebIde-Palette-Commands-Placeholder')
                 }
                 aria-label={t('WebIde-Palette-Input')}
                 spellCheck={false}
@@ -8216,7 +10005,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 <li className='nvmd-ide-palette-empty'>
                   {palette.mode === 'files' && !palette.query.trim()
                     ? t('WebIde-Palette-Recent-Empty')
-                    : t('WebIde-Palette-Empty')}
+                    : palette.mode === 'symbols'
+                      ? t('WebIde-Palette-Symbols-Empty')
+                      : t('WebIde-Palette-Empty')}
                 </li>
               )}
             </ul>
@@ -8228,6 +10019,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           </div>
         </div>
       )}
+
+      {manualOpen && <IdeManualDialog onClose={closeManual} />}
 
       {shortcutHelp && (
         <div
@@ -8254,9 +10047,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 [`${modKeyLabel}H`, t('WebIde-Cmd-Replace')],
                 [`${modKeyLabel}G`, t('WebIde-Cmd-GotoLine')],
                 ['Shift+Alt+F', t('WebIde-Cmd-Format')],
-                [`${modKeyLabel}.`, t('WebIde-Cmd-QuickFix')],
-                ['F2', t('WebIde-Cmd-RenameSymbol')],
-                ['Shift+F12', t('WebIde-Cmd-FindReferences')],
+                ['F2', t('WebIde-Rename')],
                 ['Esc', t('WebIde-Shortcut-Esc')],
               ].map(([keys, label]) => (
                 <li key={keys} className='nvmd-ide-shortcut-row'>
@@ -8400,6 +10191,72 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               <p className='nvmd-ide-dialog-error' role='alert'>
                 {diffDialog.error}
               </p>
+            ) : parsedDiff.hunks.length ? (
+              <>
+                <div className='nvmd-ide-diff-hunks'>
+                  {parsedDiff.hunks.map((hunk) => (
+                    <section key={hunk.index} className='nvmd-ide-diff-hunk'>
+                      <div className='nvmd-ide-diff-hunk-head'>
+                        <span className='nvmd-ide-diff-hunk-range'>
+                          {hunk.header}
+                        </span>
+                        <span className='nvmd-ide-diff-hunk-actions'>
+                          <button
+                            type='button'
+                            className='nvmd-ide-chiplink'
+                            disabled={hunkBusy}
+                            onClick={() =>
+                              void applyDiffHunk(hunk.index, 'stage')
+                            }
+                          >
+                            {t('WebIde-Hunk-Stage')}
+                          </button>
+                          <button
+                            type='button'
+                            className='nvmd-ide-chiplink'
+                            disabled={hunkBusy}
+                            onClick={() =>
+                              void applyDiffHunk(hunk.index, 'unstage')
+                            }
+                          >
+                            {t('WebIde-Hunk-Unstage')}
+                          </button>
+                          <button
+                            type='button'
+                            className='nvmd-ide-chiplink is-danger'
+                            disabled={hunkBusy}
+                            onClick={() =>
+                              void applyDiffHunk(hunk.index, 'discard')
+                            }
+                          >
+                            {t('WebIde-Hunk-Discard')}
+                          </button>
+                        </span>
+                      </div>
+                      <pre className='nvmd-ide-diff' tabIndex={0}>
+                        {hunk.lines.map((line, index) => (
+                          <span
+                            key={index}
+                            className={cn(
+                              'nvmd-ide-diff-line',
+                              `is-${line.kind}`,
+                            )}
+                          >
+                            {line.kind === 'add'
+                              ? '+'
+                              : line.kind === 'del'
+                                ? '-'
+                                : line.kind === 'meta'
+                                  ? ''
+                                  : ' '}
+                            {line.text || ' '}
+                          </span>
+                        ))}
+                      </pre>
+                    </section>
+                  ))}
+                </div>
+              </>
             ) : diffLines.length ? (
               <>
                 <pre className='nvmd-ide-diff' tabIndex={0}>

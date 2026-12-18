@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   countIdeProblems,
   groupIdeProblems,
+  mergeIdeProblems,
   sortIdeProblems,
   type IdeProblem,
 } from './ide-problems';
@@ -43,5 +44,23 @@ describe('ide-problems', () => {
       ['b.js', 1],
     ]);
     expect(countIdeProblems(items)).toEqual({ errors: 1, warnings: 2 });
+  });
+
+  it('merges open markers and scan results without duplicates', () => {
+    const entries = [
+      problem({ path: '/p/open.ts', message: 'open marker', source: 'review' }),
+      problem({ path: '/p/closed.ts', message: 'scan only', source: 'review' }),
+      problem({ path: '/p/closed.ts', message: 'scan only', source: 'review' }),
+      problem({ path: '/p/open.ts', message: 'stale scan', source: 'review' }),
+    ];
+    const merged = mergeIdeProblems(
+      entries.slice(0, 1),
+      entries.slice(1),
+      new Set(['/p/open.ts']),
+    );
+    expect(merged.map((item) => `${item.path}:${item.message}`)).toEqual([
+      '/p/open.ts:open marker',
+      '/p/closed.ts:scan only',
+    ]);
   });
 });

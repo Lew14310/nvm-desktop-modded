@@ -49,9 +49,58 @@ describe('replaceAllMatches', () => {
     expect(result.text).toBe('abc');
     expect(result.count).toBe(2);
   });
+  it('全词匹配只替换独立单词，不碰词内片段', () => {
+    const result = replaceAllMatches(
+      'foo foobar barfoo foo_1 foo.bar',
+      'foo',
+      'x',
+      {
+        wholeWord: true,
+      },
+    );
+    expect(result.text).toBe('x foobar barfoo foo_1 x.bar');
+    expect(result.count).toBe(2);
+  });
+
+  it('全词匹配可与区分大小写叠加', () => {
+    const result = replaceAllMatches('Foo foo FOO fooBar', 'foo', 'x', {
+      wholeWord: true,
+      caseSensitive: true,
+    });
+    expect(result.text).toBe('Foo x FOO fooBar');
+    expect(result.count).toBe(1);
+  });
+
+  it('相邻命中共享边界时两处都替换（不依赖 lookbehind）', () => {
+    const result = replaceAllMatches('foo foo,foo barfoo', 'foo', 'x', {
+      wholeWord: true,
+    });
+    expect(result.text).toBe('x x,x barfoo');
+    expect(result.count).toBe(3);
+    expect(countMatches('foo foo,foo barfoo', 'foo', { wholeWord: true })).toBe(
+      3,
+    );
+  });
+
+  it('全词匹配下含 $ 的查询也能命中', () => {
+    expect(
+      countMatches('let $foo = 1; $foobar = 2', '$foo', { wholeWord: true }),
+    ).toBe(1);
+    expect(
+      replaceAllMatches('a.b axb a.b', 'a.b', 'X', { wholeWord: true }).text,
+    ).toBe('X axb X');
+  });
 });
 
 describe('replaceFirstInLine', () => {
+  it('全词模式下跳过该行里的词内片段', () => {
+    const result = replaceFirstInLine('foobar foo', 1, 'foo', 'x', {
+      wholeWord: true,
+    });
+    expect(result.text).toBe('foobar x');
+    expect(result.count).toBe(1);
+  });
+
   it('只替换指定行里的第一处匹配，其余行不动', () => {
     const text = 'foo\nbar foo foo\nfoo';
     const result = replaceFirstInLine(text, 2, 'foo', 'baz');
@@ -92,5 +141,17 @@ describe('countMatches', () => {
     expect(countMatches('Aa a', 'a')).toBe(3);
     expect(countMatches('Aa a', 'a', { caseSensitive: true })).toBe(2);
     expect(countMatches('abc', '')).toBe(0);
+  });
+
+  it('全词匹配统计', () => {
+    expect(
+      countMatches('todo TODO todoList', 'TODO', { wholeWord: true }),
+    ).toBe(2);
+    expect(
+      countMatches('todo TODO todoList', 'TODO', {
+        wholeWord: true,
+        caseSensitive: true,
+      }),
+    ).toBe(1);
   });
 });

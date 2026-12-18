@@ -20,6 +20,11 @@ import { URI } from 'vscode-uri';
 
 import { isTauriRuntime } from '@/services/pty';
 
+import {
+  filterAutoImportDiagnostics,
+  getAutoImportedGlobals,
+  loadProjectAutoImports,
+} from './ide-auto-imports';
 import { buildLspInitializationOptions } from './ide-lsp-options';
 import { createSharedEventStream } from './shared-event-stream';
 
@@ -248,6 +253,10 @@ async function sendSessionMessage(id: string, message: string) {
 class IdeLspReader extends AbstractMessageReader implements MessageReader {
   private callback: DataCallback | null = null;
 
+  constructor(private readonly filterRaw?: (raw: string) => string) {
+    super();
+  }
+
   listen(callback: DataCallback) {
     this.callback = callback;
     return {
@@ -270,7 +279,8 @@ class IdeLspReader extends AbstractMessageReader implements MessageReader {
   pushRaw(raw: string) {
     let message: Message;
     try {
-      message = JSON.parse(raw) as Message;
+      const text = this.filterRaw ? this.filterRaw(raw) : raw;
+      message = JSON.parse(text) as Message;
     } catch (error) {
       this.fireError(error);
       return;
@@ -379,7 +389,11 @@ export async function connectIdeLsp(
   };
   try {
     const rootUri = URI.file(root);
-    const reader = new IdeLspReader();
+    // 先拿到项目自动导入全局名，过滤 tsserver 对 ref 等全局 API 的 2304 误报
+    await loadProjectAutoImports(root).catch(() => {});
+    const reader = new IdeLspReader((raw) =>
+      filterAutoImportDiagnostics(raw, getAutoImportedGlobals(root)),
+    );
     const writer = new IdeLspWriter((message) =>
       sendSessionMessage(sessionId, message),
     );

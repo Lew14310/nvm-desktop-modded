@@ -68,6 +68,8 @@ export const errorLensFeature: IdeEditorFeature = {
             after: {
               content: `  ${message}  `,
               inlineClassName: `nvmd-error-lens-msg nvmd-error-lens-msg-${kind}`,
+              // 行尾注入文本不能被光标停靠，避免光标跑到报错提示右侧
+              cursorStops: monaco.editor.InjectedTextCursorStops.None,
             },
           },
         });

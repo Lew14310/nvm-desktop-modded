@@ -4,7 +4,30 @@
  */
 import type * as MonacoNs from 'monaco-editor';
 
+import type { IdeWorkspaceSymbol } from './ide-symbols';
+
 let workspaceRoot = '';
+type SymbolsProvider = () =>
+  | Promise<readonly IdeWorkspaceSymbol[]>
+  | readonly IdeWorkspaceSymbol[];
+let symbolsProvider: SymbolsProvider | null = null;
+
+/** 工作区提供全局符号索引（Quick Fix 补全缺失 import 用） */
+export function setIdeSymbolsProvider(provider: SymbolsProvider | null) {
+  symbolsProvider = provider;
+}
+
+export async function getIdeWorkspaceSymbols(): Promise<
+  readonly IdeWorkspaceSymbol[]
+> {
+  if (!symbolsProvider) return [];
+  try {
+    const list = await symbolsProvider();
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
 const modelPaths = new WeakMap<object, string>();
 type FileOpener = (path: string) => void | Promise<void>;
 let fileOpener: FileOpener | null = null;
