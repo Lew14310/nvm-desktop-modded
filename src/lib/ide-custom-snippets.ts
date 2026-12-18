@@ -49,10 +49,11 @@ function buildCustomItems(
   return items;
 }
 
-/** 按当前已保存且启用的自定义插件重建补全提供器 */
-export function refreshIdeCustomSnippets() {
+/** 按当前已保存且启用的自定义插件重建补全提供器；内置片段能力关闭时不注册 */
+export function refreshIdeCustomSnippets(builtinSnippetsEnabled = true) {
   for (const item of disposables) item.dispose();
   disposables = [];
+  if (!builtinSnippetsEnabled) return;
   const plugins = readCustomPlugins().filter((plugin) => plugin.enabled);
   for (const plugin of plugins) {
     for (const language of plugin.languages) {

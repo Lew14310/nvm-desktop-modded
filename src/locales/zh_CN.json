@@ -1651,5 +1651,8 @@
   "WebIde-Plugins-Upload-Err-Snippets": "插件缺少非空的 snippets 数组",
   "WebIde-Plugins-Upload-Err-Snippet": "snippets 里有条目不完整：需要 prefix 与 body",
   "WebIde-Plugins-Upload-Err-Languages": "languages 必须是语言 id 数组",
-  "WebIde-Plugins-Upload-Err-Limit": "插件或片段数量超出上限"
+  "WebIde-Plugins-Upload-Err-Limit": "插件或片段数量超出上限",
+  "WebIde-Plugins-Upload-Err-Size": "插件文件过大（上限 1 MB）",
+  "WebIde-Plugins-Save-Failed": "保存插件失败，浏览器存储不可用",
+  "WebIde-Todos-Failed": "扫描待办失败：{{error}}"
 }

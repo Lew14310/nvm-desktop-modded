@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   IDE_CUSTOM_PLUGINS_KEY,
@@ -8,6 +8,7 @@ import {
   normalizeCustomPlugins,
   parseCustomPluginsText,
   validateCustomPlugin,
+  writeCustomPlugins,
 } from './ide-custom-plugins';
 
 const SAMPLE = {
@@ -133,10 +134,40 @@ describe('mergeCustomPlugins / normalizeCustomPlugins', () => {
     );
     if (!parsed.ok) throw new Error('parse failed');
     const merged = mergeCustomPlugins(initial, parsed.plugins);
+    expect(merged.ok).toBe(true);
+    if (!merged.ok) return;
     expect(merged.plugins).toHaveLength(1);
     expect(merged.plugins[0]?.id).toBe(initial[0]?.id);
     expect(merged.plugins[0]?.enabled).toBe(false);
     expect(merged.plugins[0]?.description).toBe('更新后');
+    // replaced 条目在 added 里也应反映保留后的开关状态
+    expect(merged.added[0]?.enabled).toBe(false);
+  });
+
+  it('达到上限时拒绝新增，不丢弃已有插件', () => {
+    const draft = validateCustomPlugin(SAMPLE);
+    if (!draft.ok) throw new Error('invalid sample');
+    const existing = Array.from(
+      { length: IDE_CUSTOM_PLUGINS_LIMIT },
+      (_, index) => ({
+        ...createCustomPlugin(draft.plugin, []),
+        id: `id-${index}`,
+        name: `p${index}`,
+      }),
+    );
+    const fresh = validateCustomPlugin({ ...SAMPLE, name: '新插件' });
+    if (!fresh.ok) throw new Error('invalid draft');
+    expect(mergeCustomPlugins(existing, [fresh.plugin])).toEqual({
+      ok: false,
+      error: 'limit',
+    });
+    // 同名替换不占新名额，仍应成功
+    const replaced = validateCustomPlugin({ ...SAMPLE, name: 'P0' });
+    if (!replaced.ok) throw new Error('invalid replace');
+    const merged = mergeCustomPlugins(existing, [replaced.plugin]);
+    expect(merged.ok).toBe(true);
+    if (merged.ok)
+      expect(merged.plugins).toHaveLength(IDE_CUSTOM_PLUGINS_LIMIT);
   });
 
   it('新插件默认启用且生成唯一 id', () => {
@@ -169,5 +200,27 @@ describe('mergeCustomPlugins / normalizeCustomPlugins', () => {
     );
     expect(normalizeCustomPlugins(many)).toHaveLength(IDE_CUSTOM_PLUGINS_LIMIT);
     expect(IDE_CUSTOM_PLUGINS_KEY).toBe('nvmd.ide.custom-plugins.v1');
+  });
+
+  it('写入成功返回 true，存储抛错时返回 false', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { setItem } });
+    try {
+      expect(writeCustomPlugins([])).toBe(true);
+      expect(setItem).toHaveBeenCalledWith(
+        IDE_CUSTOM_PLUGINS_KEY,
+        JSON.stringify([]),
+      );
+      vi.stubGlobal('window', {
+        localStorage: {
+          setItem: () => {
+            throw new Error('quota exceeded');
+          },
+        },
+      });
+      expect(writeCustomPlugins([])).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

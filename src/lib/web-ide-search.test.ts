@@ -71,6 +71,17 @@ describe('replaceAllMatches', () => {
     expect(result.count).toBe(1);
   });
 
+  it('相邻命中共享边界时两处都替换（不依赖 lookbehind）', () => {
+    const result = replaceAllMatches('foo foo,foo barfoo', 'foo', 'x', {
+      wholeWord: true,
+    });
+    expect(result.text).toBe('x x,x barfoo');
+    expect(result.count).toBe(3);
+    expect(countMatches('foo foo,foo barfoo', 'foo', { wholeWord: true })).toBe(
+      3,
+    );
+  });
+
   it('全词匹配下含 $ 的查询也能命中', () => {
     expect(
       countMatches('let $foo = 1; $foobar = 2', '$foo', { wholeWord: true }),

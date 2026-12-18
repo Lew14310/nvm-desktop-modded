@@ -5397,6 +5397,10 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   line-height: 1.4;
 }
 
+.nvmd-ide-todos-error {
+  color: var(--ide-danger);
+}
+
 .nvmd-ide-todos-head svg.is-spin {
   animation: nvmd-ide-image-spin 0.9s linear infinite;
 }

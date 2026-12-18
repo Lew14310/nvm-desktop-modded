@@ -17,6 +17,8 @@
 export const IDE_CUSTOM_PLUGINS_KEY = 'nvmd.ide.custom-plugins.v1';
 export const IDE_CUSTOM_PLUGINS_LIMIT = 20;
 export const IDE_CUSTOM_SNIPPETS_PER_PLUGIN_LIMIT = 100;
+/** 上传插件文件大小上限（1 MB），避免大文件 JSON.parse 卡住渲染进程 */
+export const IDE_CUSTOM_PLUGIN_FILE_LIMIT = 1_000_000;
 export const IDE_CUSTOM_DEFAULT_LANGUAGES = [
   'javascript',
   'typescript',
@@ -215,11 +217,15 @@ export function createCustomPlugin(
   };
 }
 
-/** 把新解析出的插件并入已有列表：同名旧插件会被替换，总数不超过上限 */
+export type MergeCustomPluginsResult =
+  | { ok: true; plugins: IdeCustomPlugin[]; added: IdeCustomPlugin[] }
+  | { ok: false; error: IdeCustomPluginError };
+
+/** 把新解析出的插件并入已有列表：同名旧插件会被替换；超出总数上限时整体拒绝，不丢弃已有插件 */
 export function mergeCustomPlugins(
   existing: IdeCustomPlugin[],
   drafts: IdeCustomPluginDraft[],
-): { plugins: IdeCustomPlugin[]; added: IdeCustomPlugin[] } {
+): MergeCustomPluginsResult {
   let next = [...existing];
   const added: IdeCustomPlugin[] = [];
   for (const draft of drafts) {
@@ -228,21 +234,24 @@ export function mergeCustomPlugins(
     );
     const created = createCustomPlugin(draft, next);
     if (duplicate) {
+      const stored = {
+        ...created,
+        id: duplicate.id,
+        enabled: duplicate.enabled,
+      };
       next = next.map((plugin) =>
-        plugin.id === duplicate.id
-          ? { ...created, id: duplicate.id, enabled: duplicate.enabled }
-          : plugin,
+        plugin.id === duplicate.id ? stored : plugin,
       );
-      added.push({ ...created, id: duplicate.id });
+      added.push(stored);
     } else {
       if (next.length >= IDE_CUSTOM_PLUGINS_LIMIT) {
-        next = next.slice(0, IDE_CUSTOM_PLUGINS_LIMIT - 1);
+        return { ok: false, error: 'limit' };
       }
       next = [...next, created];
       added.push(created);
     }
   }
-  return { plugins: next.slice(0, IDE_CUSTOM_PLUGINS_LIMIT), added };
+  return { ok: true, plugins: next, added };
 }
 
 /** 宽松读取已保存插件：坏数据 / 缺字段的条目直接丢弃 */
@@ -283,13 +292,15 @@ export function readCustomPlugins(): IdeCustomPlugin[] {
   return [];
 }
 
-export function writeCustomPlugins(plugins: IdeCustomPlugin[]) {
+/** 写入本地存储；失败（隐私模式 / 配额满）返回 false，由调用方决定是否回滚界面状态 */
+export function writeCustomPlugins(plugins: IdeCustomPlugin[]): boolean {
   try {
     window.localStorage.setItem(
       IDE_CUSTOM_PLUGINS_KEY,
       JSON.stringify(plugins),
     );
+    return true;
   } catch {
-    // 隐私模式忽略
+    return false;
   }
 }

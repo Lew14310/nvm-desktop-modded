@@ -37,13 +37,33 @@ describe('parseTodoLine', () => {
     expect(parseTodoLine('const todolist = []')).toBeNull();
     expect(parseTodoLine('noted something')).toBeNull();
     expect(parseTodoLine('function todo() {}')).toBeNull();
+    expect(parseTodoLine('// TODO(): 空括号不算')).toBeNull();
     expect(parseTodoLine('')).toBeNull();
+  });
+
+  it('支持关键词后跟 (负责人) / [标签]', () => {
+    expect(parseTodoLine('// TODO(alice): 补单测')).toEqual({
+      kind: 'TODO',
+      column: 4,
+      text: '补单测',
+    });
+    expect(parseTodoLine('// FIXME[team] 修边界')).toEqual({
+      kind: 'FIXME',
+      column: 4,
+      text: '修边界',
+    });
+    expect(parseTodoLine('// HACK(bob) 临时绕过')?.text).toBe('临时绕过');
   });
 
   it('去掉常见注释收尾并限制说明长度', () => {
     expect(parseTodoLine('// TODO: 待办 */')?.text).toBe('待办');
     expect(parseTodoLine('/* FIXME: 修一下 */')?.text).toBe('修一下');
+    expect(parseTodoLine('<!-- TODO: 前端改文案 -->')?.text).toBe('前端改文案');
     expect(parseTodoLine(`// TODO: ${'x'.repeat(300)}`)?.text.length).toBe(160);
+    // 说明文本末尾的 } 是正文，不应被当成注释收尾删掉
+    expect(parseTodoLine('// TODO: 补全 if 分支 }')?.text).toBe(
+      '补全 if 分支 }',
+    );
     expect(parseTodoLine('// TODO:')).toEqual({
       kind: 'TODO',
       column: 4,
@@ -82,6 +102,7 @@ describe('parseTodoItems / todoItemsFromHits', () => {
     expect(items[0]).toMatchObject({
       path: '/repo/a.ts',
       line: 3,
+      column: 1,
       kind: 'TODO',
       text: 'from backend',
     });

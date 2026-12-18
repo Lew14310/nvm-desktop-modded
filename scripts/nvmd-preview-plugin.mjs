@@ -850,25 +850,49 @@ const IDE_SEARCH_MAX_BYTES = 512 * 1024;
 const IDE_SEARCH_MAX_LINE_HITS = 5;
 const IDE_TODO_MAX_HITS = 400;
 const IDE_TODO_MAX_PER_FILE = 30;
-const IDE_TODO_KEYWORDS = ['TODO', 'FIXME', 'HACK', 'NOTE', 'XXX'];
 
-/** 与 Rust 侧 text_matches 同口径：字面量匹配，可选区分大小写 / 全词（两侧不能紧邻 [A-Za-z0-9_$]） */
-function ideTextMatches(text, needle, matchCase, wholeWord) {
-  if (!needle) return false;
-  if (!wholeWord) {
-    return matchCase
-      ? text.includes(needle)
-      : text.toLowerCase().includes(needle);
+const IDE_WORD_CHAR_RE = /[A-Za-z0-9_$]/;
+
+/** 全词匹配：手写边界扫描，不用 lookbehind（旧 WebView 不支持会 SyntaxError） */
+function ideWholeWordIncludes(hay, needle) {
+  let from = 0;
+  while (from <= hay.length) {
+    const index = hay.indexOf(needle, from);
+    if (index < 0) return false;
+    const before = index > 0 ? hay[index - 1] : undefined;
+    const after =
+      index + needle.length < hay.length
+        ? hay[index + needle.length]
+        : undefined;
+    if (
+      !(before !== undefined && IDE_WORD_CHAR_RE.test(before)) &&
+      !(after !== undefined && IDE_WORD_CHAR_RE.test(after))
+    ) {
+      return true;
+    }
+    from = index + 1;
   }
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const source = `(?<![A-Za-z0-9_$])${escaped}(?![A-Za-z0-9_$])`;
-  return new RegExp(source, matchCase ? '' : 'i').test(text);
+  return false;
 }
 
+/** 与 Rust 侧 TextMatcher / 前端 web-ide-search 同口径：字面量匹配，可选区分大小写 / 全词 */
+function ideCreateMatcher(needle, matchCase, wholeWord) {
+  if (!needle) return () => false;
+  const lowerNeedle = matchCase ? needle : needle.toLowerCase();
+  if (!wholeWord) {
+    if (matchCase) return (text) => text.includes(needle);
+    return (text) => text.toLowerCase().includes(lowerNeedle);
+  }
+  if (matchCase) return (text) => ideWholeWordIncludes(text, needle);
+  return (text) => ideWholeWordIncludes(text.toLowerCase(), lowerNeedle);
+}
+
+// 与前端 TODO_PATTERN 同口径：关键词可带 `(负责人)` / `[标签]`，后接冒号 / 短横线 / 空白 / 行尾
+const IDE_TODO_LINE_RE =
+  /\b(?:TODO|FIXME|HACK|NOTE|XXX)\b(?:\s*(?:\([^)\]\s][^)\]]*\)|\[[^)\]\s][^)\]]*\]))?(?:\s*[:：-]\s*|\s+|$)/i;
+
 function ideLineHasTodo(line) {
-  return IDE_TODO_KEYWORDS.some((keyword) =>
-    ideTextMatches(line, keyword, false, true),
-  );
+  return IDE_TODO_LINE_RE.test(line);
 }
 
 function ideTrashRoot() {
@@ -1016,7 +1040,7 @@ function ideSearch(root, query, searchContent, options = {}) {
   if (!needle) return [];
   const matchCase = Boolean(options.matchCase);
   const wholeWord = Boolean(options.wholeWord);
-  const matches = (text) => ideTextMatches(text, needle, matchCase, wholeWord);
+  const matches = ideCreateMatcher(needle, matchCase, wholeWord);
   const hits = [];
   let visited = 0;
   const walk = (dir) => {

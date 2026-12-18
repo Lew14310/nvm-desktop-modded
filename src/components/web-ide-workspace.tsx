@@ -159,6 +159,7 @@ import {
 } from '@/lib/ide-bookmarks';
 import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
 import {
+  IDE_CUSTOM_PLUGIN_FILE_LIMIT,
   mergeCustomPlugins,
   parseCustomPluginsText,
   readCustomPlugins,
@@ -1607,6 +1608,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   // TODO / FIXME 待办面板
   const [todos, setTodos] = useState<IdeTodoItem[]>([]);
   const [todosLoading, setTodosLoading] = useState(false);
+  const [todosError, setTodosError] = useState<string | null>(null);
   const [todoTick, setTodoTick] = useState(0);
   const [git, setGit] = useState<WebIdeGitStatus>({
     available: false,
@@ -2214,46 +2216,44 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const applyConflictChoice = useCallback(
     (index: number, choice: IdeConflictChoice) => {
-      setConflictDialog((previous) => {
-        if (!previous) return previous;
-        const model = modelsRef.current.get(previous.path);
-        const block = previous.blocks[index];
-        if (!model || !block) return previous;
-        const result = resolveConflictBlock(model.getValue(), block, choice);
-        model.pushEditOperations(
-          [],
-          [{ range: model.getFullModelRange(), text: result.text }],
-          () => null,
-        );
-        const boxes = parseConflictBlocks(model.getValue());
-        invalidateWorkspaceSymbols();
-        return boxes.length ? { ...previous, blocks: boxes } : null;
-      });
+      const previous = conflictDialog;
+      if (!previous) return;
+      const model = modelsRef.current.get(previous.path);
+      const block = previous.blocks[index];
+      if (!model || !block) return;
+      const result = resolveConflictBlock(model.getValue(), block, choice);
+      model.pushEditOperations(
+        [],
+        [{ range: model.getFullModelRange(), text: result.text }],
+        () => null,
+      );
+      const boxes = parseConflictBlocks(model.getValue());
+      invalidateWorkspaceSymbols();
+      setConflictDialog(boxes.length ? { ...previous, blocks: boxes } : null);
     },
-    [invalidateWorkspaceSymbols],
+    [conflictDialog, invalidateWorkspaceSymbols],
   );
 
   const resolveAllConflictBlocks = useCallback(
     (choice: IdeConflictChoice) => {
-      setConflictDialog((previous) => {
-        if (!previous) return previous;
-        const model = modelsRef.current.get(previous.path);
-        if (!model) return previous;
-        const result = resolveAllConflicts(model.getValue(), choice);
-        if (!result.count) return previous;
-        model.pushEditOperations(
-          [],
-          [{ range: model.getFullModelRange(), text: result.text }],
-          () => null,
-        );
-        invalidateWorkspaceSymbols();
-        toast.success(t('WebIde-Conflict-Resolved', { count: result.count }), {
-          duration: 1800,
-        });
-        return null;
+      const previous = conflictDialog;
+      if (!previous) return;
+      const model = modelsRef.current.get(previous.path);
+      if (!model) return;
+      const result = resolveAllConflicts(model.getValue(), choice);
+      if (!result.count) return;
+      model.pushEditOperations(
+        [],
+        [{ range: model.getFullModelRange(), text: result.text }],
+        () => null,
+      );
+      invalidateWorkspaceSymbols();
+      setConflictDialog(null);
+      toast.success(t('WebIde-Conflict-Resolved', { count: result.count }), {
+        duration: 1800,
       });
     },
-    [invalidateWorkspaceSymbols, t],
+    [conflictDialog, invalidateWorkspaceSymbols, t],
   );
 
   const openGitGraphDialog = useCallback(async () => {
@@ -3591,6 +3591,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   useEffect(() => {
     if (activity !== 'todos') return;
     setTodosLoading(true);
+    setTodosError(null);
     let alive = true;
     const timer = window.setTimeout(() => {
       void webIdeTodos(root)
@@ -3598,8 +3599,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           if (!alive) return;
           setTodos(todoItemsFromHits(Array.isArray(hits) ? hits : []));
         })
-        .catch(() => {
-          if (alive) setTodos([]);
+        .catch((error: unknown) => {
+          if (!alive) return;
+          setTodos([]);
+          setTodosError(String(error));
         })
         .finally(() => {
           if (alive) setTodosLoading(false);
@@ -4809,10 +4812,10 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
   };
 
-  // 内置能力开关变化后同步已注册的自定义片段补全
+  // 内置片段能力开关变化后同步已注册的自定义片段补全
   useEffect(() => {
-    refreshIdeCustomSnippets();
-  }, []);
+    refreshIdeCustomSnippets(pluginPrefs.snippets);
+  }, [pluginPrefs.snippets]);
 
   const updatePluginPref = (id: IdePluginId, enabled: boolean) => {
     setPluginPrefs((previous) =>
@@ -4820,10 +4823,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     );
   };
 
-  const persistCustomPlugins = (next: IdeCustomPlugin[]) => {
-    writeCustomPlugins(next);
+  const persistCustomPlugins = (next: IdeCustomPlugin[]): boolean => {
+    if (!writeCustomPlugins(next)) {
+      toast.error(t('WebIde-Plugins-Save-Failed'), { duration: 2600 });
+      return false;
+    }
     setCustomPlugins(next);
-    refreshIdeCustomSnippets();
+    refreshIdeCustomSnippets(pluginPrefs.snippets);
+    return true;
   };
 
   const toggleCustomPlugin = (id: string) => {
@@ -4837,13 +4844,20 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const removeCustomPlugin = (id: string) => {
     const target = customPlugins.find((plugin) => plugin.id === id);
     if (!target) return;
-    persistCustomPlugins(customPlugins.filter((plugin) => plugin.id !== id));
+    if (
+      !persistCustomPlugins(customPlugins.filter((plugin) => plugin.id !== id))
+    )
+      return;
     toast(t('WebIde-Plugins-Custom-Removed', { name: target.name }), {
       duration: 1600,
     });
   };
 
   const handleCustomPluginUpload = async (file: File) => {
+    if (file.size > IDE_CUSTOM_PLUGIN_FILE_LIMIT) {
+      toast.error(t('WebIde-Plugins-Upload-Err-Size'), { duration: 2600 });
+      return;
+    }
     try {
       const parsed = parseCustomPluginsText(await file.text());
       if (!parsed.ok) {
@@ -4853,7 +4867,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         return;
       }
       const merged = mergeCustomPlugins(readCustomPlugins(), parsed.plugins);
-      persistCustomPlugins(merged.plugins);
+      if (!merged.ok) {
+        toast.error(t(CUSTOM_PLUGIN_ERROR_KEYS[merged.error]), {
+          duration: 2600,
+        });
+        return;
+      }
+      if (!persistCustomPlugins(merged.plugins)) return;
       const snippetCount = merged.added.reduce(
         (sum, plugin) => sum + plugin.snippets.length,
         0,
@@ -7083,7 +7103,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     )}
                   </div>
                 )}
-                {todosLoading && !todos.length ? (
+                {todosError && !todosLoading ? (
+                  <p
+                    className='nvmd-ide-tree-note nvmd-ide-todos-error'
+                    role='alert'
+                  >
+                    {t('WebIde-Todos-Failed', { error: todosError })}
+                  </p>
+                ) : todosLoading && !todos.length ? (
                   <p className='nvmd-ide-tree-note'>
                     {t('WebIde-Todos-Loading')}
                   </p>

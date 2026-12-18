@@ -3,6 +3,7 @@
 // 目录按需逐层展开，避免一上来递归整棵项目树把前端卡住；体量大或纯产物的
 // 目录在列表里默认隐藏（可在界面上切到显示），JSON 能看懂的文件全部保留。
 use std::{
+    borrow::Cow,
     collections::HashMap,
     ffi::OsStr,
     fs,
@@ -492,28 +493,16 @@ fn is_word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
 }
 
-/// 按字面量匹配一行文本：可选区分大小写与全词匹配（全词两侧不能紧邻字母 / 数字 / _ / $）
-fn text_matches(text: &str, needle: &str, match_case: bool, whole_word: bool) -> bool {
-    if needle.is_empty() {
-        return false;
-    }
-    let hay = if match_case {
-        text.to_string()
-    } else {
-        text.to_lowercase()
-    };
-    let query = if match_case {
-        needle.to_string()
-    } else {
-        needle.to_lowercase()
-    };
-    if !whole_word {
-        return hay.contains(&query);
-    }
+/// 全词匹配：在已统一大小写的文本里找 needle，避免 `(?<!…)` 一类依赖；
+/// 命中在词中间时从命中的下一个字符继续找，不会漏掉紧邻的候选
+fn whole_word_contains(hay: &str, needle: &str) -> bool {
     let mut offset = 0usize;
-    while let Some(found) = hay[offset..].find(&query) {
+    while offset < hay.len() {
+        let Some(found) = hay[offset..].find(needle) else {
+            return false;
+        };
         let start = offset + found;
-        let end = start + query.len();
+        let end = start + needle.len();
         let before = hay[..start].chars().next_back();
         let after = hay[end..].chars().next();
         if before.map_or(true, |ch| !is_word_char(ch))
@@ -521,7 +510,10 @@ fn text_matches(text: &str, needle: &str, match_case: bool, whole_word: bool) ->
         {
             return true;
         }
-        offset = start + hay[start..].chars().next().map_or(1, |ch| ch.len_utf8());
+        let Some(ch) = hay[start..].chars().next() else {
+            return false;
+        };
+        offset = start + ch.len_utf8();
         if offset >= hay.len() {
             break;
         }
@@ -529,12 +521,53 @@ fn text_matches(text: &str, needle: &str, match_case: bool, whole_word: bool) ->
     false
 }
 
-fn search_walk(
-    dir: &Path,
-    needle: &str,
-    search_content: bool,
+/// 搜索 / 待办扫描共用的匹配器：查询串（及小写形式）只预计算一次，逐行 / 逐文件名复用
+struct TextMatcher<'a> {
+    query: Cow<'a, str>,
     match_case: bool,
     whole_word: bool,
+}
+
+impl<'a> TextMatcher<'a> {
+    fn new(needle: &'a str, match_case: bool, whole_word: bool) -> Self {
+        let query = if match_case {
+            Cow::Borrowed(needle)
+        } else {
+            Cow::Owned(needle.to_lowercase())
+        };
+        Self {
+            query,
+            match_case,
+            whole_word,
+        }
+    }
+
+    /// 按字面量匹配一段文本：可选区分大小写与全词匹配（全词两侧不能紧邻字母 / 数字 / _ / $）
+    fn matches(&self, text: &str) -> bool {
+        if self.query.is_empty() {
+            return false;
+        }
+        if self.match_case {
+            if self.whole_word {
+                whole_word_contains(text, &self.query)
+            } else {
+                text.contains(self.query.as_ref())
+            }
+        } else {
+            let hay = text.to_lowercase();
+            if self.whole_word {
+                whole_word_contains(&hay, &self.query)
+            } else {
+                hay.contains(self.query.as_ref())
+            }
+        }
+    }
+}
+
+fn search_walk(
+    dir: &Path,
+    matcher: &TextMatcher,
+    search_content: bool,
     hits: &mut Vec<IdeSearchHit>,
     visited: &mut usize,
 ) {
@@ -567,7 +600,7 @@ fn search_walk(
             return;
         }
         *visited += 1;
-        if text_matches(&name, needle, match_case, whole_word) {
+        if matcher.matches(&name) {
             hits.push(IdeSearchHit {
                 name: name.clone(),
                 path: path.to_string_lossy().to_string(),
@@ -578,15 +611,7 @@ fn search_walk(
             });
         }
         if is_dir {
-            search_walk(
-                &path,
-                needle,
-                search_content,
-                match_case,
-                whole_word,
-                hits,
-                visited,
-            );
+            search_walk(&path, matcher, search_content, hits, visited);
             continue;
         }
         if !search_content {
@@ -612,7 +637,7 @@ fn search_walk(
             if in_file >= MAX_SEARCH_LINE_HITS || hits.len() >= MAX_SEARCH_HITS {
                 break;
             }
-            if !text_matches(line, needle, match_case, whole_word) {
+            if !matcher.matches(line) {
                 continue;
             }
             let preview: String = line.trim().chars().take(140).collect();
@@ -646,14 +671,17 @@ pub fn web_ide_search(
     if !root_path.is_dir() {
         return Err("root is not a folder".into());
     }
+    let matcher = TextMatcher::new(
+        &needle,
+        match_case.unwrap_or(false),
+        whole_word.unwrap_or(false),
+    );
     let mut hits = Vec::new();
     let mut visited = 0usize;
     search_walk(
         root_path,
-        &needle,
+        &matcher,
         content.unwrap_or(true),
-        match_case.unwrap_or(false),
-        whole_word.unwrap_or(false),
         &mut hits,
         &mut visited,
     );
@@ -664,11 +692,79 @@ const MAX_TODOS: usize = 400;
 const MAX_TODOS_PER_FILE: usize = 30;
 const TODO_KEYWORDS: &[&str] = &["TODO", "FIXME", "HACK", "NOTE", "XXX"];
 
-/// 一行是否包含 TODO / FIXME / HACK / NOTE / XXX 关键词（不区分大小写，整词）
+/// 行首关键词匹配：返回关键词长度（字节），大小写不敏感
+fn todo_keyword_len(rest: &str) -> Option<usize> {
+    for keyword in TODO_KEYWORDS {
+        let len = keyword.len();
+        let Some(head) = rest.as_bytes().get(..len) else {
+            continue;
+        };
+        if head.eq_ignore_ascii_case(keyword.as_bytes()) {
+            return Some(len);
+        }
+    }
+    None
+}
+
+/// 跳过空白并告诉调用方是否真的跳过了
+fn skip_leading_ws(text: &str) -> (&str, bool) {
+    let trimmed = text.trim_start();
+    (trimmed, trimmed.len() != text.len())
+}
+
+/// 关键词后面是否跟着 `(负责人)` / `[标签]` 与冒号 / 短横线 / 空白 / 行尾；
+/// 与前端 TODO_PATTERN 同口径，避免后端命中但前端解析丢弃
+fn todo_separator_follows(rest: &str) -> bool {
+    let (after_ws, had_ws) = skip_leading_ws(rest);
+    let mut tail = after_ws;
+    let mut had_ws = had_ws;
+    if let Some(open) = tail
+        .chars()
+        .next()
+        .filter(|ch| *ch == '(' || *ch == '[')
+    {
+        let close = if open == '(' { ')' } else { ']' };
+        let Some(close_offset) = tail.find(close) else {
+            return false;
+        };
+        let inner = &tail[1..close_offset];
+        if inner
+            .chars()
+            .next()
+            .map_or(true, |ch| ch.is_whitespace())
+            || inner.contains(')')
+            || inner.contains(']')
+        {
+            return false;
+        }
+        let (after_bracket, bracket_ws) = skip_leading_ws(&tail[close_offset + 1..]);
+        tail = after_bracket;
+        had_ws = bracket_ws;
+    }
+    if tail.is_empty() {
+        return true;
+    }
+    match tail.chars().next() {
+        Some(ch) if ch == ':' || ch == '：' || ch == '-' => true,
+        _ => had_ws,
+    }
+}
+
+/// 一行是否包含 TODO / FIXME / HACK / NOTE / XXX 关键词（不区分大小写，整词，且后接分隔符）
 fn line_has_todo(line: &str) -> bool {
-    TODO_KEYWORDS
-        .iter()
-        .any(|keyword| text_matches(line, keyword, false, true))
+    let lower = line.to_lowercase();
+    let mut prev: Option<char> = None;
+    for (start, ch) in lower.char_indices() {
+        if prev.map_or(true, |prev_ch| !is_word_char(prev_ch)) {
+            if let Some(len) = todo_keyword_len(&lower[start..]) {
+                if todo_separator_follows(&lower[start + len..]) {
+                    return true;
+                }
+            }
+        }
+        prev = Some(ch);
+    }
+    false
 }
 
 fn todo_walk(dir: &Path, hits: &mut Vec<IdeSearchHit>, visited: &mut usize) {

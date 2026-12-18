@@ -285,6 +285,7 @@ export const IdeImageView: React.FC<{ path: string; name: string }> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onDoubleClick={handleDoubleClick}
       >
         {state.status === 'loading' && (

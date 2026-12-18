@@ -11,22 +11,43 @@ export type ReplaceOptions = {
   wholeWord?: boolean;
 };
 
-const WORD_CHAR = '[A-Za-z0-9_$]';
+const WORD_CHAR_RE = /[A-Za-z0-9_$]/;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function buildPattern(
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && WORD_CHAR_RE.test(ch);
+}
+
+/**
+ * 找出文本里全部匹配区间（不重叠，自左向右）。
+ * 全词边界在匹配结果上手动判断，避免 `(?<!…)` lookbehind（旧 WebView 不支持会直接 SyntaxError）。
+ */
+function findMatchRanges(
+  text: string,
   query: string,
   options: ReplaceOptions,
-  flags: string,
-): RegExp {
-  const body = escapeRegExp(query);
-  const source = options.wholeWord
-    ? `(?<!${WORD_CHAR})${body}(?!${WORD_CHAR})`
-    : body;
-  return new RegExp(source, flags);
+): { start: number; end: number }[] {
+  if (!query) return [];
+  const pattern = new RegExp(
+    escapeRegExp(query),
+    options.caseSensitive ? 'g' : 'gi',
+  );
+  const ranges: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (
+      options.wholeWord &&
+      (isWordChar(text[start - 1]) || isWordChar(text[end]))
+    ) {
+      continue;
+    }
+    ranges.push({ start, end });
+  }
+  return ranges;
 }
 
 /**
@@ -39,18 +60,16 @@ export function replaceAllMatches(
   options: ReplaceOptions = {},
 ): { text: string; count: number } {
   if (!query) return { text, count: 0 };
-  const pattern = buildPattern(
-    query,
-    options,
-    options.caseSensitive ? 'g' : 'gi',
-  );
-  let count = 0;
-  // 用函数替换，避免 replacement 里的 $& / $1 被当成捕获组展开
-  const next = text.replace(pattern, () => {
-    count += 1;
-    return replacement;
-  });
-  return { text: next, count };
+  const ranges = findMatchRanges(text, query, options);
+  if (!ranges.length) return { text, count: 0 };
+  let next = '';
+  let last = 0;
+  for (const range of ranges) {
+    next += text.slice(last, range.start) + replacement;
+    last = range.end;
+  }
+  next += text.slice(last);
+  return { text: next, count: ranges.length };
 }
 
 /**
@@ -68,18 +87,9 @@ export function replaceFirstInLine(
   const index = line - 1;
   if (index >= lines.length) return { text, count: 0 };
   const raw = lines[index]!;
-  const pattern = buildPattern(
-    query,
-    options,
-    options.caseSensitive ? '' : 'i',
-  );
-  let replaced = false;
-  const nextLine = raw.replace(pattern, () => {
-    replaced = true;
-    return replacement;
-  });
-  if (!replaced) return { text, count: 0 };
-  lines[index] = nextLine;
+  const [range] = findMatchRanges(raw, query, options);
+  if (!range) return { text, count: 0 };
+  lines[index] = raw.slice(0, range.start) + replacement + raw.slice(range.end);
   return { text: lines.join('\n'), count: 1 };
 }
 
@@ -92,10 +102,5 @@ export function countMatches(
   options: ReplaceOptions = {},
 ): number {
   if (!query) return 0;
-  const pattern = buildPattern(
-    query,
-    options,
-    options.caseSensitive ? 'g' : 'gi',
-  );
-  return text.match(pattern)?.length ?? 0;
+  return findMatchRanges(text, query, options).length;
 }

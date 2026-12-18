@@ -17,7 +17,7 @@ export interface IdeTodoItem {
   path: string;
   name: string;
   line: number;
-  /** 关键词在该行（去首尾空白后的预览文本）里的 1 起始列 */
+  /** 关键词在该行文本里的 1 起始列；后端命中只有去空白预览时固定为 1 */
   column: number;
   kind: IdeTodoKind;
   /** 关键词之后剩余的说明文本（已去掉常见注释收尾） */
@@ -30,8 +30,10 @@ export interface IdeTodoGroup {
   items: IdeTodoItem[];
 }
 
+// 关键词后可跟 `(负责人)` / `[标签]`（内容不能为空，避免把 `todo()` 之类代码函数当待办），
+// 再跟冒号 / 短横线 / 空白 / 行尾；与中间件和 Rust 侧的扫描口径保持一致
 const TODO_PATTERN =
-  /\b(TODO|FIXME|HACK|NOTE|XXX)\b(?:\s*[:：-]\s*|\s+|$)(.*)$/i;
+  /\b(TODO|FIXME|HACK|NOTE|XXX)\b(?:\s*(?:\([^)\]\s][^)\]]*\)|\[[^)\]\s][^)\]]*\]))?(?:\s*[:：-]\s*|\s+|$)(.*)$/i;
 
 /** 解析单行文本，找出第一个 TODO 类关键词；没有返回 null */
 export function parseTodoLine(
@@ -43,7 +45,7 @@ export function parseTodoLine(
   if (!IDE_TODO_KINDS.includes(kind)) return null;
   const text = (match[2] ?? '')
     .trim()
-    .replace(/\s*(?:\*\/|-->|-->|\}|\/\/)\s*$/, '')
+    .replace(/\s*(?:\*\/|-->|\/\/)\s*$/, '')
     .trim()
     .slice(0, 160);
   return { kind, column: match.index + 1, text };
@@ -90,7 +92,8 @@ export function todoItemsFromHits(
       path: hit.path,
       name: hit.name,
       line: hit.line,
-      column: parsed.column,
+      // 预览已去掉行首缩进，按原列跳转会落在行内偏左；统一落到行首更稳妥
+      column: 1,
       kind: parsed.kind,
       text: parsed.text,
     });
