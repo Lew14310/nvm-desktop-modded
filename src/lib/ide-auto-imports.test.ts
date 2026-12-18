@@ -62,6 +62,11 @@ describe('auto import helpers', () => {
         "import vue from '@vitejs/plugin-vue'\nexport default { plugins: [vue()] }",
       ),
     ).toBe(false);
+    expect(
+      hasAutoImportPluginConfig(
+        "// import AutoImport from 'unplugin-auto-import/vite'\n/* AutoImport({}) */\nexport default { plugins: [vue()] }",
+      ),
+    ).toBe(false);
   });
 
   it('fallback declares common Vue 3 / router / pinia globals', () => {
@@ -95,6 +100,18 @@ describe('auto import helpers', () => {
     );
     expect([...names]).toEqual(['ref', 'useRouter', 'ElMessageBox']);
     expect(names.has('notGlobal')).toBe(false);
+    // 多个 declare global 块都要识别
+    const multi = extractAutoImportGlobalNames(
+      [
+        'declare global {',
+        '  const ref: any;',
+        '}',
+        'declare global {',
+        '  const computed: any;',
+        '}',
+      ].join('\n'),
+    );
+    expect([...multi]).toEqual(['ref', 'computed']);
   });
 
   it('filters 2304 diagnostics for auto-imported globals only', () => {
@@ -222,7 +239,6 @@ describe('loadProjectAutoImports', () => {
     expect(tsAddExtraLib).not.toHaveBeenCalled();
     expect(jsAddExtraLib).not.toHaveBeenCalled();
     expect(ensureDependencyTypes).not.toHaveBeenCalled();
-    expect(refresh).not.toHaveBeenCalled();
     expect(getAutoImportedGlobals('/repo-plain').size).toBe(0);
   });
 

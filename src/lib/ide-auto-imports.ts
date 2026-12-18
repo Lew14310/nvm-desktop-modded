@@ -105,9 +105,14 @@ export const VUE_AUTO_IMPORT_GLOBALS = [
   'mapGetters',
 ] as const;
 
-/** vite 配置里是否启用了 unplugin-auto-import（或同名 AutoImport() 插件调用） */
+/** vite 配置里是否启用了 unplugin-auto-import（或同名 AutoImport() 插件调用），忽略注释里的代码 */
 export function hasAutoImportPluginConfig(text: string): boolean {
-  return /unplugin-auto-import|\bAutoImport\s*\(/.test(text);
+  const withoutBlockComments = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const withoutLineComments = withoutBlockComments
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*\/\//.test(line))
+    .join('\n');
+  return /unplugin-auto-import|\bAutoImport\s*\(/.test(withoutLineComments);
 }
 
 /** 未找到生成的 auto-imports.d.ts 时的兜底全局声明（仅声明常见 Vue 生态 API） */
@@ -161,21 +166,27 @@ function addExtraLibBoth(
   ];
 }
 
-/** 取 `declare global { ... }` 内的文本；没有该块时返回原文（兼容非模块化的全局 d.ts） */
+/** 取所有 `declare global { ... }` 块内的文本；没有该块时返回原文（兼容非模块化的全局 d.ts） */
 function globalDeclarationScope(content: string): string {
-  const match = /declare\s+global\s*\{/.exec(content);
-  if (!match) return content;
-  const start = match.index + match[0].length;
-  let depth = 1;
-  for (let i = start; i < content.length; i += 1) {
-    const ch = content[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return content.slice(start, i);
+  const blocks: string[] = [];
+  for (const match of content.matchAll(/declare\s+global\s*\{/g)) {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let end = content.length;
+    for (let i = start; i < content.length; i += 1) {
+      const ch = content[i];
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
     }
+    blocks.push(content.slice(start, end));
   }
-  return content.slice(start);
+  return blocks.length > 0 ? blocks.join('\n') : content;
 }
 
 /** 从生成的 auto-imports.d.ts 中提取全局作用域声明的名字（const / function / class 等） */
@@ -293,6 +304,8 @@ function applyAutoImportSource(
   if (!source) {
     releaseAppliedAutoImports();
     appliedRoot = root;
+    // 释放旧项目声明后重新采集已打开的 Vue 诊断，让原本被压掉的缺失报错恢复
+    refreshRootDiagnostics(root);
     return;
   }
   if (appliedRoot === root && appliedHandles.length > 0) {
@@ -355,7 +368,12 @@ async function readAutoImportSource(
 }
 
 async function doLoadProjectAutoImports(root: string): Promise<void> {
-  const source = await readAutoImportSource(root);
+  let source: AutoImportSource | null = null;
+  try {
+    source = await readAutoImportSource(root);
+  } catch {
+    source = null;
+  }
   sourceCache.set(root, source);
   if (source) projectGlobals.set(root, source.globals);
   else projectGlobals.delete(root);
