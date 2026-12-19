@@ -1,5 +1,5 @@
 /**
- * 自定义插件示例说明弹窗：展示 Schema v2 清单示例、字段说明与使用要点。
+ * 自定义插件示例说明弹窗：说明当前可用能力、清单字段职责、示例清单与后续规划。
  * 入口在插件面板自定义插件区的「查看插件示例说明」。
  */
 import { Download, X } from 'lucide-react';
@@ -12,6 +12,16 @@ type Props = {
   onClose: () => void;
   onDownloadTemplate: () => void;
 };
+
+const FIELDS: { field: string; key: string }[] = [
+  { field: 'id / name', key: 'WebIde-Plugins-Custom-Field-Id' },
+  { field: 'languages', key: 'WebIde-Plugins-Custom-Field-Languages' },
+  { field: 'snippets', key: 'WebIde-Plugins-Custom-Field-Snippets' },
+  { field: 'prefix', key: 'WebIde-Plugins-Custom-Field-Prefix' },
+  { field: 'body', key: 'WebIde-Plugins-Custom-Field-Body' },
+  { field: 'description', key: 'WebIde-Plugins-Custom-Field-Description' },
+  { field: 'languages / scope', key: 'WebIde-Plugins-Custom-Field-Scope' },
+];
 
 export function IdePluginExampleDialog({ onClose, onDownloadTemplate }: Props) {
   const { t } = useTranslation();
@@ -67,13 +77,48 @@ export function IdePluginExampleDialog({ onClose, onDownloadTemplate }: Props) {
             <X aria-hidden='true' />
           </button>
         </header>
-        <pre className='nvmd-ide-plugin-guide-code'>
-          <code>{IDE_CUSTOM_PLUGIN_EXAMPLE}</code>
-        </pre>
-        <ul className='nvmd-ide-plugin-guide-tips'>
-          <li>{t('WebIde-Plugins-Custom-Example-Tip-Formats')}</li>
-          <li>{t('WebIde-Plugins-Custom-Example-Tip-Scope')}</li>
-        </ul>
+
+        <section className='nvmd-ide-plugin-example-section'>
+          <h3 className='nvmd-ide-plugin-example-heading'>
+            {t('WebIde-Plugins-Custom-Example-Now-Title')}
+          </h3>
+          <ul className='nvmd-ide-plugin-guide-tips'>
+            <li>{t('WebIde-Plugins-Custom-Example-Now-Upload')}</li>
+            <li>{t('WebIde-Plugins-Custom-Example-Now-Completion')}</li>
+            <li>{t('WebIde-Plugins-Custom-Example-Now-Manage')}</li>
+            <li>{t('WebIde-Plugins-Custom-Example-Now-Conflict')}</li>
+          </ul>
+        </section>
+
+        <section className='nvmd-ide-plugin-example-section'>
+          <h3 className='nvmd-ide-plugin-example-heading'>
+            {t('WebIde-Plugins-Custom-Example-Fields-Title')}
+          </h3>
+          <pre className='nvmd-ide-plugin-guide-code'>
+            <code>{IDE_CUSTOM_PLUGIN_EXAMPLE}</code>
+          </pre>
+          <dl className='nvmd-ide-plugin-example-fields'>
+            {FIELDS.map(({ field, key }) => (
+              <div className='nvmd-ide-plugin-example-field' key={field}>
+                <dt>
+                  <code>{field}</code>
+                </dt>
+                <dd>{t(key)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className='nvmd-ide-plugin-example-section'>
+          <h3 className='nvmd-ide-plugin-example-heading'>
+            {t('WebIde-Plugins-Custom-Example-Roadmap-Title')}
+          </h3>
+          <ul className='nvmd-ide-plugin-guide-tips'>
+            <li>{t('WebIde-Plugins-Custom-Example-Roadmap-Now')}</li>
+            <li>{t('WebIde-Plugins-Custom-Example-Roadmap-Later')}</li>
+          </ul>
+        </section>
+
         <div className='nvmd-ide-dialog-actions'>
           <button type='button' className='nvmd-ide-action' onClick={onClose}>
             {t('WebIde-Close')}

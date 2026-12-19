@@ -4907,6 +4907,55 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   font-family: inherit;
 }
 
+.nvmd-ide-plugin-example-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nvmd-ide-plugin-example-heading {
+  margin: 0;
+  color: var(--ide-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nvmd-ide-plugin-example-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.nvmd-ide-plugin-example-field {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.nvmd-ide-plugin-example-field dt {
+  overflow-wrap: anywhere;
+  color: var(--ide-accent-ink);
+  font-family: var(--ide-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.nvmd-ide-plugin-example-field code {
+  font-family: inherit;
+}
+
+.nvmd-ide-plugin-example-field dd {
+  margin: 0;
+  color: var(--ide-faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
 .nvmd-ide-plugin-guide-tips {
   display: flex;
   flex-direction: column;
