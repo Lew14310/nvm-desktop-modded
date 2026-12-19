@@ -45,7 +45,6 @@ import {
   LoaderCircle,
   LocateFixed,
   MessageSquareText,
-  Minus,
   PackageSearch,
   Paintbrush,
   PanelBottom,
@@ -6862,9 +6861,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     >
       <div className='nvmd-ide-body'>
         <nav className='nvmd-ide-rail' aria-label={t('WebIde-Activity')}>
-          {ACTIVITIES.filter((item) => !item.bottom).map(renderRailButton)}
-          <span className='nvmd-ide-rail-spacer' aria-hidden='true' />
-          {ACTIVITIES.filter((item) => item.bottom).map(renderRailButton)}
+          {/* 窗口过矮时仅上方菜单项滚动，「设置」固定在底部始终可点 */}
+          <div className='nvmd-ide-rail-scroll'>
+            {ACTIVITIES.filter((item) => !item.bottom).map(renderRailButton)}
+          </div>
+          <div className='nvmd-ide-rail-fixed'>
+            {ACTIVITIES.filter((item) => item.bottom).map(renderRailButton)}
+          </div>
         </nav>
         <aside className='nvmd-ide-side' style={{ width: sideWidth }}>
           <div
@@ -6874,8 +6877,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               activityDir === 'down' ? 'is-enter-down' : 'is-enter-up',
             )}
           >
-            <div className='nvmd-ide-side-head'>
-              <span>{t(activeActivity.labelKey)}</span>
+            <div className='nvmd-ide-side-head' data-tauri-drag-region>
+              <span data-tauri-drag-region>{t(activeActivity.labelKey)}</span>
               {activity === 'explorer' && (
                 <div className='nvmd-ide-side-actions'>
                   <button
@@ -7795,107 +7798,108 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       </p>
                     )}
                   </div>
-                  <div className='nvmd-ide-plugin-custom'>
-                    <div className='nvmd-ide-plugin-custom-head'>
-                      <span>{t('WebIde-Plugins-Custom-Title')}</span>
-                      <span className='nvmd-ide-plugin-badge'>
-                        {t('WebIde-Plugins-Custom-Count', {
-                          count: customPlugins.length,
-                        })}
-                      </span>
-                    </div>
-                    <button
-                      type='button'
-                      className='nvmd-ide-plugins-upload'
-                      onClick={() => pluginUploadRef.current?.click()}
-                    >
-                      <span className='nvmd-ide-plugins-upload-icon'>
-                        <Upload aria-hidden='true' />
-                      </span>
-                      <span className='nvmd-ide-plugins-upload-main'>
-                        <span className='nvmd-ide-plugins-upload-title'>
-                          {t('WebIde-Plugins-Upload')}
-                        </span>
-                        <span className='nvmd-ide-plugins-upload-hint'>
-                          {t('WebIde-Plugins-Upload-Hint')}
-                        </span>
-                      </span>
-                    </button>
-                    <input
-                      ref={pluginUploadRef}
-                      type='file'
-                      accept='.json,.nvmd-plugin,application/json'
-                      className='nvmd-ide-plugins-upload-input'
-                      tabIndex={-1}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = '';
-                        if (!file) return;
-                        void handleCustomPluginUpload(file);
-                      }}
-                    />
-                    {customPlugins.length ? (
-                      <div className='nvmd-ide-custom-list'>
-                        {customPlugins.map((plugin) => (
-                          <div
-                            key={plugin.id}
-                            className={cn(
-                              'nvmd-ide-custom-item',
-                              plugin.enabled && 'is-on',
-                            )}
-                            title={plugin.description || plugin.name}
-                          >
-                            <div className='nvmd-ide-custom-main'>
-                              <span className='nvmd-ide-custom-name'>
-                                {plugin.name}
-                              </span>
-                              <span className='nvmd-ide-custom-meta'>
-                                {t('WebIde-Plugins-Custom-Meta', {
-                                  snippets: plugin.snippets.length,
-                                  languages: plugin.languages.join(' · '),
-                                })}
-                              </span>
-                            </div>
-                            <button
-                              type='button'
-                              role='switch'
-                              aria-checked={plugin.enabled}
-                              aria-label={plugin.name}
-                              className={cn(
-                                'nvmd-ide-switch',
-                                plugin.enabled && 'is-on',
-                              )}
-                              onClick={() => toggleCustomPlugin(plugin.id)}
-                            >
-                              <span
-                                className='nvmd-ide-switch-thumb'
-                                aria-hidden='true'
-                              />
-                            </button>
-                            <button
-                              type='button'
-                              className='nvmd-ide-custom-remove'
-                              title={t('WebIde-Plugins-Custom-Remove')}
-                              aria-label={t('WebIde-Plugins-Custom-Remove')}
-                              onClick={() => removeCustomPlugin(plugin.id)}
-                            >
-                              <Trash2 aria-hidden='true' />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className='nvmd-ide-custom-empty'>
-                        {t('WebIde-Plugins-Custom-Empty')}
-                      </p>
-                    )}
-                  </div>
                   <p className='nvmd-ide-plugins-footnote'>
                     <span>
                       {enabledPluginCount}/{IDE_PLUGIN_IDS.length}
                     </span>{' '}
                     · {t('WebIde-Plugins-Note')}
                   </p>
+                </div>
+                {/* 自定义插件固定贴在面板底部，不随上方内置插件列表滚动 */}
+                <div className='nvmd-ide-plugin-custom'>
+                  <div className='nvmd-ide-plugin-custom-head'>
+                    <span>{t('WebIde-Plugins-Custom-Title')}</span>
+                    <span className='nvmd-ide-plugin-badge'>
+                      {t('WebIde-Plugins-Custom-Count', {
+                        count: customPlugins.length,
+                      })}
+                    </span>
+                  </div>
+                  <button
+                    type='button'
+                    className='nvmd-ide-plugins-upload'
+                    onClick={() => pluginUploadRef.current?.click()}
+                  >
+                    <span className='nvmd-ide-plugins-upload-icon'>
+                      <Upload aria-hidden='true' />
+                    </span>
+                    <span className='nvmd-ide-plugins-upload-main'>
+                      <span className='nvmd-ide-plugins-upload-title'>
+                        {t('WebIde-Plugins-Upload')}
+                      </span>
+                      <span className='nvmd-ide-plugins-upload-hint'>
+                        {t('WebIde-Plugins-Upload-Hint')}
+                      </span>
+                    </span>
+                  </button>
+                  <input
+                    ref={pluginUploadRef}
+                    type='file'
+                    accept='.json,.nvmd-plugin,application/json'
+                    className='nvmd-ide-plugins-upload-input'
+                    tabIndex={-1}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (!file) return;
+                      void handleCustomPluginUpload(file);
+                    }}
+                  />
+                  {customPlugins.length ? (
+                    <div className='nvmd-ide-custom-list'>
+                      {customPlugins.map((plugin) => (
+                        <div
+                          key={plugin.id}
+                          className={cn(
+                            'nvmd-ide-custom-item',
+                            plugin.enabled && 'is-on',
+                          )}
+                          title={plugin.description || plugin.name}
+                        >
+                          <div className='nvmd-ide-custom-main'>
+                            <span className='nvmd-ide-custom-name'>
+                              {plugin.name}
+                            </span>
+                            <span className='nvmd-ide-custom-meta'>
+                              {t('WebIde-Plugins-Custom-Meta', {
+                                snippets: plugin.snippets.length,
+                                languages: plugin.languages.join(' · '),
+                              })}
+                            </span>
+                          </div>
+                          <button
+                            type='button'
+                            role='switch'
+                            aria-checked={plugin.enabled}
+                            aria-label={plugin.name}
+                            className={cn(
+                              'nvmd-ide-switch',
+                              plugin.enabled && 'is-on',
+                            )}
+                            onClick={() => toggleCustomPlugin(plugin.id)}
+                          >
+                            <span
+                              className='nvmd-ide-switch-thumb'
+                              aria-hidden='true'
+                            />
+                          </button>
+                          <button
+                            type='button'
+                            className='nvmd-ide-custom-remove'
+                            title={t('WebIde-Plugins-Custom-Remove')}
+                            aria-label={t('WebIde-Plugins-Custom-Remove')}
+                            onClick={() => removeCustomPlugin(plugin.id)}
+                          >
+                            <Trash2 aria-hidden='true' />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className='nvmd-ide-custom-empty'>
+                      {t('WebIde-Plugins-Custom-Empty')}
+                    </p>
+                  )}
                 </div>
               </div>
             ) : (
@@ -8243,7 +8247,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     );
                   })}
                 </div>
-                <div className='nvmd-ide-tabbar-actions'>
+                <div className='nvmd-ide-tabbar-actions' data-tauri-drag-region>
                   <IdeRunControl root={root} />
                   <button
                     type='button'
@@ -8310,16 +8314,18 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <div className='nvmd-ide-win-controls'>
                       <button
                         type='button'
-                        className='nvmd-ide-win-btn'
+                        className='nvmd-ide-win-btn is-min'
                         title={t('WebIde-Window-Minimize')}
                         aria-label={t('WebIde-Window-Minimize')}
                         onClick={() => void appWindow.minimize()}
                       >
-                        <Minus aria-hidden='true' />
+                        <svg viewBox='0 0 12 12' aria-hidden='true'>
+                          <path d='M3.1 6h5.8' />
+                        </svg>
                       </button>
                       <button
                         type='button'
-                        className='nvmd-ide-win-btn'
+                        className='nvmd-ide-win-btn is-zoom'
                         title={
                           windowMaximized
                             ? t('WebIde-Window-Restore')
@@ -8332,11 +8338,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         }
                         onClick={() => void appWindow.toggleMaximize()}
                       >
-                        {windowMaximized ? (
-                          <Copy aria-hidden='true' />
-                        ) : (
-                          <Square aria-hidden='true' />
-                        )}
+                        <svg viewBox='0 0 12 12' aria-hidden='true'>
+                          {windowMaximized ? (
+                            <path d='M9 3 6.5 5.5M6.5 3.4V5.5H8.6M3 9 5.5 6.5M5.5 8.6V6.5H3.4' />
+                          ) : (
+                            <path d='M6.3 5.7 9 3M6.9 3H9V5.1M5.7 6.3 3 9M5.1 9H3V6.9' />
+                          )}
+                        </svg>
                       </button>
                       <button
                         type='button'
@@ -8345,7 +8353,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         aria-label={t('WebIde-Window-Close')}
                         onClick={() => void appWindow.close()}
                       >
-                        <X aria-hidden='true' />
+                        <svg viewBox='0 0 12 12' aria-hidden='true'>
+                          <path d='M3.4 3.4 8.6 8.6M8.6 3.4 3.4 8.6' />
+                        </svg>
                       </button>
                     </div>
                   )}

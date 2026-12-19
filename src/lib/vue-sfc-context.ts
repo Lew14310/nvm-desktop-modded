@@ -37,3 +37,15 @@ export function vueBlockAt(text: string, offset: number): VueBlock {
   }
   return result;
 }
+
+/** 光标是否落在 `<script setup>`（含 `<script setup lang="ts">`）区块内 */
+export function isVueScriptSetupAt(text: string, offset: number): boolean {
+  const range = vueBlockRanges(text).find(
+    (item) =>
+      item.block === 'script' && offset >= item.start && offset <= item.end,
+  );
+  if (!range) return false;
+  const openStart = text.lastIndexOf('<script', range.start);
+  const openTag = openStart >= 0 ? text.slice(openStart, range.start) : '';
+  return /\bsetup\b/i.test(openTag);
+}

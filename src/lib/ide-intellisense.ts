@@ -8,7 +8,13 @@ import {
   uninstallIdeAntDesignVue,
 } from './ide-ant-design-vue';
 import { installIdeAutoTag, uninstallIdeAutoTag } from './ide-auto-tag';
-import { installIdeCodeActions } from './ide-code-actions';
+import {
+  installIdeCodeActions,
+  disposeIdeCodeActions,
+} from './ide-code-actions';
+import { installIdeColors, uninstallIdeColors } from './ide-color';
+import { installIdeCss, uninstallIdeCss } from './ide-css';
+import { uninstallIdeCustomSnippets } from './ide-custom-snippets';
 import { refreshIdeEditorFeature } from './ide-editor-features';
 import {
   installIdeElementPlus,
@@ -35,6 +41,14 @@ import { installIdeSnippets, uninstallIdeSnippets } from './ide-snippets';
 import { installIdeTailwind, uninstallIdeTailwind } from './ide-tailwind';
 import { installIdeVant, uninstallIdeVant } from './ide-vant';
 import { installIdeVue, uninstallIdeVue } from './ide-vue';
+import {
+  installIdeVueQuickFix,
+  uninstallIdeVueQuickFix,
+} from './ide-vue-quick-fix';
+import {
+  installIdeVueRefactor,
+  uninstallIdeVueRefactor,
+} from './ide-vue-refactor';
 import { installIdeVueScript, uninstallIdeVueScript } from './ide-vue-script';
 
 let installed = false;
@@ -44,9 +58,13 @@ export function installIdeIntellisense() {
   installed = true;
   installIdeSnippets();
   installIdeEmmet();
+  installIdeCss();
   installIdeTailwind();
+  installIdeColors();
   installIdeVue();
   installIdeVueScript();
+  installIdeVueRefactor();
+  installIdeVueQuickFix();
   installIdeElementPlus();
   installIdeAntDesignVue();
   installIdeVant();
@@ -62,6 +80,47 @@ export function installIdeIntellisense() {
   for (const id of IDE_PLUGIN_IDS) {
     if (id !== 'lsp' && !saved[id]) setIdePluginEnabled(id, false);
   }
+}
+
+/**
+ * 注销所有内置补全 / 诊断提供器。
+ * 开发态 Vite HMR 会重新执行 ide-intellisense → monaco-setup 并再次 install，
+ * 不先销毁旧实例的提供器会在 Monaco 全局注册表里层层叠加（补全列表同一项出现 N 份）。
+ */
+export function uninstallIdeIntellisense() {
+  installed = false;
+  for (const dispose of [
+    uninstallIdeSnippets,
+    uninstallIdeEmmet,
+    uninstallIdeCss,
+    uninstallIdeTailwind,
+    uninstallIdeColors,
+    uninstallIdeVue,
+    uninstallIdeVueScript,
+    uninstallIdeVueRefactor,
+    uninstallIdeVueQuickFix,
+    uninstallIdeElementPlus,
+    uninstallIdeAntDesignVue,
+    uninstallIdeVant,
+    uninstallIdeReact,
+    uninstallIdeEslint,
+    uninstallIdeFormat,
+    uninstallIdePathCompletion,
+    uninstallIdeAutoTag,
+    uninstallIdeImportCompletion,
+    disposeIdeCodeActions,
+    uninstallIdeCustomSnippets,
+  ]) {
+    try {
+      dispose();
+    } catch {
+      // 单个能力未安装或已销毁时忽略
+    }
+  }
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => uninstallIdeIntellisense());
 }
 
 /** 按插件开关启用 / 停用内置语言能力（LSP 单独处理，传进来会被忽略） */
@@ -98,9 +157,13 @@ export function setIdePluginEnabled(id: IdePluginId, enabled: boolean) {
       if (enabled) {
         installIdeVue();
         installIdeVueScript();
+        installIdeVueRefactor();
+        installIdeVueQuickFix();
       } else {
         uninstallIdeVue();
         uninstallIdeVueScript();
+        uninstallIdeVueRefactor();
+        uninstallIdeVueQuickFix();
       }
       break;
     case 'element-plus':

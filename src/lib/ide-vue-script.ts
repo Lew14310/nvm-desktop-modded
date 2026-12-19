@@ -234,7 +234,7 @@ async function collectVueDiagnostics(
   block: ScriptBlock,
 ): Promise<monaco.editor.IMarkerData[]> {
   const shadow = getShadowModel(model, block);
-  const worker = await awaitableWorker()(shadow.uri);
+  const worker = await createScriptWorker(shadow.uri);
   const shadowUri = shadow.uri.toString();
   const [syntactic, semantic] = await Promise.all([
     worker.getSyntacticDiagnostics(shadowUri) as unknown as Promise<
@@ -416,7 +416,6 @@ export function refreshIdeVueDiagnostics(): void {
 export function installIdeVueScript() {
   if (providerDisposable) return;
   installVueDiagnostics();
-  const getWorker = awaitableWorker();
   provider = {
     triggerCharacters: ['.'],
     async provideCompletionItems(model, position) {
@@ -442,7 +441,7 @@ export function installIdeVueScript() {
       const shadowOffset = offset - block.start;
       let info: TsCompletionInfo;
       try {
-        const worker = await getWorker(shadow.uri);
+        const worker = await createScriptWorker(shadow.uri);
         info = (await worker.getCompletionsAtPosition(
           shadow.uri.toString(),
           shadowOffset,
@@ -501,7 +500,9 @@ export function installIdeVueScript() {
       const meta = (item as ResolvableItem).__vueScript;
       if (!meta) return item;
       try {
-        const worker = await getWorker(monaco.Uri.parse(meta.shadowUri));
+        const worker = await createScriptWorker(
+          monaco.Uri.parse(meta.shadowUri),
+        );
         const details = (await worker.getCompletionEntryDetails(
           meta.shadowUri,
           meta.offset,
@@ -554,13 +555,24 @@ export function getVueScriptContext(
 
 /** 通过 TS worker 客户端调用脚本块语言服务 */
 export async function getVueScriptWorker(shadowUri: monaco.Uri) {
-  const factory = await monaco.typescript.getTypeScriptWorker();
-  return factory(shadowUri);
+  return createScriptWorker(shadowUri);
 }
 
-function awaitableWorker() {
-  return async (uri: monaco.Uri) => {
-    const factory = await monaco.typescript.getTypeScriptWorker();
-    return factory(uri);
-  };
+/**
+ * 影子模型的语言决定走哪个 worker：JS 影子必须用 javascript worker。
+ * 纯 JS 的 Vue 项目里没打开过 .ts 文件时 typescript 语言从未激活，
+ * getTypeScriptWorker() 会直接拒绝（"TypeScript not registered!"），
+ * 导致 <script setup> 的补全与诊断全空。
+ */
+function isJsShadow(uri: monaco.Uri): boolean {
+  const shadow = monaco.editor.getModel(uri);
+  if (shadow) return shadow.getLanguageId() === 'javascript';
+  return uri.path.endsWith('.__script__.js');
+}
+
+async function createScriptWorker(uri: monaco.Uri) {
+  const factory = isJsShadow(uri)
+    ? await monaco.typescript.getJavaScriptWorker()
+    : await monaco.typescript.getTypeScriptWorker();
+  return factory(uri);
 }

@@ -491,23 +491,50 @@
 .nvmd-ide-rail {
   display: flex;
   width: 40px;
+  min-height: 0;
   flex: none;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   padding: 10px 0;
+  overflow: hidden;
   background: var(--ide-rail-bg);
   border-right: 1px solid var(--ide-line);
 }
 
-.nvmd-ide-rail-spacer {
+/* 上方菜单项：窗口高度不足时在竖条内滚动（隐藏滚动条，滚轮 / 触控板可滚） */
+.nvmd-ide-rail-scroll {
+  display: flex;
+  width: 100%;
+  min-height: 0;
   flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.nvmd-ide-rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* 底部固定区（设置入口）：不参与滚动，任何窗口高度都贴在底部 */
+.nvmd-ide-rail-fixed {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .nvmd-ide-rail-btn {
   position: relative;
   display: flex;
   width: 32px;
+  flex: none;
   flex-direction: column;
   align-items: center;
   gap: 6px;
@@ -770,13 +797,14 @@
 
 .nvmd-ide-side-head {
   display: flex;
-  height: 36px;
+  /* 与右侧标签栏 .nvmd-ide-tabbar（40px）同高，左右头部底线对齐 */
+  height: 40px;
   min-width: 0;
   flex: none;
   align-items: center;
   justify-content: space-between;
   padding: 0 8px 0 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ide-line) 72%, transparent);
+  border-bottom: 1px solid var(--ide-line);
   color: var(--ide-muted);
   font-size: 10px;
   font-weight: 600;
@@ -2843,6 +2871,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-tree::-webkit-scrollbar,
 .nvmd-ide-git-list::-webkit-scrollbar,
 .nvmd-ide-settings-scroll::-webkit-scrollbar,
+.nvmd-ide-plugin-custom::-webkit-scrollbar,
 .nvmd-ide-history-list::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -2851,6 +2880,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-tree::-webkit-scrollbar-thumb,
 .nvmd-ide-git-list::-webkit-scrollbar-thumb,
 .nvmd-ide-settings-scroll::-webkit-scrollbar-thumb,
+.nvmd-ide-plugin-custom::-webkit-scrollbar-thumb,
 .nvmd-ide-history-list::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
@@ -2861,6 +2891,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-tree::-webkit-scrollbar-thumb:hover,
 .nvmd-ide-git-list::-webkit-scrollbar-thumb:hover,
 .nvmd-ide-settings-scroll::-webkit-scrollbar-thumb:hover,
+.nvmd-ide-plugin-custom::-webkit-scrollbar-thumb:hover,
 .nvmd-ide-history-list::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ide-accent) 55%, transparent);
   background-clip: padding-box;
@@ -3407,43 +3438,96 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   background: #ef5a5f;
 }
 
-/* 无边框独立窗口：标签栏最右侧自绘最小化 / 最大化 / 关闭 */
+/* 无边框独立窗口：标签栏最右侧自绘 macOS 风格红黄绿圆点
+   位置按 Windows 习惯：左最小化 / 中最大化还原 / 右关闭，悬停整组时浮出符号 */
 .nvmd-ide-win-controls {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  margin-left: 4px;
-  padding-left: 4px;
-  border-left: 1px solid var(--ide-line);
+  gap: 8px;
+  margin-left: 8px;
 }
 
 .nvmd-ide-win-btn {
   display: grid;
-  width: 28px;
-  height: 26px;
+  width: 12px;
+  height: 12px;
+  padding: 0;
   place-items: center;
-  border-radius: 7px;
-  color: var(--ide-muted);
+  border: 0;
+  border-radius: 50%;
+  background: var(--win-dot, #ff5f57);
+  color: var(--win-glyph, rgba(77, 0, 0, 0.86));
   cursor: pointer;
+  box-shadow: inset 0 0 0 0.5px var(--win-ring, #e0443e);
   transition:
-    background 0.14s ease,
-    color 0.14s ease;
+    filter 0.14s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
+.nvmd-ide-win-btn.is-close {
+  --win-dot: #ff5f57;
+  --win-ring: #e0443e;
+  --win-glyph: rgba(77, 0, 0, 0.86);
+}
+
+.nvmd-ide-win-btn.is-min {
+  --win-dot: #febc2e;
+  --win-ring: #dea123;
+  --win-glyph: rgba(91, 59, 0, 0.86);
+}
+
+.nvmd-ide-win-btn.is-zoom {
+  --win-dot: #28c840;
+  --win-ring: #1aab29;
+  --win-glyph: rgba(0, 62, 0, 0.86);
+}
+
+/* 默认态：只显示三颗 macOS 风格圆点，鼠标移入整组时浮出符号 */
 .nvmd-ide-win-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.7);
+  transform-origin: 50% 50%;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.nvmd-ide-win-btn:hover {
-  background: var(--ide-hover);
-  color: var(--ide-ink);
+/* 悬停整组三个圆点时，符号由小轻轻放大浮现（macOS 行为） */
+.nvmd-ide-win-controls:hover .nvmd-ide-win-btn svg,
+.nvmd-ide-win-btn:focus-visible svg {
+  opacity: 1;
+  transform: scale(1);
 }
 
-.nvmd-ide-win-btn.is-close:hover {
-  background: #e5484d;
-  color: #fff;
+/* 按下时只压暗被按的那一颗，不做悬停变色动画 */
+.nvmd-ide-win-btn:active {
+  filter: brightness(0.86);
+}
+
+.nvmd-ide-win-btn:focus-visible {
+  outline: 2px solid var(--ide-accent);
+  outline-offset: 3px;
+}
+
+/* 窗口失焦 / 隐藏（根节点 is-idle）时三颗圆点变灰，符号不再响应悬停 */
+.nvmd-ide-root.is-idle .nvmd-ide-win-btn {
+  background: #3a3f47;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.nvmd-ide-root.is-idle .nvmd-ide-win-controls:hover .nvmd-ide-win-btn svg {
+  opacity: 0;
+  transform: scale(0.7);
 }
 
 .nvmd-ide-tabbar.is-wrap {
@@ -4534,11 +4618,19 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   transform: translateX(11px);
 }
 
-/* 自定义插件：预留的上传入口（仅选文件提示，安装能力待开发） */
+/* 自定义插件：固定贴在插件面板底部，不随上方内置列表滚动；
+   插件多时内部可滚，最多占面板的 46%，避免把列表挤没。 */
 .nvmd-ide-plugin-custom {
-  margin-top: 8px;
-  padding-top: 7px;
+  max-height: 46%;
+  flex: none;
+  margin-top: 0;
+  padding: 7px 7px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px dashed var(--ide-line-strong);
+  background: var(--ide-bg);
+  scrollbar-color: var(--ide-line-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .nvmd-ide-plugin-custom-head {
@@ -4864,28 +4956,29 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   animation: nvmd-ide-enter-pop 0.36s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
-.nvmd-ide-rail-btn:nth-child(1) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(1) > * {
   animation-delay: 0.06s;
 }
-.nvmd-ide-rail-btn:nth-child(2) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(2) > * {
   animation-delay: 0.095s;
 }
-.nvmd-ide-rail-btn:nth-child(3) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(3) > * {
   animation-delay: 0.13s;
 }
-.nvmd-ide-rail-btn:nth-child(4) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(4) > * {
   animation-delay: 0.165s;
 }
-.nvmd-ide-rail-btn:nth-child(5) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(5) > * {
   animation-delay: 0.2s;
 }
-.nvmd-ide-rail-btn:nth-child(6) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(6) > * {
   animation-delay: 0.235s;
 }
-.nvmd-ide-rail-btn:nth-child(7) > * {
+.nvmd-ide-rail-scroll .nvmd-ide-rail-btn:nth-child(7) > * {
   animation-delay: 0.27s;
 }
-.nvmd-ide-rail-btn:nth-child(8) > * {
+/* 底部固定的设置入口沿用第 8 个按钮的延迟 */
+.nvmd-ide-rail-fixed .nvmd-ide-rail-btn > * {
   animation-delay: 0.305s;
 }
 

@@ -11,7 +11,8 @@ import {
   VUE_SNIPPETS,
   type IdeSnippet,
 } from './ide-snippets-data';
-import { vueBlockAt } from './vue-sfc-context';
+import { VUE_SCRIPT_SNIPPET_NAMES } from './ide-vue';
+import { isVueScriptSetupAt, vueBlockAt } from './vue-sfc-context';
 
 type SnippetScope = {
   /** Monaco 语言 id */
@@ -90,19 +91,24 @@ export function installIdeSnippets() {
             const word = model.getWordUntilPosition(position).word;
             // 空词（刚输入空格 / `.` 之后）不给片段：否则会盖住 TS 成员、CSS 属性等真正的候选
             if (!word) return { suggestions: [] };
-            // Vue 文件的 style 段只留 CSS 自己的候选
+            let snippets = scope.snippets;
             if (model.getLanguageId() === 'vue') {
+              const text = model.getValue();
               const offset = model.getOffsetAt(position);
-              if (vueBlockAt(model.getValue(), offset) === 'style') {
-                return { suggestions: [] };
+              const block = vueBlockAt(text, offset);
+              // Vue 文件的 style 段只留 CSS 自己的候选
+              if (block === 'style') return { suggestions: [] };
+              // <script setup> 里组合式片段由 ide-vue 提供；去掉同前缀的选项式 / 模板片段，避免同一前缀两条
+              if (block === 'script' && isVueScriptSetupAt(text, offset)) {
+                snippets = snippets.filter(
+                  (snippet) =>
+                    !snippet.prefixes.some((prefix) =>
+                      VUE_SCRIPT_SNIPPET_NAMES.has(prefix),
+                    ),
+                );
               }
             }
-            const suggestions = buildItems(
-              monaco,
-              scope.snippets,
-              word,
-              position,
-            );
+            const suggestions = buildItems(monaco, snippets, word, position);
             return { suggestions };
           },
         }),

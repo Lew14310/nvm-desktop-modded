@@ -4,7 +4,8 @@
  */
 import * as monaco from 'monaco-editor';
 
-import { vueBlockAt } from './vue-sfc-context';
+import { VUE_SNIPPETS } from './ide-snippets-data';
+import { isVueScriptSetupAt, vueBlockAt } from './vue-sfc-context';
 
 const CURSOR = '${0}';
 
@@ -111,6 +112,15 @@ const VUE_SCRIPT_SNIPPETS: {
     body: 'const { ${1:prop} } = storeToRefs(${2:store})',
   },
 ];
+
+/** 组合式脚本片段名（供 ide-snippets 在 `<script setup>` 里去掉同前缀的选项式片段） */
+export const VUE_SCRIPT_SNIPPET_NAMES: ReadonlySet<string> = new Set(
+  VUE_SCRIPT_SNIPPETS.map((item) => item.name),
+);
+/** VUE_SNIPPETS（选项式 / 模板）已有同名前缀时，普通 `<script>` 里不再重复出组合式片段 */
+const OPTIONS_SNIPPET_PREFIXES: ReadonlySet<string> = new Set(
+  VUE_SNIPPETS.flatMap((snippet) => snippet.prefixes),
+);
 
 const TEMPLATE_TAGS: { name: string; detail: string }[] = [
   ...[
@@ -353,8 +363,11 @@ export function installIdeVue() {
             position.lineNumber,
             position.column,
           );
+          const setup = isVueScriptSetupAt(text, offset);
           const items = VUE_SCRIPT_SNIPPETS.filter(
-            (item) => !typed || item.name.toLowerCase().startsWith(typed),
+            (item) =>
+              (setup || !OPTIONS_SNIPPET_PREFIXES.has(item.name)) &&
+              (!typed || item.name.toLowerCase().startsWith(typed)),
           ).map((item) => ({
             label: { label: item.name, description: item.detail },
             kind: monaco.languages.CompletionItemKind.Snippet,
