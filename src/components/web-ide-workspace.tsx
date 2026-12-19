@@ -291,8 +291,6 @@ import {
   webIdeReveal,
   webIdeReviewFiles,
   webIdeSearch,
-  webIdeScriptRun,
-  webIdeScriptStop,
   webIdeStat,
   webIdeTodos,
   webIdeWrite,
@@ -498,16 +496,6 @@ type ConflictDialogState = {
   path: string;
   name: string;
   blocks: IdeConflictBlock[];
-};
-
-/** 项目脚本任务面板条目 */
-type ScriptTask = {
-  name: string;
-  script: string;
-  status: 'idle' | 'running' | 'done' | 'error';
-  exitCode: number | null;
-  startedAt: number | null;
-  durationMs: number | null;
 };
 
 /** 历史里按文件路径过滤的结果（整仓历史 + 文件范围时向后端查询） */
@@ -1696,9 +1684,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     useState<GitGraphDialogState | null>(null);
   const [conflictDialog, setConflictDialog] =
     useState<ConflictDialogState | null>(null);
-  const [scriptsOpen, setScriptsOpen] = useState(false);
-  const [scriptTasks, setScriptTasks] = useState<ScriptTask[]>([]);
-  const [scriptsLoading, setScriptsLoading] = useState(false);
   // Markdown 预览目录高亮 / 代码块复制反馈
   const [activeTocIndex, setActiveTocIndex] = useState(0);
   const previewScrollRef = useRef<HTMLDivElement>(null);
@@ -2306,93 +2291,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         error: String(error),
         commits: [],
       });
-    }
-  }, []);
-
-  const openScriptsPanel = useCallback(async () => {
-    setScriptsOpen(true);
-    setScriptsLoading(true);
-    try {
-      const list = await projectScripts(rootRef.current);
-      const items = Array.isArray(list) ? list : [];
-      setScriptTasks((previous) => {
-        const byName = new Map(previous.map((task) => [task.name, task]));
-        return items.map((item) => {
-          const existing = byName.get(item.name);
-          return (
-            existing ?? {
-              name: item.name,
-              script: item.script,
-              status: 'idle' as const,
-              exitCode: null,
-              startedAt: null,
-              durationMs: null,
-            }
-          );
-        });
-      });
-    } catch (error) {
-      toast.error(`${t('WebIde-Tasks-Load-Failed')}: ${String(error)}`);
-    } finally {
-      setScriptsLoading(false);
-    }
-  }, [t]);
-
-  const runScriptTask = useCallback(
-    async (name: string) => {
-      setScriptTasks((previous) =>
-        previous.map((task) =>
-          task.name === name
-            ? {
-                ...task,
-                status: 'running',
-                exitCode: null,
-                startedAt: Date.now(),
-                durationMs: null,
-              }
-            : task,
-        ),
-      );
-      try {
-        const result = await webIdeScriptRun(rootRef.current, name);
-        setScriptTasks((previous) =>
-          previous.map((task) =>
-            task.name === name
-              ? {
-                  ...task,
-                  status: result.code === 0 ? 'done' : 'error',
-                  exitCode: result.code,
-                  durationMs: result.durationMs,
-                }
-              : task,
-          ),
-        );
-      } catch (error) {
-        setScriptTasks((previous) =>
-          previous.map((task) =>
-            task.name === name
-              ? {
-                  ...task,
-                  status: 'error',
-                  exitCode: -1,
-                  durationMs: task.startedAt
-                    ? Date.now() - task.startedAt
-                    : null,
-                }
-              : task,
-          ),
-        );
-        toast.error(`${t('WebIde-Tasks-Run-Failed')}: ${String(error)}`);
-      }
-    },
-    [t],
-  );
-
-  const stopScriptTask = useCallback(async (name: string) => {
-    try {
-      await webIdeScriptStop(rootRef.current, name);
-    } catch {
-      // 进程可能已结束
     }
   }, []);
 
@@ -6615,11 +6513,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       run: () => void openGitGraphDialog(),
     },
     {
-      id: 'tasks',
-      label: t('WebIde-Cmd-Tasks'),
-      run: () => void openScriptsPanel(),
-    },
-    {
       id: 'preview',
       label: t('WebIde-Cmd-Preview'),
       run: togglePreview,
@@ -8786,17 +8679,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 </span>
               </button>
             )}
-            <button
-              type='button'
-              className='nvmd-ide-status-btn'
-              title={t('WebIde-Cmd-Tasks')}
-              onClick={() => void openScriptsPanel()}
-            >
-              <Play aria-hidden='true' />
-              <span className='nvmd-ide-status-label'>
-                {t('WebIde-Tasks-Button')}
-              </span>
-            </button>
             <span
               className='nvmd-ide-status-path'
               title={activeTab?.path ?? root}
@@ -9908,98 +9790,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 type='button'
                 className='nvmd-ide-action is-primary'
                 onClick={() => setGitGraphDialog(null)}
-              >
-                {t('WebIde-Close')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {scriptsOpen && (
-        <div
-          className='nvmd-ide-modal'
-          role='presentation'
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) setScriptsOpen(false);
-          }}
-        >
-          <div
-            className='nvmd-ide-dialog nvmd-ide-dialog--wide'
-            role='dialog'
-            aria-modal='true'
-            aria-label={t('WebIde-Tasks-Title')}
-          >
-            <p className='nvmd-ide-dialog-title'>{t('WebIde-Tasks-Title')}</p>
-            {scriptsLoading ? (
-              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Loading')}</p>
-            ) : scriptTasks.length ? (
-              <ul className='nvmd-ide-task-list'>
-                {scriptTasks.map((task) => (
-                  <li key={task.name} className='nvmd-ide-task-row'>
-                    <div className='nvmd-ide-task-info'>
-                      <span className='nvmd-ide-task-name'>{task.name}</span>
-                      <span className='nvmd-ide-task-script'>
-                        {task.script}
-                      </span>
-                      <span
-                        className={cn(
-                          'nvmd-ide-task-status',
-                          `is-${task.status}`,
-                        )}
-                      >
-                        {task.status === 'running'
-                          ? t('WebIde-Tasks-Running')
-                          : task.status === 'done'
-                            ? t('WebIde-Tasks-Done', {
-                                code: task.exitCode ?? 0,
-                              })
-                            : task.status === 'error'
-                              ? t('WebIde-Tasks-Failed', {
-                                  code: task.exitCode ?? -1,
-                                })
-                              : t('WebIde-Tasks-Idle')}
-                        {task.durationMs !== null &&
-                          ` · ${(task.durationMs / 1000).toFixed(1)}s`}
-                      </span>
-                    </div>
-                    <div className='nvmd-ide-task-actions'>
-                      {task.status === 'running' ? (
-                        <button
-                          type='button'
-                          className='nvmd-ide-chiplink is-danger'
-                          onClick={() => void stopScriptTask(task.name)}
-                        >
-                          {t('WebIde-Tasks-Stop')}
-                        </button>
-                      ) : (
-                        <button
-                          type='button'
-                          className='nvmd-ide-chiplink'
-                          onClick={() => void runScriptTask(task.name)}
-                        >
-                          {t('WebIde-Tasks-Run')}
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className='nvmd-ide-dialog-hint'>{t('WebIde-Tasks-Empty')}</p>
-            )}
-            <div className='nvmd-ide-dialog-actions'>
-              <button
-                type='button'
-                className='nvmd-ide-action'
-                onClick={() => void openScriptsPanel()}
-              >
-                {t('WebIde-Refresh')}
-              </button>
-              <button
-                type='button'
-                className='nvmd-ide-action is-primary'
-                onClick={() => setScriptsOpen(false)}
               >
                 {t('WebIde-Close')}
               </button>

@@ -314,10 +314,9 @@
   padding: 0;
 }
 
+/* 项目已在 IDE 中打开时，右上角运行控件已覆盖脚本运行，终端左侧不再重复显示运行脚本栏 */
 .nvmd-home.is-web-ide-open .nvmd-terminal-side {
-  border: 0;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 0;
+  display: none;
 }
 
 .nvmd-home.is-web-ide-open .nvmd-terminal-stack {
@@ -6456,8 +6455,7 @@ button.nvmd-ide-problem-file:focus-visible {
     color-mix(in srgb, var(--ide-accent-ink) 22%, transparent);
 }
 
-.nvmd-ide-reference-list,
-.nvmd-ide-task-list {
+.nvmd-ide-reference-list {
   display: flex;
   max-height: 52vh;
   flex-direction: column;
@@ -6716,62 +6714,6 @@ button.nvmd-ide-problem-file:focus-visible {
   flex: none;
   color: var(--ide-faint);
   font-size: 10.5px;
-}
-
-.nvmd-ide-task-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px;
-  border-radius: 7px;
-}
-
-.nvmd-ide-task-row:hover {
-  background: var(--ide-hover);
-}
-
-.nvmd-ide-task-info {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nvmd-ide-task-name {
-  color: var(--ide-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.nvmd-ide-task-script {
-  overflow: hidden;
-  color: var(--ide-faint);
-  font-family: var(--ide-mono);
-  font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nvmd-ide-task-status {
-  color: var(--ide-muted);
-  font-size: 10.5px;
-}
-
-.nvmd-ide-task-status.is-running {
-  color: var(--ide-accent-ink);
-}
-
-.nvmd-ide-task-status.is-done {
-  color: #4ade80;
-}
-
-.nvmd-ide-task-status.is-error {
-  color: #f87171;
-}
-
-.nvmd-ide-task-actions {
-  flex: none;
 }
 
 .nvmd-ide-split-pick {
