@@ -1,0 +1,211 @@
+{
+  "Vue 3 script setup": {
+    "prefix": ["v3setup", "vsetup"],
+    "scope": "vue",
+    "description": "Vue 3 <script setup> 骨架，带 ref 与 onMounted",
+    "body": [
+      "<script setup>",
+      "import { ref, onMounted } from 'vue'",
+      "",
+      "const ${1:count} = ref(${2:0})",
+      "",
+      "onMounted(() => {",
+      "  $0",
+      "})",
+      "</script>"
+    ]
+  },
+  "Vue 3 template": {
+    "prefix": ["v3template", "vtpl"],
+    "scope": "vue",
+    "description": "Vue 3 <template> 骨架",
+    "body": [
+      "<template>",
+      "  <div class=\"${1:page}\">",
+      "    $0",
+      "  </div>",
+      "</template>"
+    ]
+  },
+  "Vue 3 style scoped": {
+    "prefix": ["v3style", "vstyle"],
+    "scope": "vue",
+    "description": "Vue 3 scoped style 块",
+    "body": [
+      "<style scoped lang=\"${1:scss}\">",
+      "$0",
+      "</style>"
+    ]
+  },
+  "Vue v-for": {
+    "prefix": "vfor",
+    "scope": "vue",
+    "description": "v-for 列表项",
+    "body": [
+      "<li v-for=\"${1:item} in ${2:list}\" :key=\"${1:item}\">",
+      "  {{ ${3:item.name} }}",
+      "</li>"
+    ]
+  },
+  "Vue v-if": {
+    "prefix": "vif",
+    "scope": "vue",
+    "description": "v-if 条件块",
+    "body": [
+      "<div v-if=\"${1:visible}\">",
+      "  $0",
+      "</div>"
+    ]
+  },
+  "Vue defineProps": {
+    "prefix": "vprops",
+    "scope": "vue",
+    "description": "defineProps 属性声明",
+    "body": [
+      "const props = defineProps({",
+      "  ${1:modelValue}: {",
+      "    type: ${2:String},",
+      "    default: ${3:''},",
+      "  },",
+      "})",
+      "$0"
+    ]
+  },
+  "Vue defineEmits": {
+    "prefix": "vemit",
+    "scope": "vue",
+    "description": "defineEmits 事件声明与触发",
+    "body": [
+      "const emit = defineEmits([${1:'update'}])",
+      "emit(${2:'update'}, ${3:value})",
+      "$0"
+    ]
+  },
+  "Vue computed": {
+    "prefix": "vcomp",
+    "scope": "vue",
+    "description": "computed 计算属性",
+    "body": [
+      "const ${1:total} = computed(() => ${2:list.value.length})",
+      "$0"
+    ]
+  },
+  "console.log": {
+    "prefix": ["clg", "log"],
+    "scope": "javascript,javascriptreact,typescript,typescriptreact,vue",
+    "description": "带标签的 console.log",
+    "body": [
+      "console.log('${1:label}:', ${2:value})",
+      "$0"
+    ]
+  },
+  "Async arrow function": {
+    "prefix": "afn",
+    "scope": "javascript,javascriptreact,typescript,typescriptreact",
+    "description": "异步箭头函数",
+    "body": [
+      "const ${1:handle} = async (${2:event}) => {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Try catch": {
+    "prefix": "tryc",
+    "scope": "javascript,javascriptreact,typescript,typescriptreact",
+    "description": "try / catch 错误处理",
+    "body": [
+      "try {",
+      "  $1",
+      "} catch (error) {",
+      "  console.error(error)",
+      "}",
+      "$0"
+    ]
+  },
+  "Fetch JSON": {
+    "prefix": "fetchj",
+    "scope": "javascript,javascriptreact,typescript,typescriptreact",
+    "description": "fetch 并解析 JSON",
+    "body": [
+      "const response = await fetch(${1:url})",
+      "const data = await response.json()",
+      "$0"
+    ]
+  },
+  "React function component": {
+    "prefix": ["rfc", "rfcx"],
+    "scope": "typescriptreact,javascriptreact",
+    "description": "React 函数组件",
+    "body": [
+      "export function ${1:Component}() {",
+      "  return (",
+      "    <div className=\"${2:wrapper}\">",
+      "      $0",
+      "    </div>",
+      "  )",
+      "}"
+    ]
+  },
+  "React useState": {
+    "prefix": "us",
+    "scope": "typescriptreact,javascriptreact",
+    "description": "useState 状态声明",
+    "body": [
+      "const [${1:value}, set${2:Value}] = useState(${3:null})",
+      "$0"
+    ]
+  },
+  "React useEffect": {
+    "prefix": "ue",
+    "scope": "typescriptreact,javascriptreact",
+    "description": "useEffect 副作用",
+    "body": [
+      "useEffect(() => {",
+      "  $1",
+      "  return () => {",
+      "    $0",
+      "  }",
+      "}, [])"
+    ]
+  },
+  "Flex center": {
+    "prefix": ["fcc", "flexcenter"],
+    "scope": "css,scss,less",
+    "description": "flex 水平垂直居中",
+    "body": [
+      "display: flex;",
+      "align-items: center;",
+      "justify-content: center;",
+      "$0"
+    ]
+  },
+  "Text ellipsis": {
+    "prefix": "ell",
+    "scope": "css,scss,less",
+    "description": "单行文本省略号",
+    "body": [
+      "overflow: hidden;",
+      "text-overflow: ellipsis;",
+      "white-space: nowrap;",
+      "$0"
+    ]
+  },
+  "HTML5 skeleton": {
+    "prefix": "h5",
+    "scope": "html",
+    "description": "HTML5 页面骨架",
+    "body": [
+      "<!doctype html>",
+      "<html lang=\"zh-CN\">",
+      "  <head>",
+      "    <meta charset=\"UTF-8\" />",
+      "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />",
+      "    <title>$1</title>",
+      "  </head>",
+      "  <body>",
+      "    $0",
+      "  </body>",
+      "</html>"
+    ]
+  }
+}
