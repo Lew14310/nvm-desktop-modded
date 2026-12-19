@@ -159,6 +159,7 @@ import {
 } from '@/lib/ide-bookmarks';
 import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
 import {
+  IDE_CUSTOM_PLUGIN_EXAMPLE,
   IDE_CUSTOM_PLUGIN_FILE_LIMIT,
   buildCustomPluginTemplate,
   findCustomPrefixConflicts,
@@ -7857,7 +7858,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 {/* 自定义插件固定贴在面板底部，不随上方内置插件列表滚动 */}
                 <div className='nvmd-ide-plugin-custom'>
                   <div className='nvmd-ide-plugin-custom-head'>
-                    <span>{t('WebIde-Plugins-Custom-Title')}</span>
+                    <span className='nvmd-ide-plugin-custom-title'>
+                      <span>{t('WebIde-Plugins-Custom-Title')}</span>
+                      <span className='nvmd-ide-plugin-dev'>
+                        {t('WebIde-Plugins-Custom-Dev')}
+                      </span>
+                    </span>
                     <span className='nvmd-ide-plugin-custom-head-actions'>
                       <button
                         type='button'
@@ -7905,6 +7911,27 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       void handleCustomPluginUpload(file);
                     }}
                   />
+                  <p className='nvmd-ide-plugin-dev-note' role='note'>
+                    <TriangleAlert aria-hidden='true' />
+                    <span>{t('WebIde-Plugins-Custom-Dev-Note')}</span>
+                  </p>
+                  <details className='nvmd-ide-plugin-guide'>
+                    <summary>
+                      {t('WebIde-Plugins-Custom-Example-Title')}
+                    </summary>
+                    <div className='nvmd-ide-plugin-guide-body'>
+                      <p>{t('WebIde-Plugins-Custom-Example-Desc')}</p>
+                      <pre className='nvmd-ide-plugin-guide-code'>
+                        <code>{IDE_CUSTOM_PLUGIN_EXAMPLE}</code>
+                      </pre>
+                      <ul className='nvmd-ide-plugin-guide-tips'>
+                        <li>
+                          {t('WebIde-Plugins-Custom-Example-Tip-Formats')}
+                        </li>
+                        <li>{t('WebIde-Plugins-Custom-Example-Tip-Scope')}</li>
+                      </ul>
+                    </div>
+                  </details>
                   {customPluginConflicts.length ? (
                     <p
                       className='nvmd-ide-custom-conflict'

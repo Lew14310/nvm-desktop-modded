@@ -340,8 +340,8 @@ const ZH_SECTIONS: IdeManualSection[] = [
             desc: '左侧「插件」列出 18 项内置能力开关并支持搜索与重置：代码片段、Emmet、Tailwind、Vue、Element Plus、Ant Design Vue、Vant、React、ESLint、格式化、Error Lens、Better Comments、缩进彩虹、路径补全、自动闭合标签、GitLens、导入补全与 LSP。',
           },
           {
-            title: '自定义插件',
-            desc: '插件面板底部可上传自定义片段插件（.json 或 .nvmd-plugin，同一份 JSON 格式）：填写 name、可选 languages 与 snippets（prefix + body + 可选 description）；导入后保存在本机，可逐个启用 / 停用或移除，启用时片段直接进入对应语言的代码补全。',
+            title: '自定义插件（开发中）',
+            desc: '自定义插件功能仍在开发中，当前仅开放片段补全。插件面板底部可上传 Schema v2 JSON、.nvmd-plugin 或 VS Code .code-snippets：languages 声明生效语言，contributes.snippets.items 里每条 prefix 输入时触发、body 为展开内容（$1 / $2 为光标占位），面板内提供示例说明、模板下载、单插件导出、前缀冲突提示以及启停 / 移除。',
           },
         ],
       },
@@ -710,8 +710,8 @@ const EN_SECTIONS: IdeManualSection[] = [
             desc: 'The Plugins panel lists 18 built-in capability switches with search and reset: Snippets, Emmet, Tailwind, Vue, Element Plus, Ant Design Vue, Vant, React, ESLint, Format, Error Lens, Better Comments, Indent Rainbow, Path IntelliSense, Auto Tag, GitLens, Import Completion and LSP.',
           },
           {
-            title: 'Custom plugins',
-            desc: 'The bottom of the plugin panel imports custom snippet plugins (.json or .nvmd-plugin, same JSON format): provide name, optional languages and snippets (prefix + body + optional description). Imported plugins are stored locally, can be toggled or removed, and enabled snippets appear in completions for their languages.',
+            title: 'Custom plugins (in development)',
+            desc: 'Custom plugins are still in development and currently only support snippet completion. Upload Schema v2 JSON, .nvmd-plugin or VS Code .code-snippets from the bottom of the Plugins panel: languages declares where it applies, each prefix in contributes.snippets.items triggers on typing and body expands with $1 / $2 cursor stops. The panel includes an example guide, template download, single-plugin export, prefix conflict hints and enable/remove controls.',
           },
         ],
       },
@@ -1082,8 +1082,8 @@ const PL_SECTIONS: IdeManualSection[] = [
             desc: 'Panel Wtyczki zawiera 18 wbudowanych przełączników z wyszukiwaniem i resetowaniem: Snippety, Emmet, Tailwind, Vue, Element Plus, Ant Design Vue, Vant, React, ESLint, Formatowanie, Error Lens, Better Comments, Tęcza wcięć, Path IntelliSense, Auto Tag, GitLens, Uzupełnianie importów i LSP.',
           },
           {
-            title: 'Własne wtyczki',
-            desc: 'Na dole panelu wtyczek można przesłać własną wtyczkę fragmentów (.json lub .nvmd-plugin, ten sam format JSON): podaj name, opcjonalne languages i snippets (prefix + body + opcjonalny description). Zaimportowane wtyczki są zapisywane lokalnie, można je włączać, wyłączać i usuwać, a aktywne fragmenty trafiają do podpowiedzi dla swoich języków.',
+            title: 'Własne wtyczki (w trakcie rozwoju)',
+            desc: 'Własne wtyczki są wciąż w trakcie rozwoju i obecnie obsługują tylko fragmenty kodu. Na dole panelu wtyczek można przesłać JSON Schema v2, .nvmd-plugin lub VS Code .code-snippets: languages określa języki, każdy prefix w contributes.snippets.items uruchamia się po wpisaniu, a body to wstawiany tekst ($1 / $2 to pozycje kursora). Panel zawiera przykład, szablon do pobrania, eksport, ostrzeżenia o konfliktach prefiksów oraz włączanie i usuwanie.',
           },
         ],
       },

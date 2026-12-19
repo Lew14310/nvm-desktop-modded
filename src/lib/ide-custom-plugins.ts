@@ -495,6 +495,30 @@ export function serializeCustomPlugin(plugin: IdeCustomPlugin): string {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+/** 插件面板「示例说明」中展示的精简清单（与下载模板字段一致） */
+export const IDE_CUSTOM_PLUGIN_EXAMPLE = JSON.stringify(
+  {
+    schema: IDE_CUSTOM_PLUGIN_SCHEMA,
+    id: 'me.my-snippets',
+    name: '我的片段',
+    version: '1.0.0',
+    languages: ['javascript', 'vue'],
+    contributes: {
+      snippets: {
+        items: [
+          {
+            prefix: 'clg',
+            body: 'console.log($1);',
+            description: '打印日志',
+          },
+        ],
+      },
+    },
+  },
+  null,
+  2,
+);
+
 /** 下载模板：带示例的 Schema v2 清单 */
 export function buildCustomPluginTemplate(): string {
   return `${JSON.stringify(

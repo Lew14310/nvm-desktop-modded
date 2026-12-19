@@ -4646,6 +4646,50 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   text-transform: uppercase;
 }
 
+.nvmd-ide-plugin-custom-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.nvmd-ide-plugin-dev {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--ide-warning) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ide-warning) 14%, transparent);
+  color: var(--ide-warning);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+  text-transform: none;
+}
+
+.nvmd-ide-plugin-dev-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 6px 2px 0;
+  padding: 5px 7px;
+  border: 1px dashed
+    color-mix(in srgb, var(--ide-warning) 45%, var(--ide-line-strong));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ide-warning) 8%, transparent);
+  color: var(--ide-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.nvmd-ide-plugin-dev-note svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--ide-warning);
+}
+
 .nvmd-ide-plugin-custom-head-actions {
   display: flex;
   align-items: center;
@@ -4759,6 +4803,89 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 
 .nvmd-ide-plugins-upload-input {
   display: none;
+}
+
+/* 插件示例说明：折叠展示清单结构与使用要点 */
+.nvmd-ide-plugin-guide {
+  margin-top: 6px;
+  border: 1px solid var(--ide-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ide-side) 45%, transparent);
+}
+
+.nvmd-ide-plugin-guide > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  color: var(--ide-muted);
+  font-size: 10px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.nvmd-ide-plugin-guide > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nvmd-ide-plugin-guide > summary::before {
+  content: '▸';
+  color: var(--ide-faint);
+  font-size: 9px;
+  transition: transform 0.15s ease;
+}
+
+.nvmd-ide-plugin-guide[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.nvmd-ide-plugin-guide > summary:hover {
+  color: var(--ide-ink);
+}
+
+.nvmd-ide-plugin-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 7px 7px;
+  color: var(--ide-faint);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.nvmd-ide-plugin-guide-body > p {
+  margin: 0;
+}
+
+.nvmd-ide-plugin-guide-code {
+  margin: 0;
+  padding: 6px 7px;
+  overflow-x: auto;
+  border: 1px solid var(--ide-line);
+  border-radius: 6px;
+  background: var(--ide-bg);
+  color: var(--ide-muted);
+  font-family: var(--ide-mono);
+  font-size: 9px;
+  line-height: 1.55;
+  white-space: pre;
+  user-select: all;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ide-line-strong) transparent;
+}
+
+.nvmd-ide-plugin-guide-code code {
+  font-family: inherit;
+}
+
+.nvmd-ide-plugin-guide-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 14px;
 }
 
 .nvmd-ide-plugins-footnote {

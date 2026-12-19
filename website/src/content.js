@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v3.8.8';
+export const VERSION = 'v4.0.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,40 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.0',
+          date: '2026-12-19',
+          summary:
+            '网页版 IDE 4.0：补齐快速修复、重命名与引用、合并冲突、提交图谱、分栏、Markdown 增强、多终端与项目任务；强化 Vue / TypeScript 支持与代码审查；新增自定义插件（开发中）、待办面板与功能手册。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '自定义插件（开发中）：支持上传 JSON / .nvmd-plugin / VS Code .code-snippets 片段插件，Schema v2 清单、语言限定、模板下载、导出、前缀冲突提示、启停与移除',
+                '插件示例说明：内置可展开的清单示例与字段说明，并显著标注「开发中」，当前仅开放片段补全',
+                'Vue <script setup> 支持组合式 API、浏览器全局对象与 unplugin-auto-import 自动导入，纯 JS 项目全局补全恢复正常',
+                'CSS 补全：Vue <style> 属性名、属性值与 !important',
+                '快速修复：移除未使用导入、补全缺失导入',
+                '重命名符号、查找所有引用与合并冲突解决界面',
+                'Git 提交图谱与 Diff 区块级暂存 / 取消暂存 / 放弃',
+                '分栏拖拽、Markdown 目录与代码复制、图片平移缩放',
+                '多终端与端口面板、项目脚本任务面板、待办面板与功能手册',
+                '项目级代码自动审查（JS / JSX / TSX / TS / Vue / HTML）并接入问题面板',
+                '搜索支持区分大小写与全词匹配',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复纯 JS Vue <script setup> 全局补全与诊断全空',
+                '修复补全列表同一片段重复出现（双源合并 + HMR 注销旧 provider）',
+                '修复 unplugin-auto-import 场景下 Vue 3 / TS 的未定义误报',
+                '修复取色器弹层偏移、blame 闪动与行尾装饰捕获光标',
+                '修复问题面板分组默认折叠并显示错误 / 警告计数',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.8',
           date: '2026-12-18',
@@ -984,6 +1018,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.0',
+          date: '2026-12-19',
+          summary:
+            'Web IDE 4.0: quick fixes, rename symbol and references, merge conflicts, commit graph, split panes, Markdown enhancements, multiple terminals and project tasks; stronger Vue / TypeScript support and project-wide code review; plus custom plugins (in development), a todo panel and a built-in manual.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Custom plugins (in development): upload JSON / .nvmd-plugin / VS Code .code-snippets snippet plugins with Schema v2 manifests, per-snippet language scope, template download, export, prefix conflict warnings, enable/disable and removal',
+                'Built-in plugin example and guide with an expandable manifest sample and a prominent "In development" notice; snippet completion is the only capability open for now',
+                'Vue <script setup> now supports composables, browser globals (window, document, Number...) and unplugin-auto-import globals; fixed empty completions in JS-only projects',
+                'CSS completion for Vue <style> properties, values and !important',
+                'Quick fixes: remove unused imports and add missing imports',
+                'Rename symbol, find all references and merge conflict resolver',
+                'Git commit graph and hunk-level stage / unstage / discard',
+                'Split panes by drag, Markdown table of contents and code copy, image pan and zoom',
+                'Multiple terminals and ports panel, project script tasks, todo panel and feature manual',
+                'Project-wide code review (JS / JSX / TSX / TS / Vue / HTML) wired into the Problems panel',
+                'Search case-sensitive and whole-word options',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed empty global completions and diagnostics in JS-only Vue <script setup>',
+                'Fixed duplicate snippet entries caused by dual snippet sources and HMR re-registration',
+                'Fixed false undefined errors in Vue 3 / TS projects using unplugin-auto-import',
+                'Fixed color picker popup offset, blame flicker and end-of-line decorations capturing the caret',
+                'Problems panel groups collapse by default and show error / warning counts',
+              ],
+            },
+          ],
+        },
         {
           version: 'v3.8.8',
           date: '2026-12-18',
