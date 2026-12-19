@@ -9,6 +9,25 @@ import { vueBlockAt } from './vue-sfc-context';
 
 let disposables: { dispose(): void }[] = [];
 
+/** 并入已输入前缀的符号：Monaco 词法不把 @ # $ : 算进 word（如 Vue 的 @click） */
+const PREFIX_SYMBOL_PATTERN = /[@#$:]+$/;
+const PREFIX_TRIGGER_CHARACTERS = ['@', '#', '$', ':'];
+
+/**
+ * 读取光标前已输入的前缀。Monaco 的 getWordUntilPosition 对 `@` 返回空串，
+ * 这里把紧邻的符号并入词首：`@` → `@`，`@c` → `@c`，`clg` 保持原样。
+ */
+function readTypedPrefix(
+  model: monaco.editor.ITextModel,
+  position: monaco.Position,
+): string {
+  const { word, startColumn } = model.getWordUntilPosition(position);
+  const line = model.getLineContent(position.lineNumber);
+  const head = word ? startColumn - 1 : position.column - 1;
+  const symbols = PREFIX_SYMBOL_PATTERN.exec(line.slice(0, head))?.[0] ?? '';
+  return `${symbols}${word}`;
+}
+
 function buildCustomItems(
   snippets: IdeCustomSnippet[],
   pluginName: string,
@@ -65,8 +84,9 @@ export function refreshIdeCustomSnippets(builtinSnippetsEnabled = true) {
     for (const language of plugin.languages) {
       disposables.push(
         monaco.languages.registerCompletionItemProvider(language, {
+          triggerCharacters: PREFIX_TRIGGER_CHARACTERS,
           provideCompletionItems(model, position) {
-            const word = model.getWordUntilPosition(position).word;
+            const word = readTypedPrefix(model, position);
             if (!word) return { suggestions: [] };
             if (model.getLanguageId() === 'vue') {
               const offset = model.getOffsetAt(position);
