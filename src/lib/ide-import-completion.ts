@@ -26,6 +26,10 @@ import {
 } from './ide-import-context';
 import { isIdeLspConnected } from './ide-lsp';
 import { hasLoadedTypePackage } from './ide-project-types';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { getIdeWorkspaceRoot } from './ide-workspace-context';
 import { joinPath } from './web-ide';
 import { vueBlockAt } from './vue-sfc-context';
@@ -362,6 +366,7 @@ async function provideImportCompletion(
   return { suggestions };
 }
 
+const IMPORT_COMPLETION_SLOT = 'completion:import';
 const disposables: monaco.IDisposable[] = [];
 let installed = false;
 
@@ -382,10 +387,11 @@ export function installIdeImportCompletion() {
       }),
     );
   }
+  trackIdeProviderSlot(IMPORT_COMPLETION_SLOT, disposables);
 }
 
 export function uninstallIdeImportCompletion() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(IMPORT_COMPLETION_SLOT);
   disposables.length = 0;
   installed = false;
 }

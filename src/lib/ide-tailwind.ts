@@ -4,6 +4,10 @@
  */
 import * as monaco from 'monaco-editor';
 
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { vueBlockAt } from './vue-sfc-context';
 
 const BASE_CLASSES = [
@@ -500,6 +504,7 @@ export function tailwindSuggestions(typed: string): string[] {
   return matches.slice(0, 40).map((item) => `${variant}${item}`);
 }
 
+const TAILWIND_SLOT = 'completion:tailwind';
 const disposables: { dispose(): void }[] = [];
 
 function registerClassProvider(language: string) {
@@ -582,10 +587,11 @@ export function installIdeTailwind() {
   if (disposables.length) return;
   for (const language of ['html', 'vue']) registerClassProvider(language);
   registerApplyProvider();
+  trackIdeProviderSlot(TAILWIND_SLOT, disposables);
 }
 
 export function uninstallIdeTailwind() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(TAILWIND_SLOT);
   disposables.length = 0;
 }
 

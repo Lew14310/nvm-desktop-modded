@@ -4,6 +4,10 @@
  */
 import * as monaco from 'monaco-editor';
 
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { vueBlockAt } from './vue-sfc-context';
 
 type EmmetNode = {
@@ -409,6 +413,7 @@ const HTML_BARE_TAGS = new Set([
 ]);
 const HTML_ABBR_HAS_OPERATOR = /[.#>+*[{]/;
 
+const EMMET_SLOT = 'completion:emmet';
 const disposables: { dispose(): void }[] = [];
 
 export function installIdeEmmet() {
@@ -521,9 +526,10 @@ export function installIdeEmmet() {
       monaco.languages.registerCompletionItemProvider(language, cssProvider),
     );
   }
+  trackIdeProviderSlot(EMMET_SLOT, disposables);
 }
 
 export function uninstallIdeEmmet() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(EMMET_SLOT);
   disposables.length = 0;
 }

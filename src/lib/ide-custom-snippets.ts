@@ -5,8 +5,13 @@
 import * as monaco from 'monaco-editor';
 
 import { readCustomPlugins, type IdeCustomSnippet } from './ide-custom-plugins';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { vueBlockAt } from './vue-sfc-context';
 
+const CUSTOM_SNIPPETS_SLOT = 'completion:custom-snippets';
 let disposables: { dispose(): void }[] = [];
 
 /** 并入已输入前缀的符号：Monaco 词法不把 @ # $ : 算进 word（如 Vue 的 @click） */
@@ -76,7 +81,7 @@ function buildCustomItems(
 
 /** 按当前已保存且启用的自定义插件重建补全提供器；内置片段能力关闭时不注册 */
 export function refreshIdeCustomSnippets(builtinSnippetsEnabled = true) {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(CUSTOM_SNIPPETS_SLOT);
   disposables = [];
   if (!builtinSnippetsEnabled) return;
   const plugins = readCustomPlugins().filter((plugin) => plugin.enabled);
@@ -108,9 +113,10 @@ export function refreshIdeCustomSnippets(builtinSnippetsEnabled = true) {
       );
     }
   }
+  trackIdeProviderSlot(CUSTOM_SNIPPETS_SLOT, disposables);
 }
 
 export function uninstallIdeCustomSnippets() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(CUSTOM_SNIPPETS_SLOT);
   disposables = [];
 }

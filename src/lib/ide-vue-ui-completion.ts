@@ -8,6 +8,10 @@
 import * as monaco from 'monaco-editor';
 
 import { isInsideQuotedAttr } from './ide-markup-context';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { vueBlockAt } from './vue-sfc-context';
 
 const CURSOR = '${0}';
@@ -285,9 +289,11 @@ export function registerVueUiCompletion(config: VueUiLibraryConfig): {
       }),
     );
   }
+  const slot = `completion:vue-ui:${config.id}`;
+  trackIdeProviderSlot(slot, disposables);
   return {
     dispose() {
-      for (const item of disposables) item.dispose();
+      disposeIdeProviderSlot(slot);
       disposables.length = 0;
     },
   };

@@ -13,6 +13,10 @@ import {
   findNamedImportContext,
 } from './ide-import-context';
 import { isIdeImportCompletionActive } from './ide-import-completion';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 
 type ShadowEntry = {
   shadow: monaco.editor.ITextModel;
@@ -173,6 +177,7 @@ function documentationText(details: TsCompletionDetails): string {
   return text.trim();
 }
 
+const VUE_SCRIPT_SLOT = 'completion:vue-script';
 let provider: monaco.languages.CompletionItemProvider | null = null;
 let providerDisposable: { dispose(): void } | null = null;
 
@@ -525,10 +530,11 @@ export function installIdeVueScript() {
     'vue',
     provider,
   );
+  trackIdeProviderSlot(VUE_SCRIPT_SLOT, [providerDisposable]);
 }
 
 export function uninstallIdeVueScript() {
-  providerDisposable?.dispose();
+  disposeIdeProviderSlot(VUE_SCRIPT_SLOT);
   providerDisposable = null;
   provider = null;
   uninstallVueDiagnostics();

@@ -12,6 +12,10 @@ import {
   type IdeSnippet,
 } from './ide-snippets-data';
 import { VUE_SCRIPT_SNIPPET_NAMES } from './ide-vue';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { isVueScriptSetupAt, vueBlockAt } from './vue-sfc-context';
 
 type SnippetScope = {
@@ -34,6 +38,7 @@ const SCOPES: SnippetScope[] = [
   { languages: ['html'], snippets: HTML_SNIPPETS },
 ];
 
+const SNIPPETS_SLOT = 'completion:snippets';
 const disposables: { dispose(): void }[] = [];
 
 function buildItems(
@@ -115,9 +120,10 @@ export function installIdeSnippets() {
       );
     }
   }
+  trackIdeProviderSlot(SNIPPETS_SLOT, disposables);
 }
 
 export function uninstallIdeSnippets() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(SNIPPETS_SLOT);
   disposables.length = 0;
 }

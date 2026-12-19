@@ -6,6 +6,10 @@ import * as monaco from 'monaco-editor';
 
 import { webIdeList, type WebIdeEntry } from '@/services/cmds';
 
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { getIdeWorkspaceRoot, ideModelPath } from './ide-workspace-context';
 
 const LANGUAGES = [
@@ -22,6 +26,7 @@ const LANGUAGES = [
   'jsonc',
 ];
 
+const PATH_COMPLETION_SLOT = 'completion:path';
 const disposables: monaco.IDisposable[] = [];
 const dirCache = new Map<string, { at: number; entries: WebIdeEntry[] }>();
 const MAX_SUGGESTIONS = 80;
@@ -230,9 +235,10 @@ export function installIdePathCompletion() {
       }),
     );
   }
+  trackIdeProviderSlot(PATH_COMPLETION_SLOT, disposables);
 }
 
 export function uninstallIdePathCompletion() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(PATH_COMPLETION_SLOT);
   disposables.length = 0;
 }

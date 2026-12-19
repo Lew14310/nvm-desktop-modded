@@ -13,12 +13,17 @@ import {
   parseCssCompletion,
   type CssCompletionContext,
 } from './ide-css-parse';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { vueBlockRanges } from './vue-sfc-context';
 
 const STYLE_LANGUAGES = ['css', 'scss', 'less', 'vue'] as const;
 
 type StyleRange = { start: number; end: number };
 
+const CSS_SLOT = 'completion:css';
 let disposables: monaco.IDisposable[] = [];
 const rangeCache = new WeakMap<
   monaco.editor.ITextModel,
@@ -183,9 +188,10 @@ export function installIdeCss() {
       monaco.languages.registerCompletionItemProvider(language, cssProvider),
     );
   }
+  trackIdeProviderSlot(CSS_SLOT, disposables);
 }
 
 export function uninstallIdeCss() {
-  for (const item of disposables) item.dispose();
+  disposeIdeProviderSlot(CSS_SLOT);
   disposables.length = 0;
 }

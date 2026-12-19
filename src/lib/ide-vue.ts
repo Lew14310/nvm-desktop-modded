@@ -5,6 +5,10 @@
 import * as monaco from 'monaco-editor';
 
 import { isInsideQuotedAttr } from './ide-markup-context';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 import { VUE_SNIPPETS } from './ide-snippets-data';
 import { isVueScriptSetupAt, vueBlockAt } from './vue-sfc-context';
 
@@ -339,6 +343,7 @@ const STYLE_PROPERTIES: [name: string, body: string][] = [
   ['max-width', 'max-width: ${1:1200px};'],
 ];
 
+const VUE_PROVIDER_SLOT = 'completion:vue';
 let vueProviderDisposable: { dispose(): void } | null = null;
 
 export function installIdeVue() {
@@ -511,9 +516,10 @@ export function installIdeVue() {
       },
     },
   );
+  trackIdeProviderSlot(VUE_PROVIDER_SLOT, [vueProviderDisposable]);
 }
 
 export function uninstallIdeVue() {
-  vueProviderDisposable?.dispose();
+  disposeIdeProviderSlot(VUE_PROVIDER_SLOT);
   vueProviderDisposable = null;
 }

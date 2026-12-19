@@ -4,6 +4,10 @@
 import * as monaco from 'monaco-editor';
 
 import { isInsideQuotedAttr } from './ide-markup-context';
+import {
+  disposeIdeProviderSlot,
+  trackIdeProviderSlot,
+} from './ide-provider-registry';
 
 const CURSOR = '${0}';
 
@@ -360,6 +364,7 @@ function jsxSuggestions(
   return items;
 }
 
+const REACT_SLOT = 'completion:react';
 let disposable: { dispose(): void } | null = null;
 
 export function installIdeReact() {
@@ -390,15 +395,16 @@ export function installIdeReact() {
       }),
     );
   }
+  trackIdeProviderSlot(REACT_SLOT, disposables);
   disposable = {
     dispose() {
-      for (const item of disposables) item.dispose();
+      disposeIdeProviderSlot(REACT_SLOT);
       disposables.length = 0;
     },
   };
 }
 
 export function uninstallIdeReact() {
-  disposable?.dispose();
+  disposeIdeProviderSlot(REACT_SLOT);
   disposable = null;
 }
