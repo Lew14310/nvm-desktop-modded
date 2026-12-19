@@ -1549,6 +1549,7 @@
   "WebIde-Plugins-Custom-Dev": "W trakcie rozwoju",
   "WebIde-Plugins-Custom-Dev-Note": "Własne wtyczki są w trakcie rozwoju: obecnie obsługiwane są tylko fragmenty kodu; polecenia, motywy i skrypty pojawią się w kolejnych wersjach.",
   "WebIde-Plugins-Custom-Example-Title": "Przykład i opis wtyczki",
+  "WebIde-Plugins-Custom-Example-Open": "Zobacz przykład i opis wtyczki",
   "WebIde-Plugins-Custom-Example-Desc": "Wtyczka to manifest JSON: languages określa języki, każdy prefix w contributes.snippets.items uruchamia się po wpisaniu, a body to wstawiany tekst ($1, $2 to pozycje kursora).",
   "WebIde-Plugins-Custom-Example-Tip-Formats": "Obsługuje JSON Schema v2, .nvmd-plugin oraz pliki VS Code .code-snippets.",
   "WebIde-Plugins-Custom-Example-Tip-Scope": "Fragmenty mogą ograniczać języki przez languages lub scope; ponowne przesłanie tego samego id lub nazwy aktualizuje wtyczkę.",

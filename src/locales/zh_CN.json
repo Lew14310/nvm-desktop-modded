@@ -1549,6 +1549,7 @@
   "WebIde-Plugins-Custom-Dev": "开发中",
   "WebIde-Plugins-Custom-Dev-Note": "自定义插件功能开发中：当前仅支持片段补全（snippet），命令、主题与脚本等能力将在后续版本开放。",
   "WebIde-Plugins-Custom-Example-Title": "插件示例说明",
+  "WebIde-Plugins-Custom-Example-Open": "查看插件示例说明",
   "WebIde-Plugins-Custom-Example-Desc": "插件是一份 JSON 清单：languages 声明生效语言，contributes.snippets.items 中每条 prefix 在输入时触发，body 是展开内容（$1、$2 为光标占位）。",
   "WebIde-Plugins-Custom-Example-Tip-Formats": "支持 Schema v2 JSON、.nvmd-plugin 与 VS Code .code-snippets 文件。",
   "WebIde-Plugins-Custom-Example-Tip-Scope": "片段可用 languages 或 scope 限定语言；相同 id 或同名插件再次上传会覆盖更新。",

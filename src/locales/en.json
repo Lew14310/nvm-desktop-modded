@@ -1549,6 +1549,7 @@
   "WebIde-Plugins-Custom-Dev": "In development",
   "WebIde-Plugins-Custom-Dev-Note": "Custom plugins are in development: currently only snippet completions are supported; commands, themes, and scripts will open in later versions.",
   "WebIde-Plugins-Custom-Example-Title": "Plugin example & guide",
+  "WebIde-Plugins-Custom-Example-Open": "View plugin example & guide",
   "WebIde-Plugins-Custom-Example-Desc": "A plugin is a JSON manifest: languages declares where it applies, each prefix in contributes.snippets.items triggers on typing, and body is the expanded text ($1, $2 are cursor stops).",
   "WebIde-Plugins-Custom-Example-Tip-Formats": "Accepts Schema v2 JSON, .nvmd-plugin, and VS Code .code-snippets files.",
   "WebIde-Plugins-Custom-Example-Tip-Scope": "Snippets can limit languages via languages or scope; uploading the same id or name updates the existing plugin.",

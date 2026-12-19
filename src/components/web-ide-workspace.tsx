@@ -98,6 +98,7 @@ import { toast } from 'sonner';
 
 import { IdeImageView } from '@/components/ide-image-view';
 import { IdeManualDialog } from '@/components/ide-manual-dialog';
+import { IdePluginExampleDialog } from '@/components/ide-plugin-example-dialog';
 import { IdeMarkdownCodeBlock } from '@/components/ide-markdown-code-block';
 import { IdeMarkdownImage } from '@/components/ide-markdown-image';
 import { IdeUptime } from '@/components/ide-uptime';
@@ -159,7 +160,6 @@ import {
 } from '@/lib/ide-bookmarks';
 import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
 import {
-  IDE_CUSTOM_PLUGIN_EXAMPLE,
   IDE_CUSTOM_PLUGIN_FILE_LIMIT,
   buildCustomPluginTemplate,
   findCustomPrefixConflicts,
@@ -1797,6 +1797,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const pluginUploadRef = useRef<HTMLInputElement>(null);
   const [customPlugins, setCustomPlugins] =
     useState<IdeCustomPlugin[]>(readCustomPlugins);
+  const [pluginExampleOpen, setPluginExampleOpen] = useState(false);
+  const closePluginExample = useCallback(() => setPluginExampleOpen(false), []);
   const customPluginConflicts = useMemo(
     () => findCustomPrefixConflicts(customPlugins),
     [customPlugins],
@@ -7915,23 +7917,15 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     <TriangleAlert aria-hidden='true' />
                     <span>{t('WebIde-Plugins-Custom-Dev-Note')}</span>
                   </p>
-                  <details className='nvmd-ide-plugin-guide'>
-                    <summary>
-                      {t('WebIde-Plugins-Custom-Example-Title')}
-                    </summary>
-                    <div className='nvmd-ide-plugin-guide-body'>
-                      <p>{t('WebIde-Plugins-Custom-Example-Desc')}</p>
-                      <pre className='nvmd-ide-plugin-guide-code'>
-                        <code>{IDE_CUSTOM_PLUGIN_EXAMPLE}</code>
-                      </pre>
-                      <ul className='nvmd-ide-plugin-guide-tips'>
-                        <li>
-                          {t('WebIde-Plugins-Custom-Example-Tip-Formats')}
-                        </li>
-                        <li>{t('WebIde-Plugins-Custom-Example-Tip-Scope')}</li>
-                      </ul>
-                    </div>
-                  </details>
+                  <button
+                    type='button'
+                    className='nvmd-ide-plugin-guide-open'
+                    onClick={() => setPluginExampleOpen(true)}
+                  >
+                    <Info aria-hidden='true' />
+                    <span>{t('WebIde-Plugins-Custom-Example-Open')}</span>
+                    <ChevronRight aria-hidden='true' />
+                  </button>
                   {customPluginConflicts.length ? (
                     <p
                       className='nvmd-ide-custom-conflict'
@@ -10160,6 +10154,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       )}
 
       {manualOpen && <IdeManualDialog onClose={closeManual} />}
+
+      {pluginExampleOpen && (
+        <IdePluginExampleDialog
+          onClose={closePluginExample}
+          onDownloadTemplate={handleDownloadPluginTemplate}
+        />
+      )}
 
       {shortcutHelp && (
         <div

@@ -4805,71 +4805,98 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   display: none;
 }
 
-/* 插件示例说明：折叠展示清单结构与使用要点 */
-.nvmd-ide-plugin-guide {
+/* 插件示例说明：面板内入口按钮 + 居中弹窗 */
+.nvmd-ide-plugin-guide-open {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 5px;
   margin-top: 6px;
+  padding: 5px 7px;
   border: 1px solid var(--ide-line);
   border-radius: 8px;
   background: color-mix(in srgb, var(--ide-side) 45%, transparent);
-}
-
-.nvmd-ide-plugin-guide > summary {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 7px;
   color: var(--ide-muted);
+  font-family: inherit;
   font-size: 10px;
   font-weight: 600;
-  list-style: none;
+  text-align: left;
   cursor: pointer;
-  user-select: none;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
 }
 
-.nvmd-ide-plugin-guide > summary::-webkit-details-marker {
-  display: none;
-}
-
-.nvmd-ide-plugin-guide > summary::before {
-  content: '▸';
-  color: var(--ide-faint);
-  font-size: 9px;
-  transition: transform 0.15s ease;
-}
-
-.nvmd-ide-plugin-guide[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-.nvmd-ide-plugin-guide > summary:hover {
+.nvmd-ide-plugin-guide-open:hover {
+  border-color: color-mix(in srgb, var(--ide-accent) 45%, var(--ide-line));
+  background: color-mix(in srgb, var(--ide-accent) 7%, transparent);
   color: var(--ide-ink);
 }
 
-.nvmd-ide-plugin-guide-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 0 7px 7px;
-  color: var(--ide-faint);
-  font-size: 10px;
-  line-height: 1.55;
+.nvmd-ide-plugin-guide-open svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
 }
 
-.nvmd-ide-plugin-guide-body > p {
-  margin: 0;
+.nvmd-ide-plugin-guide-open svg:first-child {
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-plugin-guide-open svg:last-child {
+  margin-left: auto;
+  color: var(--ide-faint);
+}
+
+.nvmd-ide-modal--plugin-example {
+  z-index: 96;
+  padding: 14px;
+}
+
+.nvmd-ide-dialog--plugin-example {
+  width: min(560px, 100%);
+  max-height: calc(100% - 16px);
+  gap: 8px;
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--ide-menu-bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ide-line-strong) transparent;
+}
+
+.nvmd-ide-plugin-example-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nvmd-ide-plugin-example-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nvmd-ide-plugin-example-head .nvmd-ide-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .nvmd-ide-plugin-guide-code {
   margin: 0;
-  padding: 6px 7px;
+  padding: 10px 12px;
   overflow-x: auto;
   border: 1px solid var(--ide-line);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--ide-bg);
   color: var(--ide-muted);
   font-family: var(--ide-mono);
-  font-size: 9px;
-  line-height: 1.55;
+  font-size: 11px;
+  line-height: 1.6;
   white-space: pre;
   user-select: all;
   scrollbar-width: thin;
@@ -4883,9 +4910,12 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
 .nvmd-ide-plugin-guide-tips {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   margin: 0;
-  padding-left: 14px;
+  padding-left: 16px;
+  color: var(--ide-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 
 .nvmd-ide-plugins-footnote {
