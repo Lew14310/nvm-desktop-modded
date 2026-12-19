@@ -153,6 +153,13 @@ describe('UI 组件库与 React 补全', () => {
     const insideQuote = suggestionsFor('<el-button type="|', 'vue');
     expect(insideQuote).toEqual([]);
 
+    // 已闭合的属性值后写下一个属性仍应给候选（不能把闭引号当开引号）
+    const afterClosedAttr = suggestionsFor(
+      '<el-button type="primary" @|',
+      'vue',
+    );
+    expect(labels(afterClosedAttr)).toContain('@click');
+
     const script = suggestionsFor(
       '<script setup lang="ts">\nconst msg = ElMes|\n</script>',
       'vue',
@@ -207,6 +214,12 @@ describe('UI 组件库与 React 补全', () => {
 
     const events = suggestionsFor('return <button onCl|', 'typescriptreact');
     expect(byLabel(events, 'onClick')?.insertText).toContain('onClick={() =>');
+
+    const afterClosedProp = suggestionsFor(
+      'return <div className="Manager" onCl|',
+      'typescriptreact',
+    );
+    expect(labels(afterClosedProp)).toContain('onClick');
   });
 
   it('插件注销后不再提供候选', () => {

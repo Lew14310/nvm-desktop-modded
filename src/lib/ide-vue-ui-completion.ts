@@ -7,6 +7,7 @@
  */
 import * as monaco from 'monaco-editor';
 
+import { isInsideQuotedAttr } from './ide-markup-context';
 import { vueBlockAt } from './vue-sfc-context';
 
 const CURSOR = '${0}';
@@ -171,7 +172,7 @@ function templateSuggestions(
     const tagName = tagMatch[1]!;
     if (!belongsToLibrary(tagName, config.tagPrefixes)) return [];
     if (sinceLt.length <= tagName.length) return [];
-    const insideQuote = /(["'])[^"']*$/.test(text.slice(lastLt + 1, offset));
+    const insideQuote = isInsideQuotedAttr(text.slice(lastLt + 1, offset));
     if (insideQuote || /=\s*$/.test(before)) return [];
     const typedAttr = /([@:#.\w-]*)$/.exec(before)?.[1] ?? '';
     const startColumn = position.column - typedAttr.length;

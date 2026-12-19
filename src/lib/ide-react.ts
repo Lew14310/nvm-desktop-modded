@@ -3,6 +3,8 @@
  */
 import * as monaco from 'monaco-editor';
 
+import { isInsideQuotedAttr } from './ide-markup-context';
+
 const CURSOR = '${0}';
 
 type ReactSnippet = {
@@ -329,7 +331,7 @@ function jsxSuggestions(
   const tagMatch = /^([A-Za-z][\w.-]*)/.exec(sinceLt);
   if (!tagMatch) return null;
   if (sinceLt.length <= tagMatch[1]!.length) return null;
-  const insideQuote = /(["'])[^"']*$/.test(text.slice(lastLt + 1, offset));
+  const insideQuote = isInsideQuotedAttr(text.slice(lastLt + 1, offset));
   if (insideQuote || /=\s*$/.test(before)) return null;
   const typedAttr = /([\w:-]*)$/.exec(before)?.[1] ?? '';
   const lower = typedAttr.toLowerCase();

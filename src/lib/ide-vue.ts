@@ -4,6 +4,7 @@
  */
 import * as monaco from 'monaco-editor';
 
+import { isInsideQuotedAttr } from './ide-markup-context';
 import { VUE_SNIPPETS } from './ide-snippets-data';
 import { isVueScriptSetupAt, vueBlockAt } from './vue-sfc-context';
 
@@ -418,7 +419,7 @@ export function installIdeVue() {
         const typingTagName = inTag && /^[A-Za-z][\w-]*$/.test(sinceLt);
         if (inTag && !typingTagName) {
           // 引号里（属性值）、等号后交给 Tailwind / 普通输入
-          const insideQuote = /(["'])[^"']*$/.test(
+          const insideQuote = isInsideQuotedAttr(
             text.slice(lastLt + 1, offset),
           );
           if (insideQuote || /=\s*$/.test(before)) return { suggestions: [] };
