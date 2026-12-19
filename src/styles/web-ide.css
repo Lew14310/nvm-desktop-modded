@@ -1060,6 +1060,9 @@
   flex: 1;
   flex-direction: column;
   background: var(--ide-bg);
+  /* 状态栏按主区域实际宽度做容器查询（侧栏展开/收起时也能准确响应） */
+  container-name: ide-main;
+  container-type: inline-size;
 }
 
 /* 编辑器区：单组时铺满；拆分时并排（is-row）或上下（is-column）两个编辑器组 */
@@ -1354,6 +1357,14 @@
   border-top: 1px solid var(--ide-line);
   color: var(--ide-muted);
   font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 状态栏单行显示：各项不压缩换行，宽度不足时只让路径省略、其余按容器查询逐级隐藏 */
+.nvmd-ide-status > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 /* 状态栏顶边：青绿→天蓝流动光带，带高光段与呼吸明暗 */
@@ -1385,6 +1396,7 @@
 .nvmd-ide-status-btn {
   display: inline-flex;
   height: 20px;
+  flex: none;
   align-items: center;
   gap: 5px;
   margin-left: -6px;
@@ -1394,12 +1406,14 @@
   background: transparent;
   color: var(--ide-muted);
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .nvmd-ide-status-btn svg {
   width: 13px;
   height: 13px;
+  flex: none;
 }
 
 .nvmd-ide-status-btn:hover {
@@ -1414,6 +1428,7 @@
 
 .nvmd-ide-status-path {
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   color: var(--ide-faint);
   font-family: var(--ide-mono);
@@ -1423,7 +1438,8 @@
 }
 
 .nvmd-ide-status-spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .nvmd-ide-status-dirty {
@@ -1457,6 +1473,49 @@
   height: 12px;
   flex: none;
   margin-top: -3px;
+}
+
+/* 窄窗口：状态栏单行，逐级收起次要信息，绝不换行串成竖排 */
+@container ide-main (max-width: 900px) {
+  .nvmd-ide-status {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .nvmd-ide-status-label {
+    display: none;
+  }
+}
+
+@container ide-main (max-width: 720px) {
+  .nvmd-ide-status-language,
+  .nvmd-ide-status-encoding {
+    display: none;
+  }
+}
+
+@container ide-main (max-width: 620px) {
+  .nvmd-ide-status-position,
+  .nvmd-ide-status-preview span {
+    display: none;
+  }
+}
+
+@container ide-main (max-width: 520px) {
+  .nvmd-ide-status {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .nvmd-ide-status-btn--text {
+    display: none;
+  }
+}
+
+@container ide-main (max-width: 380px) {
+  .nvmd-ide-status-uptime span {
+    display: none;
+  }
 }
 
 /* ---------- 文件树右键菜单 / 新建菜单 / 对话框 ---------- */
@@ -6032,12 +6091,14 @@ button.nvmd-ide-problem-file:focus-visible {
 
 .nvmd-ide-status-count {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 3px;
   font-family: var(--ide-mono);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .nvmd-ide-status-count svg {

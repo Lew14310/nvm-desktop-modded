@@ -8763,7 +8763,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               onClick={() => setCollapsed?.(!collapsed)}
             >
               <PanelBottom aria-hidden='true' />
-              <span>{t('WebIde-Terminal')}</span>
+              <span className='nvmd-ide-status-label'>
+                {t('WebIde-Terminal')}
+              </span>
             </button>
             {openProjectTerminal && (
               <button
@@ -8779,7 +8781,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 }
               >
                 <SquareTerminal aria-hidden='true' />
-                <span>{t('WebIde-New-Terminal')}</span>
+                <span className='nvmd-ide-status-label'>
+                  {t('WebIde-New-Terminal')}
+                </span>
               </button>
             )}
             <button
@@ -8789,7 +8793,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
               onClick={() => void openScriptsPanel()}
             >
               <Play aria-hidden='true' />
-              <span>{t('WebIde-Tasks-Button')}</span>
+              <span className='nvmd-ide-status-label'>
+                {t('WebIde-Tasks-Button')}
+              </span>
             </button>
             <span
               className='nvmd-ide-status-path'
@@ -8890,9 +8896,13 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 {t('WebIde-Unsaved')}
               </span>
             )}
-            {activeTab && <span>{languageLabel(activeTab.language)}</span>}
+            {activeTab && (
+              <span className='nvmd-ide-status-language'>
+                {languageLabel(activeTab.language)}
+              </span>
+            )}
             {activeTab && !activeIsImage && (
-              <span>
+              <span className='nvmd-ide-status-position'>
                 {t('WebIde-Status-Position', {
                   line: cursor.line,
                   column: cursor.column,
@@ -8907,7 +8917,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
             >
               {editorPrefs.fontSize}px
             </button>
-            <span>UTF-8</span>
+            <span className='nvmd-ide-status-encoding'>UTF-8</span>
             <IdeUptime />
           </footer>
         </section>
