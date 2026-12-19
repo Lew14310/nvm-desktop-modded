@@ -1,0 +1,22 @@
+{
+  "name": "Vue 事件插件",
+  "description": "Vue 模板事件绑定片段，在模板中输入 @ 触发",
+  "languages": ["vue"],
+  "snippets": [
+    {
+      "prefix": "@",
+      "body": "@click=\"${1:handleClick}\"",
+      "description": "点击事件"
+    },
+    {
+      "prefix": "@click",
+      "body": "@click=\"${1:handleClick}\"",
+      "description": "点击事件绑定"
+    },
+    {
+      "prefix": "@change",
+      "body": "@change=\"${1:handleChange}\"",
+      "description": "change 事件绑定"
+    }
+  ]
+}

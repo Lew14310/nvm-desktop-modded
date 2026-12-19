@@ -190,6 +190,18 @@
       "$0"
     ]
   },
+  "Vue @click": {
+    "prefix": "@",
+    "scope": "vue",
+    "description": "Vue 点击事件绑定",
+    "body": "@click=\"${1:handleClick}\""
+  },
+  "Vue @change": {
+    "prefix": "@change",
+    "scope": "vue",
+    "description": "Vue change 事件绑定",
+    "body": "@change=\"${1:handleChange}\""
+  },
   "HTML5 skeleton": {
     "prefix": "h5",
     "scope": "html",
