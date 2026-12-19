@@ -26,6 +26,7 @@ import {
   CopyMinus,
   CopyPlus,
   Component,
+  Download,
   FileDiff,
   FilePlus,
   Files,
@@ -159,9 +160,12 @@ import {
 import { refreshIdeCustomSnippets } from '@/lib/ide-custom-snippets';
 import {
   IDE_CUSTOM_PLUGIN_FILE_LIMIT,
+  buildCustomPluginTemplate,
+  findCustomPrefixConflicts,
   mergeCustomPlugins,
   parseCustomPluginsText,
   readCustomPlugins,
+  serializeCustomPlugin,
   writeCustomPlugins,
   type IdeCustomPlugin,
   type IdeCustomPluginError,
@@ -1788,10 +1792,14 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const commitDiffRef = useRef<HTMLDivElement>(null);
   // 用户手动关掉实时预览的 Markdown 路径：再次聚焦该文件时不再自动弹出
   const previewDismissedRef = useRef<Set<string>>(new Set());
-  // 预留的自定义插件上传入口（仅选文件占位提示，安装逻辑待开发）
+  // 自定义插件上传入口与解析状态
   const pluginUploadRef = useRef<HTMLInputElement>(null);
   const [customPlugins, setCustomPlugins] =
     useState<IdeCustomPlugin[]>(readCustomPlugins);
+  const customPluginConflicts = useMemo(
+    () => findCustomPrefixConflicts(customPlugins),
+    [customPlugins],
+  );
   // 外部修改检测：上次读到的磁盘 stat 签名（mtime:size）、当前覆盖提示、是否正在检查
   const diskStatRef = useRef(new Map<string, string>());
   const externalDialogRef = useRef<ExternalDialogState | null>(null);
@@ -4978,13 +4986,54 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     });
   };
 
+  /** 触发浏览器下载一份 JSON 文本（模板 / 导出的插件清单） */
+  const downloadCustomPluginFile = (fileName: string, content: string) => {
+    const blob = new Blob([content], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.rel = 'noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadPluginTemplate = () => {
+    downloadCustomPluginFile(
+      'nvmd-plugin-template.nvmd-plugin',
+      buildCustomPluginTemplate(),
+    );
+    toast.success(t('WebIde-Plugins-Custom-Template-Done'), { duration: 1600 });
+  };
+
+  const handleExportCustomPlugin = (plugin: IdeCustomPlugin) => {
+    const base =
+      plugin.name
+        .replace(/[\\/:*?"<>|\s]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'plugin';
+    downloadCustomPluginFile(
+      `${base}.nvmd-plugin`,
+      serializeCustomPlugin(plugin),
+    );
+    toast.success(t('WebIde-Plugins-Custom-Exported', { name: plugin.name }), {
+      duration: 1600,
+    });
+  };
+
   const handleCustomPluginUpload = async (file: File) => {
     if (file.size > IDE_CUSTOM_PLUGIN_FILE_LIMIT) {
       toast.error(t('WebIde-Plugins-Upload-Err-Size'), { duration: 2600 });
       return;
     }
     try {
-      const parsed = parseCustomPluginsText(await file.text());
+      const parsed = parseCustomPluginsText(await file.text(), {
+        fileName: file.name,
+      });
       if (!parsed.ok) {
         toast.error(t(CUSTOM_PLUGIN_ERROR_KEYS[parsed.error]), {
           duration: 2600,
@@ -7809,10 +7858,21 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                 <div className='nvmd-ide-plugin-custom'>
                   <div className='nvmd-ide-plugin-custom-head'>
                     <span>{t('WebIde-Plugins-Custom-Title')}</span>
-                    <span className='nvmd-ide-plugin-badge'>
-                      {t('WebIde-Plugins-Custom-Count', {
-                        count: customPlugins.length,
-                      })}
+                    <span className='nvmd-ide-plugin-custom-head-actions'>
+                      <button
+                        type='button'
+                        className='nvmd-ide-plugin-custom-tpl'
+                        title={t('WebIde-Plugins-Custom-Template')}
+                        aria-label={t('WebIde-Plugins-Custom-Template')}
+                        onClick={handleDownloadPluginTemplate}
+                      >
+                        <Download aria-hidden='true' />
+                      </button>
+                      <span className='nvmd-ide-plugin-badge'>
+                        {t('WebIde-Plugins-Custom-Count', {
+                          count: customPlugins.length,
+                        })}
+                      </span>
                     </span>
                   </div>
                   <button
@@ -7835,7 +7895,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                   <input
                     ref={pluginUploadRef}
                     type='file'
-                    accept='.json,.nvmd-plugin,application/json'
+                    accept='.json,.nvmd-plugin,.code-snippets,application/json'
                     className='nvmd-ide-plugins-upload-input'
                     tabIndex={-1}
                     onChange={(event) => {
@@ -7845,6 +7905,26 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       void handleCustomPluginUpload(file);
                     }}
                   />
+                  {customPluginConflicts.length ? (
+                    <p
+                      className='nvmd-ide-custom-conflict'
+                      title={customPluginConflicts
+                        .map(
+                          (item) =>
+                            `${item.prefix} · ${item.plugins
+                              .map((plugin) => plugin.name)
+                              .join(' / ')}`,
+                        )
+                        .join('\n')}
+                    >
+                      <TriangleAlert aria-hidden='true' />
+                      <span>
+                        {t('WebIde-Plugins-Custom-Conflict', {
+                          count: customPluginConflicts.length,
+                        })}
+                      </span>
+                    </p>
+                  ) : null}
                   {customPlugins.length ? (
                     <div className='nvmd-ide-custom-list'>
                       {customPlugins.map((plugin) => (
@@ -7854,17 +7934,30 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                             'nvmd-ide-custom-item',
                             plugin.enabled && 'is-on',
                           )}
-                          title={plugin.description || plugin.name}
+                          title={[
+                            plugin.name,
+                            plugin.version ? `v${plugin.version}` : '',
+                            plugin.author,
+                            plugin.description,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         >
                           <div className='nvmd-ide-custom-main'>
                             <span className='nvmd-ide-custom-name'>
                               {plugin.name}
                             </span>
                             <span className='nvmd-ide-custom-meta'>
-                              {t('WebIde-Plugins-Custom-Meta', {
-                                snippets: plugin.snippets.length,
-                                languages: plugin.languages.join(' · '),
-                              })}
+                              {plugin.version
+                                ? t('WebIde-Plugins-Custom-Meta-Version', {
+                                    version: plugin.version,
+                                    snippets: plugin.snippets.length,
+                                    languages: plugin.languages.join(' · '),
+                                  })
+                                : t('WebIde-Plugins-Custom-Meta', {
+                                    snippets: plugin.snippets.length,
+                                    languages: plugin.languages.join(' · '),
+                                  })}
                             </span>
                           </div>
                           <button
@@ -7882,6 +7975,15 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                               className='nvmd-ide-switch-thumb'
                               aria-hidden='true'
                             />
+                          </button>
+                          <button
+                            type='button'
+                            className='nvmd-ide-custom-export'
+                            title={t('WebIde-Plugins-Custom-Export')}
+                            aria-label={t('WebIde-Plugins-Custom-Export')}
+                            onClick={() => handleExportCustomPlugin(plugin)}
+                          >
+                            <Download aria-hidden='true' />
                           </button>
                           <button
                             type='button'

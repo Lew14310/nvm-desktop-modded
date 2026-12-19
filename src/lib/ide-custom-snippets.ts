@@ -12,6 +12,7 @@ let disposables: { dispose(): void }[] = [];
 function buildCustomItems(
   snippets: IdeCustomSnippet[],
   pluginName: string,
+  language: string,
   word: string,
   position: monaco.Position,
 ): monaco.languages.CompletionItem[] {
@@ -25,6 +26,11 @@ function buildCustomItems(
   );
   const items: monaco.languages.CompletionItem[] = [];
   for (const snippet of snippets) {
+    // 片段级 languages / scope：只在该语言下提供，缺省跟随插件语言
+    const snippetLanguages = snippet.languages;
+    if (snippetLanguages?.length && !snippetLanguages.includes(language)) {
+      continue;
+    }
     const prefixLower = snippet.prefix.toLowerCase();
     if (lower && !prefixLower.startsWith(lower)) continue;
     items.push({
@@ -72,6 +78,7 @@ export function refreshIdeCustomSnippets(builtinSnippetsEnabled = true) {
               suggestions: buildCustomItems(
                 plugin.snippets,
                 plugin.name,
+                language,
                 word,
                 position,
               ),

@@ -4646,6 +4646,39 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   text-transform: uppercase;
 }
 
+.nvmd-ide-plugin-custom-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-ide-plugin-custom-tpl {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ide-muted);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ide-plugin-custom-tpl:hover {
+  background: var(--ide-hover);
+  color: var(--ide-accent-ink);
+}
+
+.nvmd-ide-plugin-custom-tpl svg {
+  width: 11px;
+  height: 11px;
+}
+
 .nvmd-ide-plugin-badge {
   padding: 0 5px;
   border-radius: 999px;
@@ -4803,6 +4836,7 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
   white-space: nowrap;
 }
 
+.nvmd-ide-custom-export,
 .nvmd-ide-custom-remove {
   display: grid;
   width: 22px;
@@ -4820,14 +4854,37 @@ button.nvmd-ide-source-branch > .nvmd-ide-caret {
     color 0.14s ease;
 }
 
+.nvmd-ide-custom-export:hover {
+  background: color-mix(in srgb, var(--ide-accent) 14%, transparent);
+  color: var(--ide-accent-ink);
+}
+
 .nvmd-ide-custom-remove:hover {
   background: color-mix(in srgb, var(--ide-danger) 14%, transparent);
   color: var(--ide-danger);
 }
 
+.nvmd-ide-custom-export svg,
 .nvmd-ide-custom-remove svg {
   width: 12px;
   height: 12px;
+}
+
+.nvmd-ide-custom-conflict {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 6px 2px 0;
+  color: var(--ide-warning);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.nvmd-ide-custom-conflict svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-top: 2px;
 }
 
 .nvmd-ide-custom-empty {

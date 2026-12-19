@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   IDE_CUSTOM_PLUGINS_KEY,
   IDE_CUSTOM_PLUGINS_LIMIT,
+  buildCustomPluginTemplate,
   createCustomPlugin,
+  findCustomPrefixConflicts,
   mergeCustomPlugins,
   normalizeCustomPlugins,
   parseCustomPluginsText,
+  serializeCustomPlugin,
   validateCustomPlugin,
   writeCustomPlugins,
 } from './ide-custom-plugins';
@@ -222,5 +225,145 @@ describe('mergeCustomPlugins / normalizeCustomPlugins', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('Schema v2 / VS Code snippets', () => {
+  it('解析 contributes.snippets.items、版本作者与片段级 languages', () => {
+    const parsed = parseCustomPluginsText(
+      JSON.stringify({
+        schema: 2,
+        id: 'me.demo',
+        name: 'v2 插件',
+        version: '1.2.3',
+        author: 'lienwei',
+        languages: ['javascript', 'vue'],
+        contributes: {
+          snippets: {
+            items: [
+              {
+                prefix: 'clg',
+                body: 'console.log($1)',
+                languages: ['javascript'],
+              },
+              { prefix: 'clg', body: 'console.log($2)', scope: 'vue' },
+            ],
+          },
+        },
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.plugins[0]).toMatchObject({
+      name: 'v2 插件',
+      version: '1.2.3',
+      author: 'lienwei',
+      manifestId: 'me.demo',
+    });
+    // 同前缀不同语言不算重复
+    expect(parsed.plugins[0]?.snippets).toHaveLength(2);
+    expect(parsed.plugins[0]?.snippets[0]?.languages).toEqual(['javascript']);
+    expect(parsed.plugins[0]?.snippets[1]?.languages).toEqual(['vue']);
+  });
+
+  it('支持 contributes.snippets 语言映射写法', () => {
+    const parsed = parseCustomPluginsText(
+      JSON.stringify({
+        schema: 2,
+        name: '映射',
+        contributes: {
+          snippets: {
+            css: [{ prefix: 'm0', body: 'margin: 0;' }],
+            vue: [{ prefix: 'v0', body: 'v-model="$1"' }],
+          },
+        },
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.plugins[0]?.languages).toEqual(['css', 'vue']);
+    expect(parsed.plugins[0]?.snippets[0]?.languages).toEqual(['css']);
+  });
+
+  it('解析 VS Code .code-snippets 并按文件名取插件名', () => {
+    const parsed = parseCustomPluginsText(
+      JSON.stringify({
+        'Print to console': { prefix: 'clg', body: ['console.log($1);'] },
+        'Vue ref': {
+          scope: 'vue,typescript',
+          prefix: ['vref'],
+          body: 'const ${1:x} = ref($2)',
+          description: 'ref',
+        },
+      }),
+      { fileName: 'my-snippets.code-snippets' },
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.plugins[0]?.name).toBe('my-snippets');
+    expect(parsed.plugins[0]?.languages).toEqual(['vue', 'typescript']);
+    // 没有 description 时回退到 VS Code 条目名
+    expect(parsed.plugins[0]?.snippets[0]?.description).toBe(
+      'Print to console',
+    );
+  });
+
+  it('模板可解析，导出清单可往返导入', () => {
+    const template = parseCustomPluginsText(buildCustomPluginTemplate());
+    expect(template.ok).toBe(true);
+
+    const parsed = parseCustomPluginsText(
+      JSON.stringify({
+        schema: 2,
+        name: '往返',
+        version: '2.0.0',
+        languages: ['javascript'],
+        snippets: [{ prefix: 'clg', body: 'console.log($1)' }],
+      }),
+    );
+    if (!parsed.ok) throw new Error('parse failed');
+    const stored = createCustomPlugin(parsed.plugins[0]!);
+    const roundtrip = parseCustomPluginsText(serializeCustomPlugin(stored));
+    expect(roundtrip.ok).toBe(true);
+    if (!roundtrip.ok) return;
+    expect(roundtrip.plugins[0]).toMatchObject({
+      name: '往返',
+      version: '2.0.0',
+      languages: ['javascript'],
+    });
+  });
+
+  it('检测启用插件间同语言同前缀冲突', () => {
+    const a = createCustomPlugin({
+      name: 'A',
+      description: '',
+      languages: ['javascript'],
+      snippets: [{ prefix: 'clg', body: 'a', description: '' }],
+    });
+    const b = createCustomPlugin({
+      name: 'B',
+      description: '',
+      languages: ['javascript', 'vue'],
+      snippets: [{ prefix: 'CLG', body: 'b', description: '' }],
+    });
+    const cssOnly = createCustomPlugin({
+      name: 'C',
+      description: '',
+      languages: ['css'],
+      snippets: [{ prefix: 'clg', body: 'c', description: '' }],
+    });
+    expect(findCustomPrefixConflicts([a, b])).toEqual([
+      {
+        prefix: 'clg',
+        plugins: [
+          { id: a.id, name: 'A' },
+          { id: b.id, name: 'B' },
+        ],
+      },
+    ]);
+    expect(findCustomPrefixConflicts([a, cssOnly])).toEqual([]);
+    expect(findCustomPrefixConflicts([a, { ...b, enabled: false }])).toEqual(
+      [],
+    );
   });
 });
