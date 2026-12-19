@@ -63,6 +63,10 @@ const ZH_SECTIONS: IdeManualSection[] = [
             desc: '单击文件树或快速打开的文件会在标签栏打开；支持多标签编辑、拖拽排序、右键菜单与未保存圆点提示。',
           },
           {
+            title: '拖入外部文件',
+            desc: '把系统文件拖进窗口即可自动识别语言并打开；标签带「外部」标记，不进入项目会话，修改后保存会直接写回源文件。',
+          },
+          {
             title: '右上角工具',
             desc: '运行控制、命令面板、键盘快捷键、功能手册、预览与大纲按钮都集中在这里，桌面端还包含窗口最小化 / 最大化 / 关闭。',
           },
@@ -427,6 +431,10 @@ const EN_SECTIONS: IdeManualSection[] = [
           {
             title: 'Tabs and editor',
             desc: 'Click a file in the explorer or quick open to load it in a tab. Multiple tabs support drag reordering, context menus and an unsaved dot.',
+          },
+          {
+            title: 'Drop external files',
+            desc: 'Drag a file from the OS into the window to auto-detect its language and open it; it gets an External badge, stays out of the project session, and saving writes directly back to the source file.',
           },
           {
             title: 'Top-right tools',
@@ -798,6 +806,10 @@ const PL_SECTIONS: IdeManualSection[] = [
           {
             title: 'Karty i edytor',
             desc: 'Kliknięcie pliku w drzewie lub szybkim otwieraniu otwiera go w karcie. Wiele kart obsługuje zmianę kolejności, menu kontekstowe i kropkę niezapisanych zmian.',
+          },
+          {
+            title: 'Upuszczanie plików zewnętrznych',
+            desc: 'Przeciągnij plik z systemu do okna, aby automatycznie rozpoznać język i otworzyć go. Otrzymuje oznaczenie „Zewn.”, nie trafia do sesji projektu, a zapis trafia bezpośrednio do pliku źródłowego.',
           },
           {
             title: 'Narzędzia w prawym górnym rogu',

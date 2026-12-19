@@ -379,6 +379,77 @@
   flex-direction: column;
 }
 
+/* 外部文件拖入时的全窗口提示层：松手后仅临时呈现内容，不写入项目 */
+.nvmd-ide-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  padding: 22px;
+  place-items: center;
+  background: rgba(5, 9, 15, 0.62);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  animation: nvmd-ide-drop-in 0.16s ease both;
+}
+
+.nvmd-ide-drop-card {
+  display: flex;
+  width: min(380px, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 28px;
+  border: 1.5px dashed color-mix(in srgb, var(--ide-accent) 62%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 26, 38, 0.95),
+    rgba(11, 17, 26, 0.97)
+  );
+  box-shadow:
+    0 22px 54px -22px rgba(0, 0, 0, 0.82),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color: var(--ide-ink);
+  text-align: center;
+}
+
+.nvmd-ide-drop-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 2px;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ide-accent) 16%, transparent);
+  color: var(--ide-accent);
+}
+
+.nvmd-ide-drop-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nvmd-ide-drop-card strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.nvmd-ide-drop-hint {
+  color: var(--ide-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+@keyframes nvmd-ide-drop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* ---------- titlebar ---------- */
 
 .nvmd-ide-titlebar {
@@ -1245,6 +1316,19 @@
   flex: none;
   border-radius: 50%;
   background: var(--ide-accent);
+}
+
+/* 外部拖入的文件：标签上贴一个轻量「外部」标记，区别于项目内文件 */
+.nvmd-ide-tab-external {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ide-accent) 14%, transparent);
+  color: var(--ide-accent-ink);
+  font-size: 9.5px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .nvmd-ide-tab-close {

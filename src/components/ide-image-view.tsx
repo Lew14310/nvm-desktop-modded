@@ -41,10 +41,12 @@ type ZoomAnchor = {
   py: number;
 };
 
-export const IdeImageView: React.FC<{ path: string; name: string }> = ({
-  path,
-  name,
-}) => {
+export const IdeImageView: React.FC<{
+  path: string;
+  name: string;
+  /** 浏览器拖入的临时图片直接给 data URL，不走本地磁盘读取 */
+  src?: string;
+}> = ({ path, name, src }) => {
   const { t } = useTranslation();
   const stageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -52,7 +54,11 @@ export const IdeImageView: React.FC<{ path: string; name: string }> = ({
   const dragRef = useRef<DragState | null>(null);
   const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [remoteState, setRemoteState] = useState<LoadState>({
+    status: 'loading',
+  });
+  // src 直接给 data URL 时无需走后端读取，渲染时派生即可
+  const state: LoadState = src ? { status: 'ready', url: src } : remoteState;
   const [loaded, setLoaded] = useState(false);
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null,
@@ -78,16 +84,20 @@ export const IdeImageView: React.FC<{ path: string; name: string }> = ({
   recalcRef.current = recalcFit;
 
   useEffect(() => {
+    if (src) return;
     let cancelled = false;
     void webIdeReadAsset(path)
       .then((base64) => {
         if (cancelled) return;
         const mime = imageMimeForPath(path) ?? 'application/octet-stream';
-        setState({ status: 'ready', url: `data:${mime};base64,${base64}` });
+        setRemoteState({
+          status: 'ready',
+          url: `data:${mime};base64,${base64}`,
+        });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setState({
+        setRemoteState({
           status: 'error',
           message: error instanceof Error ? error.message : String(error),
         });
@@ -95,7 +105,7 @@ export const IdeImageView: React.FC<{ path: string; name: string }> = ({
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, src]);
 
   useEffect(() => {
     const stage = stageRef.current;

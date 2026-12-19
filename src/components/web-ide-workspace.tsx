@@ -151,6 +151,16 @@ import {
 } from '@/lib/ide-workspace-context';
 import { isImagePath } from '@/lib/ide-media';
 import {
+  DROPPED_IMAGE_LIMIT,
+  DROPPED_TEXT_LIMIT,
+  MAX_DROPPED_FILES,
+  buildDroppedTempPath,
+  dataTransferHasFiles,
+  detectDroppedLanguage,
+  looksBinaryText,
+} from '@/lib/ide-drop-file';
+import { isTauriRuntime } from '@/services/pty';
+import {
   clearIdeBookmarks,
   getIdeBookmarks,
   removeIdeBookmark,
@@ -358,6 +368,8 @@ type Tab = {
   name: string;
   language: string;
   dirty: boolean;
+  /** 外部拖入的文件：不进入项目会话，桌面端直接读写源文件 */
+  external?: boolean;
 };
 
 type Cursor = { line: number; column: number };
@@ -1574,6 +1586,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set());
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
   const [activity, setActivity] = useState<ActivityId>('explorer');
   const [editorPrefs, setEditorPrefs] = useState<EditorPrefs>(readEditorPrefs);
@@ -1736,6 +1749,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const placeholderRef = useRef<TextModel | null>(null);
   const modelsRef = useRef(new Map<string, TextModel>());
   const savedRef = useRef(new Map<string, string>());
+  // 外部拖入的文件：路径集合（不进入会话 / 最近文件）、浏览器虚拟路径（无法写回磁盘）、临时图片 data URL
+  const externalPathsRef = useRef(new Set<string>());
+  const virtualPathsRef = useRef(new Set<string>());
+  const externalImageSrcRef = useRef(new Map<string, string>());
+  const dropSeqRef = useRef(0);
+  const dropDepthRef = useRef(0);
   const viewStatesRef = useRef(new Map<string, ViewState | null>());
   const tabsRef = useRef<Tab[]>([]);
   const activeRef = useRef<string | null>(null);
@@ -1880,8 +1899,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           ? { ...previous, dirty }
           : previous,
       );
-      // 自动保存：停止输入一小段时间后写入磁盘（仅在有改动时）
-      if (dirty && editorPrefsRef.current.autoSave) {
+      // 自动保存：停止输入一小段时间后写入磁盘（仅在有改动时；浏览器虚拟拖入无磁盘路径）
+      if (
+        dirty &&
+        editorPrefsRef.current.autoSave &&
+        !virtualPathsRef.current.has(path)
+      ) {
         const pending = autoSaveTimersRef.current.get(path);
         if (pending) clearTimeout(pending);
         autoSaveTimersRef.current.set(
@@ -2351,6 +2374,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const savePath = useCallback(
     async (path: string, silent = false) => {
+      if (virtualPathsRef.current.has(path)) {
+        if (!silent) {
+          toast(t('WebIde-Temp-Save-Skip'), { duration: 1800 });
+        }
+        return;
+      }
       const model = modelsRef.current.get(path);
       if (!model) return;
       let value = model.getValue();
@@ -2451,6 +2480,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     try {
       for (const path of paths) {
         if (externalDialogRef.current) break;
+        // 浏览器虚拟路径没有磁盘文件；真实外部文件仍参与外部修改检测
+        if (virtualPathsRef.current.has(path)) continue;
         const model = modelsRef.current.get(path);
         if (!model || model.isDisposed()) continue;
         let stat: WebIdeStat;
@@ -2561,7 +2592,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   }, [savePath]);
 
   const saveAll = useCallback(() => {
-    const dirty = tabsRef.current.filter((tab) => tab.dirty);
+    const dirty = tabsRef.current.filter(
+      (tab) => tab.dirty && !virtualPathsRef.current.has(tab.path),
+    );
     if (!dirty.length) return;
     void Promise.all(dirty.map((tab) => savePath(tab.path, true))).then(() => {
       toast.success(t('WebIde-Saved'), { duration: 1400 });
@@ -2582,6 +2615,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         modelsRef.current.delete(path);
         savedRef.current.delete(path);
         diskStatRef.current.delete(path);
+        externalPathsRef.current.delete(path);
+        virtualPathsRef.current.delete(path);
+        externalImageSrcRef.current.delete(path);
       }
       viewStatesRef.current.delete(path);
       const nextTabs = list.filter((item) => item.path !== path);
@@ -2645,6 +2681,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       modelsRef.current.delete(tab.path);
       savedRef.current.delete(tab.path);
       diskStatRef.current.delete(tab.path);
+      externalPathsRef.current.delete(tab.path);
+      virtualPathsRef.current.delete(tab.path);
+      externalImageSrcRef.current.delete(tab.path);
       viewStatesRef.current.delete(tab.path);
       model?.dispose();
     }
@@ -2957,6 +2996,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     const models = modelsRef.current;
     const savedFiles = savedRef.current;
     const viewStates = viewStatesRef.current;
+    const externalPaths = externalPathsRef.current;
+    const virtualPaths = virtualPathsRef.current;
+    const externalImageSrc = externalImageSrcRef.current;
     const cursorSub = editor.onDidChangeCursorPosition((event) => {
       setCursor({
         line: event.position.lineNumber,
@@ -2981,6 +3023,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       placeholderRef.current = null;
       savedFiles.clear();
       viewStates.clear();
+      externalPaths.clear();
+      virtualPaths.clear();
+      externalImageSrc.clear();
       previousActiveRef.current = null;
       // StrictMode 会模拟一次卸载重挂：把标签也清掉，重挂后是干净状态
       tabsRef.current = [];
@@ -3085,6 +3130,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           modelsRef.current.delete(pending);
           savedRef.current.delete(pending);
           viewStatesRef.current.delete(pending);
+          externalPathsRef.current.delete(pending);
+          virtualPathsRef.current.delete(pending);
+          externalImageSrcRef.current.delete(pending);
           model?.dispose();
         }
       }
@@ -3760,6 +3808,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         name: existing.name,
         language: existing.language,
         dirty: existing.dirty,
+        external: existing.external,
       };
       const nextTabs = [...tabsRef.current, restored];
       tabsRef.current = nextTabs;
@@ -3818,6 +3867,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         dirty: oldModel
           ? oldModel.getValue() !== (savedRef.current.get(pane.path) ?? '')
           : pane.dirty,
+        external: externalPathsRef.current.has(pane.path),
       };
       const nextTabs = [...tabsRef.current, restored];
       tabsRef.current = nextTabs;
@@ -4063,6 +4113,213 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     } catch (error) {
       toast.error(`${t('WebIde-Open-Failed')}: ${String(error)}`);
     }
+  };
+
+  /** 激活已有标签（不重复创建）；不存在则返回 false */
+  const focusExistingTab = (path: string): boolean => {
+    if (!tabsRef.current.some((tab) => tab.path === path)) return false;
+    activeRef.current = path;
+    setActivePath(path);
+    return true;
+  };
+
+  /**
+   * 把外部拖入的文本文件打开为标签：
+   * 桌面端直接绑定真实源路径（保存即写回源文件）；浏览器拖入的 File 没有磁盘路径，
+   * virtual=true 仅内存编辑、不落盘。
+   */
+  const openDroppedTextTab = (
+    path: string,
+    name: string,
+    content: string,
+    mime?: string,
+    virtual = false,
+  ) => {
+    if (focusExistingTab(path)) return;
+    const monaco = setupMonaco();
+    const language = detectDroppedLanguage(name, content, mime);
+    const uri = monaco.Uri.file(path);
+    const stale = monaco.editor.getModel(uri);
+    if (stale) stale.dispose();
+    const model = monaco.editor.createModel(content, language, uri);
+    registerIdeModelPath(model, path);
+    model.updateOptions({
+      tabSize: editorPrefsRef.current.tabSize,
+      insertSpaces: true,
+    });
+    modelsRef.current.set(path, model);
+    savedRef.current.set(path, content);
+    diskStatRef.current.delete(path);
+    externalPathsRef.current.add(path);
+    if (virtual) virtualPathsRef.current.add(path);
+    attachDirtyTracking(path, model);
+    const nextTabs: Tab[] = [
+      ...tabsRef.current,
+      { path, name, language, dirty: false, external: true },
+    ];
+    tabsRef.current = nextTabs;
+    setTabs(nextTabs);
+    activeRef.current = path;
+    setActivePath(path);
+    setCursor({ line: 1, column: 1 });
+  };
+
+  /** 把外部拖入的图片打开为标签（src 仅浏览器拖入时提供 data URL） */
+  const openDroppedImageTab = (path: string, name: string, src?: string) => {
+    if (focusExistingTab(path)) return;
+    if (src) externalImageSrcRef.current.set(path, src);
+    externalPathsRef.current.add(path);
+    if (src) virtualPathsRef.current.add(path);
+    const nextTabs: Tab[] = [
+      ...tabsRef.current,
+      { path, name, language: 'image', dirty: false, external: true },
+    ];
+    tabsRef.current = nextTabs;
+    setTabs(nextTabs);
+    activeRef.current = path;
+    setActivePath(path);
+    setCursor({ line: 1, column: 1 });
+  };
+
+  const readFileAsDataUrl = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(reader.error ?? new Error('read failed'));
+      reader.readAsDataURL(file);
+    });
+
+  /** 桌面端原生拖入：项目内文件按普通方式打开，项目外文件直接读写源文件 */
+  const openDroppedNativePaths = async (paths: string[]) => {
+    const list = paths.filter(Boolean).slice(0, MAX_DROPPED_FILES);
+    for (const path of list) {
+      try {
+        const stat = await webIdeStat(path);
+        if (stat.isDir) {
+          toast.error(t('WebIde-Temp-Dir-Unsupported'));
+          continue;
+        }
+        if (isSameOrInside(path, root)) {
+          await openFile({
+            name: baseName(path),
+            path,
+            isDir: false,
+            mtime: stat.mtime,
+          });
+          continue;
+        }
+        if (isImagePath(path)) {
+          openDroppedImageTab(path, baseName(path));
+          continue;
+        }
+        const content = await webIdeRead(path);
+        openDroppedTextTab(path, baseName(path), content);
+      } catch (error) {
+        toast.error(`${t('WebIde-Temp-Read-Failed')}: ${String(error)}`);
+      }
+    }
+  };
+
+  /** 浏览器预览拖入：File 对象没有磁盘路径，只能内存编辑（virtual，不写盘） */
+  const openDroppedBrowserFiles = async (files: File[]) => {
+    for (const file of files.slice(0, MAX_DROPPED_FILES)) {
+      try {
+        const name = file.name || 'dropped.txt';
+        const token = `${Date.now().toString(36)}-${(dropSeqRef.current += 1).toString(36)}`;
+        const path = buildDroppedTempPath(name, token);
+        const imageLike =
+          isImagePath(name) || (file.type || '').startsWith('image/');
+        if (imageLike) {
+          if (file.size > DROPPED_IMAGE_LIMIT) {
+            toast.error(t('WebIde-Temp-Too-Large'));
+            continue;
+          }
+          const dataUrl = await readFileAsDataUrl(file);
+          openDroppedImageTab(path, name, dataUrl);
+          continue;
+        }
+        if (file.size > DROPPED_TEXT_LIMIT) {
+          toast.error(t('WebIde-Temp-Too-Large'));
+          continue;
+        }
+        const content = await file.text();
+        if (looksBinaryText(content)) {
+          toast.error(t('WebIde-Temp-Binary'));
+          continue;
+        }
+        openDroppedTextTab(path, name, content, file.type, true);
+      } catch (error) {
+        toast.error(`${t('WebIde-Temp-Read-Failed')}: ${String(error)}`);
+      }
+    }
+  };
+
+  // 原生拖放事件监听（Tauri）：通过 ref 调最新一版打开逻辑
+  const openDroppedPathsRef = useRef(openDroppedNativePaths);
+  openDroppedPathsRef.current = openDroppedNativePaths;
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      try {
+        const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+        const off = await getCurrentWebview().onDragDropEvent((event) => {
+          if (!alive) return;
+          const payload = event.payload;
+          if (payload.type === 'enter') {
+            setDropActive(true);
+          } else if (payload.type === 'over') {
+            setDropActive((previous) => (previous ? previous : true));
+          } else if (payload.type === 'leave') {
+            setDropActive(false);
+          } else if (payload.type === 'drop') {
+            setDropActive(false);
+            if (payload.paths.length) {
+              void openDroppedPathsRef.current(payload.paths);
+            }
+          }
+        });
+        if (alive) unlisten = off;
+        else off();
+      } catch {
+        // 原生拖放不可用时不影响编辑器其余功能
+      }
+    })();
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  // 浏览器预览的 HTML5 拖放兜底：只认外部文件，不干扰 IDE 内部标签 / 文件树拖动
+  const handleExternalDragEnter = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (isTauriRuntime() || !dataTransferHasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dropDepthRef.current += 1;
+    setDropActive(true);
+  };
+
+  const handleExternalDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (isTauriRuntime() || !dataTransferHasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleExternalDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (isTauriRuntime() || !dataTransferHasFiles(event.dataTransfer)) return;
+    dropDepthRef.current = Math.max(0, dropDepthRef.current - 1);
+    if (dropDepthRef.current === 0) setDropActive(false);
+  };
+
+  const handleExternalDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (isTauriRuntime() || !dataTransferHasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dropDepthRef.current = 0;
+    setDropActive(false);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length) void openDroppedBrowserFiles(files);
   };
 
   // 当前激活文件的文本：防抖同步，供预览 / 大纲 / 面包屑使用
@@ -4369,7 +4626,8 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   // 会话与最近文件落盘：标签页 / 激活文件 / 展开目录变化时保存
   useEffect(() => {
     if (!sessionRestoredRef.current) return;
-    const paths = tabs.map((tab) => tab.path);
+    // 外部拖入的文件不进入会话恢复：重新打开项目时只恢复项目内标签
+    const paths = tabs.filter((tab) => !tab.external).map((tab) => tab.path);
     writeSession(root, {
       tabs: paths,
       active: activePath && paths.includes(activePath) ? activePath : null,
@@ -4378,7 +4636,11 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   }, [tabs, activePath, expanded, sessionTick, root]);
 
   useEffect(() => {
-    if (activePath && sessionRestoredRef.current) {
+    if (
+      activePath &&
+      sessionRestoredRef.current &&
+      !externalPathsRef.current.has(activePath)
+    ) {
       pushRecentFile(root, activePath);
     }
   }, [activePath, root]);
@@ -4421,7 +4683,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
 
   const revealActive = async () => {
     const path = activeRef.current;
-    if (!path) return;
+    if (!path || externalPathsRef.current.has(path)) return;
     closeMenu();
     if (filter) {
       setFilter('');
@@ -5373,7 +5635,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     const dirs = Object.keys(tree);
     await Promise.all(dirs.map((dir) => loadDir(dir, undefined, true)));
     for (const tab of tabsRef.current) {
-      if (!tab.dirty) await reloadModelFromDisk(tab.path);
+      if (!tab.dirty && !virtualPathsRef.current.has(tab.path)) {
+        await reloadModelFromDisk(tab.path);
+      }
     }
   };
 
@@ -6803,7 +7067,22 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       onWheelCapture={hideIconTip}
       onScrollCapture={hideIconTip}
       onKeyDownCapture={hideIconTip}
+      onDragEnterCapture={handleExternalDragEnter}
+      onDragOverCapture={handleExternalDragOver}
+      onDragLeaveCapture={handleExternalDragLeave}
+      onDropCapture={handleExternalDrop}
     >
+      {dropActive && (
+        <div className='nvmd-ide-drop-overlay' aria-hidden='true'>
+          <div className='nvmd-ide-drop-card'>
+            <span className='nvmd-ide-drop-icon'>
+              <ArrowDownToLine aria-hidden='true' />
+            </span>
+            <strong>{t('WebIde-Drop-Title')}</strong>
+            <span className='nvmd-ide-drop-hint'>{t('WebIde-Drop-Hint')}</span>
+          </div>
+        </div>
+      )}
       <div className='nvmd-ide-body'>
         <nav className='nvmd-ide-rail' aria-label={t('WebIde-Activity')}>
           {/* 窗口过矮时仅上方菜单项滚动，「设置」固定在底部始终可点 */}
@@ -6864,7 +7143,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                     className='nvmd-ide-icon-btn'
                     title={t('WebIde-Reveal-Active')}
                     aria-label={t('WebIde-Reveal-Active')}
-                    disabled={!activeTab}
+                    disabled={!activeTab || activeTab.external}
                     onClick={() => void revealActive()}
                   >
                     <LocateFixed aria-hidden='true' />
@@ -8205,6 +8484,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                         className={cn(
                           'nvmd-ide-tab',
                           active && 'is-active',
+                          tab.external && 'is-external',
                           tabDrag?.path === tab.path && 'is-dragging',
                           tabDrag?.over === tab.path &&
                             (tabDrag.side === 'before'
@@ -8235,12 +8515,25 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                           role='tab'
                           aria-selected={active}
                           className='nvmd-ide-tab-main'
-                          title={tab.path}
+                          title={
+                            tab.external
+                              ? `${
+                                  virtualPathsRef.current.has(tab.path)
+                                    ? t('WebIde-Temp-Browser-Tooltip')
+                                    : t('WebIde-Temp-Tooltip')
+                                } · ${tab.path}`
+                              : tab.path
+                          }
                           draggable={false}
                           onClick={() => setActivePath(tab.path)}
                         >
                           <FileTypeIcon name={tab.name} />
                           <span className='nvmd-ide-tab-name'>{tab.name}</span>
+                          {tab.external && (
+                            <span className='nvmd-ide-tab-external'>
+                              {t('WebIde-Temp-Badge')}
+                            </span>
+                          )}
                           {tab.dirty && (
                             <span
                               className='nvmd-ide-tab-dot'
@@ -8448,6 +8741,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
                       key={activeTab.path}
                       path={activeTab.path}
                       name={activeTab.name}
+                      src={externalImageSrcRef.current.get(activeTab.path)}
                     />
                   )}
                   {!activeTab && (
