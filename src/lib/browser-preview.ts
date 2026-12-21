@@ -133,17 +133,41 @@ type BridgeResult =
   | { online: true; ok: true; data: unknown }
   | { online: true; ok: false; error: string };
 
-/** 把命令交给桌面端窗口执行；桌面端没跑（503/断连）返回 online:false */
+/** 带超时的 fetch：桌面端卡住时别把浏览器首页一起拖成白屏 */
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/**
+ * 把命令交给桌面端窗口执行；桌面端没跑（503/断连）或超时返回 online:false。
+ * timeoutMs > 0 时生效（只用于启动等不能久等的命令，长任务不设超时）。
+ */
 async function bridgeInvoke(
   command: string,
   payload: unknown,
+  timeoutMs = 0,
 ): Promise<BridgeResult> {
   try {
-    const response = await fetch('/__nvmd__/invoke', {
+    const init: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ command, payload: payload ?? null }),
-    });
+    };
+    // 不设超时的命令（下载/安装等长任务）保持原样，避免误杀
+    const response =
+      timeoutMs > 0
+        ? await fetchWithTimeout('/__nvmd__/invoke', init, timeoutMs)
+        : await fetch('/__nvmd__/invoke', init);
     if (!response.ok) return { online: false };
     const body = (await response.json()) as {
       ok?: boolean;
@@ -181,9 +205,11 @@ async function fetchLive(
   }
   const query = search.toString();
   const suffix = query ? `?${query}` : '';
-  const response = await fetch(`/__nvmd__/${command}${suffix}`, {
-    cache: 'no-store',
-  });
+  const response = await fetchWithTimeout(
+    `/__nvmd__/${command}${suffix}`,
+    { cache: 'no-store' },
+    1000,
+  );
   if (!response.ok) return undefined;
   return response.json() as Promise<unknown>;
 }
@@ -280,7 +306,11 @@ export async function installBrowserPreview() {
   // 渲染前先取桌面端快照落盘，主题页选中的配置才和软件里一致
   let prefsReady = false;
   try {
-    const response = await fetch('/__nvmd__/prefs', { cache: 'no-store' });
+    const response = await fetchWithTimeout(
+      '/__nvmd__/prefs',
+      { cache: 'no-store' },
+      1000,
+    );
     if (response.ok) {
       const body = (await response.json()) as {
         ready?: boolean;
@@ -401,7 +431,11 @@ export async function installBrowserPreview() {
         throw result.error;
       }
 
-      const result = await bridgeInvoke(command, payload);
+      const result = await bridgeInvoke(
+        command,
+        payload,
+        command === 'read_settings' ? 1200 : 0,
+      );
       if (result.online) {
         if (result.ok) return result.data;
         // 跟 Tauri invoke 一样以字符串 reject，页面 toast 原样显示后端报错

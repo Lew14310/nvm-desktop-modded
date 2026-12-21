@@ -1627,8 +1627,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   reviewProblemsRef.current = reviewProblems;
   const reviewRootRef = useRef<string | null>(null);
   const reviewDirtyRef = useRef(false);
-  // 已完成扫描的 root|reviewTick：切回窗口不必重复全量扫描
-  const reviewDoneRef = useRef('');
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewTick, setReviewTick] = useState(0);
@@ -1683,10 +1681,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [pluginPrefs, setPluginPrefs] =
     useState<IdePluginPrefs>(readPluginPrefs);
-  // 当前窗口是否在前台（聚焦且可见）：后台开发窗口不跑 LSP / 全项目审查，避免多开时越开越卡
-  const [windowActive, setWindowActive] = useState(
-    () => document.visibilityState !== 'hidden' && document.hasFocus(),
-  );
   const [pluginFilter, setPluginFilter] = useState('');
   const [commitDialog, setCommitDialog] = useState<CommitDialogState | null>(
     null,
@@ -2323,14 +2317,12 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
   }, []);
 
-  // 接入 LSP（typescript-language-server）：只在窗口处于前台时启动；
-  // 切到别的开发窗口 0.8s 后自动断开，避免多开时多个 tsserver 一起抢 CPU
+  // 接入 LSP（typescript-language-server）：编辑器挂载完成后立即启动，不再人为延迟
   useEffect(() => {
     if (!pluginPrefs.lsp) {
       void disconnectIdeLsp();
       return;
     }
-    if (!windowActive) return;
     const monaco = setupMonaco();
     let cancelled = false;
     let raf = 0;
@@ -2347,25 +2339,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
+      void disconnectIdeLsp();
     };
-  }, [root, pluginPrefs.lsp, windowActive]);
-
-  // 失焦 / 隐藏时缓一秒再断开语言服务（短暂切窗回来不用重启）
-  useEffect(() => {
-    if (windowActive || !pluginPrefs.lsp) return;
-    const timer = window.setTimeout(() => {
-      void disconnectIdeLsp();
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [windowActive, pluginPrefs.lsp]);
-
-  // 页面卸载（关闭窗口 / 刷新）时兜底断开
-  useEffect(
-    () => () => {
-      void disconnectIdeLsp();
-    },
-    [],
-  );
+  }, [root, pluginPrefs.lsp]);
 
   // 其余内置能力切换：注销 / 重新注册对应的 Monaco 提供器
   useEffect(() => {
@@ -4449,7 +4425,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     if (!pluginPrefs.eslint) {
       reviewRootRef.current = root;
       reviewDirtyRef.current = false;
-      reviewDoneRef.current = '';
       reviewProblemsRef.current = [];
       setReviewProblems([]);
       setReviewLoading(false);
@@ -4459,20 +4434,9 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     }
     if (reviewRootRef.current !== root) {
       reviewRootRef.current = root;
-      reviewDoneRef.current = '';
       reviewProblemsRef.current = [];
       setReviewProblems([]);
       refreshProblems();
-    }
-    const scanKey = `${root}|${reviewTick}`;
-    if (reviewDoneRef.current === scanKey) {
-      setReviewLoading(false);
-      return;
-    }
-    // 后台窗口不扫全项目：多开时每个窗口都读 800 个文件跑审查会把 CPU 吃满，切回前台再补扫
-    if (!windowActive) {
-      setReviewLoading(false);
-      return;
     }
     reviewDirtyRef.current = false;
     setReviewLoading(true);
@@ -4520,7 +4484,6 @@ export function WebIdeWorkspace({ root }: { root: string }) {
           if (!alive) return;
           const sorted = sortIdeProblems(next);
           reviewProblemsRef.current = sorted;
-          reviewDoneRef.current = scanKey;
           setReviewProblems(sorted);
           refreshProblems();
         } catch (error) {
@@ -4534,7 +4497,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [root, pluginPrefs.eslint, windowActive, reviewTick, refreshProblems]);
+  }, [root, pluginPrefs.eslint, reviewTick, refreshProblems]);
 
   // 文件操作标脏后，进入问题面板时重新扫描（已在面板时 invalidate 会直接触发）
   useEffect(() => {
@@ -5284,26 +5247,21 @@ export function WebIdeWorkspace({ root }: { root: string }) {
   // 窗口失焦 / 隐藏时挂 is-idle：暂停全部 CSS 动画，多个开发窗口不会一起空转烧 CPU
   useEffect(() => {
     const rootEl = document.querySelector('.nvmd-ide-root');
+    if (!rootEl) return;
     const sync = () => {
-      const active =
-        document.visibilityState !== 'hidden' && document.hasFocus();
-      setWindowActive(active);
-      rootEl?.classList.toggle('is-idle', !active);
+      const idle =
+        document.visibilityState === 'hidden' || !document.hasFocus();
+      rootEl.classList.toggle('is-idle', idle);
     };
     sync();
     window.addEventListener('focus', sync);
     window.addEventListener('blur', sync);
-    // 初次挂载时焦点事件可能早于监听注册：点一下/按一下键再兜底校准一次
-    window.addEventListener('pointerdown', sync);
-    window.addEventListener('keydown', sync);
     document.addEventListener('visibilitychange', sync);
     return () => {
       window.removeEventListener('focus', sync);
       window.removeEventListener('blur', sync);
-      window.removeEventListener('pointerdown', sync);
-      window.removeEventListener('keydown', sync);
       document.removeEventListener('visibilitychange', sync);
-      rootEl?.classList.remove('is-idle');
+      rootEl.classList.remove('is-idle');
     };
   }, []);
 

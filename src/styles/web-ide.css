@@ -91,11 +91,10 @@
   --ide-flow-play: running;
 }
 
-/* 窗口失焦 / 隐藏时暂停循环动画（流光、呼吸、扫光等），避免多个开发窗口后台空转。
-   入场动画期间（is-enter）不暂停：opacity:0 的入场首帧被暂停会让主区域一直透明成白屏 */
-.nvmd-ide-root.is-idle:not(.is-enter) *,
-.nvmd-ide-root.is-idle:not(.is-enter) *::before,
-.nvmd-ide-root.is-idle:not(.is-enter) *::after {
+/* 窗口失焦 / 隐藏时暂停所有动画（流光、呼吸、扫光等），避免多个开发窗口后台空转 */
+.nvmd-ide-root.is-idle *,
+.nvmd-ide-root.is-idle *::before,
+.nvmd-ide-root.is-idle *::after {
   animation-play-state: paused !important;
 }
 
