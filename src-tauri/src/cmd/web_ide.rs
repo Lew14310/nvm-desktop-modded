@@ -71,7 +71,7 @@ fn mtime_ms(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_list(dir: String, show_ignored: Option<bool>) -> CmdResult<Vec<IdeEntry>> {
     let show_ignored = show_ignored.unwrap_or(false);
     let mut entries = Vec::new();
@@ -108,7 +108,7 @@ pub fn web_ide_list(dir: String, show_ignored: Option<bool>) -> CmdResult<Vec<Id
     Ok(entries)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_read(path: String) -> CmdResult<String> {
     let file = Path::new(&path);
     let meta = fs::metadata(file).stringify_err()?;
@@ -126,7 +126,7 @@ pub fn web_ide_read(path: String) -> CmdResult<String> {
     String::from_utf8(bytes).map_err(|_| "file is not valid UTF-8 text".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_read_asset(path: String) -> CmdResult<String> {
     let file = Path::new(&path);
     let meta = fs::metadata(file).stringify_err()?;
@@ -140,13 +140,13 @@ pub fn web_ide_read_asset(path: String) -> CmdResult<String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_write(path: String, content: String) -> CmdResult<()> {
     fs::write(path, content).stringify_err()
 }
 
 /// 新建文本文件：已存在时报错不覆盖；名称里带子目录（如 `.devcontainer/devcontainer.json`）时自动建父目录
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_create(path: String, content: String) -> CmdResult<()> {
     let file = Path::new(&path);
     if file.symlink_metadata().is_ok() {
@@ -169,7 +169,7 @@ pub fn web_ide_create(path: String, content: String) -> CmdResult<()> {
 }
 
 /// 新建目录（可一次建多层）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_mkdir(path: String) -> CmdResult<()> {
     let dir = Path::new(&path);
     if dir.symlink_metadata().is_ok() {
@@ -179,7 +179,7 @@ pub fn web_ide_mkdir(path: String) -> CmdResult<()> {
 }
 
 /// 重命名 / 移动文件或目录：目标已存在时报错不覆盖
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_rename(from: String, to: String) -> CmdResult<()> {
     let source = Path::new(&from);
     let target = Path::new(&to);
@@ -306,7 +306,7 @@ fn cleanup_trash(root: &Path) {
 }
 
 /// 删除文件或目录：移入网页 IDE 的回收站并返回 token，可配合 web_ide_restore 撤销
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_delete(path: String) -> CmdResult<String> {
     let target = Path::new(&path);
     fs::symlink_metadata(target).stringify_err()?;
@@ -339,7 +339,7 @@ pub fn web_ide_delete(path: String) -> CmdResult<String> {
 }
 
 /// 从回收站恢复到原路径（原位置已被占用时报错不覆盖）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_restore(token: String) -> CmdResult<String> {
     if !safe_token(&token) {
         return Err("invalid token".into());
@@ -364,7 +364,7 @@ pub fn web_ide_restore(token: String) -> CmdResult<String> {
 }
 
 /// 彻底清除回收站里的某一条（不影响原路径）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_purge(token: String) -> CmdResult<()> {
     if !safe_token(&token) {
         return Ok(());
@@ -401,7 +401,7 @@ fn unique_dest(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// 复制文件或目录到目标目录：同名已存在时自动加 ` (2)` 之类的后缀，不覆盖；返回实际落盘路径
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_copy(from: String, to_dir: String, new_name: Option<String>) -> CmdResult<String> {
     let source = Path::new(&from);
     let source_meta = fs::symlink_metadata(source).stringify_err()?;
@@ -453,7 +453,7 @@ pub struct IdeStat {
     pub mtime: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_stat(path: String) -> CmdResult<IdeStat> {
     let target = Path::new(&path);
     let meta = fs::metadata(target).stringify_err()?;
@@ -655,7 +655,7 @@ fn search_walk(
 }
 
 /// 按文件名（以及可选的文件内容）在工作区里递归搜索，跳过依赖与构建产物目录
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_search(
     root: String,
     query: String,
@@ -839,7 +839,7 @@ fn todo_walk(dir: &Path, hits: &mut Vec<IdeSearchHit>, visited: &mut usize) {
 }
 
 /// 扫描工作区里的 TODO / FIXME / HACK / NOTE / XXX 注释行，按文件顺序返回命中
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_todos(root: String) -> CmdResult<Vec<IdeSearchHit>> {
     let root_path = Path::new(&root);
     if !root_path.is_dir() {
@@ -923,7 +923,13 @@ fn review_walk(dir: &Path, files: &mut Vec<IdeReviewFile>, visited: &mut usize) 
 
 /// 列出工作区里需要自动审查的前端源码文件（跳过依赖 / 构建目录与超大文件）
 #[tauri::command]
-pub fn web_ide_review_files(root: String) -> CmdResult<Vec<IdeReviewFile>> {
+pub async fn web_ide_review_files(root: String) -> CmdResult<Vec<IdeReviewFile>> {
+    tauri::async_runtime::spawn_blocking(move || review_files_sync(root))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn review_files_sync(root: String) -> CmdResult<Vec<IdeReviewFile>> {
     let root_path = Path::new(&root);
     if !root_path.is_dir() {
         return Err("root is not a folder".into());
@@ -1002,7 +1008,13 @@ fn git_status_letter(x: char, y: char) -> Option<char> {
 
 /// 项目根目录的 Git 变更清单（`git status --porcelain -z -uall`）；不是仓库就返回 available=false
 #[tauri::command]
-pub fn web_ide_git_status(root: String) -> CmdResult<IdeGitStatus> {
+pub async fn web_ide_git_status(root: String) -> CmdResult<IdeGitStatus> {
+    tauri::async_runtime::spawn_blocking(move || git_status_sync(root))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn git_status_sync(root: String) -> CmdResult<IdeGitStatus> {
     let empty = IdeGitStatus {
         available: false,
         branch: String::new(),
@@ -1161,7 +1173,7 @@ pub struct IdeGitCommitResult {
 /// 提交勾选的文件：只把选中路径 `git add` 并随本次提交写进索引/提交
 /// （其余已暂存内容不会被一起带上，语义同 `git commit -- <paths>`）；
 /// `amend` 修正上一次提交，`push` 提交成功后接着 `git push`（推送失败不算提交失败，放在 pushError 里返回）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_commit(
     root: String,
     message: String,
@@ -1216,7 +1228,7 @@ pub fn web_ide_git_commit(
 }
 
 /// 单个文件的工作区差异（相对 HEAD，已暂存 + 未暂存的修改合在一起；未跟踪文件按整份新增展示）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_diff(root: String, path: String) -> CmdResult<String> {
     let rel = rel_in_root(&root, &path)?;
     let output = git_command(&root, &["diff", "HEAD", "--", &rel])
@@ -1250,7 +1262,7 @@ pub struct IdeGitCommitFile {
 }
 
 /// 某次提交改动的文件清单（相对仓库根路径）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_commit_files(root: String, hash: String) -> CmdResult<Vec<IdeGitCommitFile>> {
     let safe_hash = hash.trim();
     if safe_hash.is_empty() || safe_hash.starts_with('-') {
@@ -1296,7 +1308,7 @@ pub struct IdeGitFileVersions {
 }
 
 /// 某次提交里单个文件改动前后的内容（用于并排 diff；新增时 old 为空，删除时 new 为空）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_commit_file(
     root: String,
     hash: String,
@@ -1321,7 +1333,7 @@ pub fn web_ide_git_commit_file(
 }
 
 /// 丢弃选中文件的未提交更改：未跟踪文件直接删除；已暂存的新文件取消暂存并删除；其余还原到 HEAD
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_discard(root: String, paths: Vec<String>) -> CmdResult<()> {
     let mut rels = Vec::new();
     for path in &paths {
@@ -1402,7 +1414,7 @@ pub struct IdeGitCommit {
 }
 
 /// 提交历史（`path` 给定时只看该文件的历史）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_log(
     root: String,
     limit: Option<u32>,
@@ -1467,7 +1479,7 @@ pub struct IdeGitGraphCommit {
 }
 
 /// 全部分支的提交图谱（拓扑顺序，带父提交与分支/标签装饰）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_graph(root: String, limit: Option<u32>) -> CmdResult<Vec<IdeGitGraphCommit>> {
     let max = limit.unwrap_or(80).clamp(1, 300).to_string();
     let args = [
@@ -1521,7 +1533,7 @@ pub fn web_ide_git_graph(root: String, limit: Option<u32>) -> CmdResult<Vec<IdeG
 }
 
 /// 将补丁（区块级 diff）应用到仓库：cached=true 只改暂存区，reverse=true 反向应用（放弃修改）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_apply_patch(
     root: String,
     patch: String,
@@ -1647,7 +1659,7 @@ pub async fn web_ide_script_run(root: String, name: String) -> CmdResult<IdeScri
 }
 
 /// 结束任务面板里正在运行的脚本
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_script_stop(root: String, name: String) -> CmdResult<()> {
     let key = format!("{root}\0{}", name.trim());
     let pid = RUNNING_SCRIPTS
@@ -1673,7 +1685,7 @@ pub fn web_ide_script_stop(root: String, name: String) -> CmdResult<()> {
 }
 
 /// 结束监听指定端口的进程（端口面板一键释放）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_kill_port(port: u16) -> CmdResult<String> {
     if port < 1024 {
         return Err("refusing to kill privileged port".into());
@@ -1744,7 +1756,7 @@ pub struct IdeGitBlameLine {
 }
 
 /// 按行读取 git blame（工作区文件当前状态）。未跟踪 / 无提交返回空列表，不当作错误。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_blame(root: String, path: String) -> CmdResult<Vec<IdeGitBlameLine>> {
     let rel = rel_in_root(&root, &path)?;
     let output = git_command(&root, &["blame", "--line-porcelain", "--", &rel])
@@ -1833,7 +1845,7 @@ pub struct IdeGitBranches {
     pub branches: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_branches(root: String) -> CmdResult<IdeGitBranches> {
     let current = git_command(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
         .output()
@@ -1873,13 +1885,13 @@ fn validate_branch_name(name: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_checkout(root: String, branch: String) -> CmdResult<()> {
     let branch = validate_branch_name(&branch)?;
     git_run_ok(&root, &["checkout", &branch]).map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_branch_create(
     root: String,
     name: String,
@@ -1893,12 +1905,12 @@ pub fn web_ide_git_branch_create(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_push(root: String) -> CmdResult<String> {
     git_network(&root, &["push"])
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_pull(root: String) -> CmdResult<String> {
     git_network(&root, &["pull", "--no-edit"])
 }
@@ -1947,7 +1959,7 @@ fn git_first_line(text: &str) -> String {
 
 /// 提交前检查远端更新：先 fetch，再比对「本地改动文件」与「远端新提交涉及的文件」，
 /// 两者的交集就是可能冲突的文件；顺带给出领先 / 落后提交数
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_git_check_conflicts(root: String) -> CmdResult<IdeGitConflictCheck> {
     let blank = |branch: String| IdeGitConflictCheck {
         available: true,
@@ -2411,7 +2423,7 @@ pub async fn web_ide_lsp_stop(id: String) -> CmdResult<()> {
 }
 
 /// 页面刷新/关闭时兜底终止所有语言服务会话
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_lsp_stop_all() {
     let sessions: Vec<LspSession> = LSP_SESSIONS
         .lock()
@@ -2425,7 +2437,7 @@ pub fn web_ide_lsp_stop_all() {
 }
 
 /// 在系统文件管理器中显示（macOS 访达里选中、Windows 资源管理器选中）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_reveal(path: String) -> CmdResult<()> {
     let target = Path::new(&path);
     if target.symlink_metadata().is_err() {
@@ -2461,7 +2473,7 @@ pub fn web_ide_reveal(path: String) -> CmdResult<()> {
 }
 
 /// 在系统终端里打开某个目录
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_open_terminal(dir: String) -> CmdResult<()> {
     crate::core::project::open_terminal(dir, None).stringify_err()
 }
@@ -2490,7 +2502,7 @@ pub struct IdeTypeFile {
 }
 
 /// 列出项目 package.json 里 dependencies 声明的包（devDependencies 不读，太大且用不上）
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_packages(root: String) -> CmdResult<Vec<IdePackage>> {
     let root_path = Path::new(&root);
     let manifest = root_path.join("package.json");
@@ -2585,7 +2597,7 @@ fn resolve_relative(current_rel: &str, spec: &str) -> Option<String> {
 
 /// 以入口声明文件为起点做闭包遍历：只收集真正被引用的 `.d.ts`，
 /// 避免把同包里无用的副本（如 element-plus 的 lib/ 与 es/ 各一份）也塞进 worker。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_ide_package_types(dir: String, types: String) -> CmdResult<Vec<IdeTypeFile>> {
     let root = Path::new(&dir);
     let mut files: Vec<IdeTypeFile> = Vec::new();

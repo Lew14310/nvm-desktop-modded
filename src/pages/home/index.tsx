@@ -355,6 +355,8 @@ const Home: React.FC = () => {
   }, [focusSearch, isWebIde]);
 
   useEffect(() => {
+    // 开发窗口不渲染首页启动器，不用拉常用软件与侧栏计数
+    if (isWebIde) return;
     const prime = window.setTimeout(() => {
       void refreshFavorites();
       void refreshCounts();
@@ -386,7 +388,7 @@ const Home: React.FC = () => {
       off?.();
       window.removeEventListener('focus', onFocus);
     };
-  }, [refreshFavorites, refreshCounts, focusSearch]);
+  }, [refreshFavorites, refreshCounts, focusSearch, isWebIde]);
 
   // 面板 / 卡片透明度与模糊度：主题页调整后写入 CSS 变量
   useEffect(() => {
@@ -635,7 +637,7 @@ const Home: React.FC = () => {
         </section>
       </div>
 
-      <Snow />
+      {!isWebIde && <Snow />}
       {/* 引导常驻挂载：首次启动自动弹，「提示」页点重播也靠它；网页 IDE 是独立页面不弹 */}
       {!isWebIde && <Onboarding />}
     </div>

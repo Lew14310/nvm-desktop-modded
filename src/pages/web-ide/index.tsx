@@ -130,6 +130,23 @@ export const Component: React.FC = () => {
     };
   }, [wanted]);
 
+  // 入场动画只放行到工作区出现后 1.4 秒：窗口还没拿到焦点时不被 is-idle 暂停，避免主区域停在透明帧
+  useEffect(() => {
+    const rootEl = document.querySelector('.nvmd-ide-root');
+    if (!rootEl) return;
+    rootEl.classList.add('is-enter');
+    if (state.status !== 'ready') {
+      return () => rootEl.classList.remove('is-enter');
+    }
+    const timer = window.setTimeout(() => {
+      rootEl.classList.remove('is-enter');
+    }, 1400);
+    return () => {
+      window.clearTimeout(timer);
+      rootEl.classList.remove('is-enter');
+    };
+  }, [state.status]);
+
   const style = {
     '--nvmd-ide-bottom': `${dockOverlayInset(collapsed, termHeight)}px`,
   } as CSSProperties;
