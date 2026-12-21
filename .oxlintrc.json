@@ -10,7 +10,12 @@
     "shared-node-browser": true
   },
   "globals": {},
-  "ignorePatterns": ["node_modules/**", "src-tauri/**", "scripts/**"],
+  "ignorePatterns": [
+    "node_modules/**",
+    "src-tauri/**",
+    "scripts/**",
+    "src/lib/vendor/**"
+  ],
   "rules": {
     "constructor-super": "error",
     "for-direction": "error",

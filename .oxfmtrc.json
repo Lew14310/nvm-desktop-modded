@@ -21,6 +21,7 @@
     "dist-ssr",
     "node_modules",
     "src-tauri",
+    "src/lib/vendor",
     "public",
     "*.local",
     ".vscode/*",

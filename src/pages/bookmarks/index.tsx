@@ -42,6 +42,7 @@ import {
   bookmarkUpsert,
 } from '@/services/cmds';
 
+import { BookmarkCalendar } from './calendar-popover';
 import { BookmarkEditor } from './editor-dialog';
 import { EngineDialog } from './engine-dialog';
 import {
@@ -731,20 +732,6 @@ export const Component: React.FC = () => {
                     <span className='rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground'>
                       {items.length}
                     </span>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='icon-sm'
-                      className='size-6 rounded-full text-muted-foreground'
-                      title={t('Bookmark-Add')}
-                      aria-label={t('Bookmark-Add')}
-                      onClick={() => {
-                        setEditing(null);
-                        setEditorOpen(true);
-                      }}
-                    >
-                      <Plus className='size-3.5' aria-hidden='true' />
-                    </Button>
                   </div>
                   <div className='flex shrink-0 items-center gap-1'>
                     {/* 文件夹 / 平铺切换 */}
@@ -896,49 +883,54 @@ export const Component: React.FC = () => {
           dockHover && 'is-over',
         )}
       >
-        <div
-          ref={dockRef}
-          className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 items-center justify-center gap-2 overflow-x-auto px-5 pt-3 pb-3 sm:px-6'
-        >
-          {pinned.length ? (
-            pinned.map((item) => (
-              <button
-                key={item.id}
-                type='button'
-                draggable
-                data-pin-id={item.id}
-                title={item.title || item.url}
-                onClick={() => void launch(item.url)}
-                onDragStart={(event) => startDrag(event, item.id, true)}
-                onDragEnd={() => void endDockDrag()}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  dockDroppedRef.current = true;
-                  void dropOnDockItem(item.id);
-                }}
-                className={cn(
-                  'grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl',
-                  'bg-card ring-1 ring-border/50 shadow-xs transition-transform hover:-translate-y-0.5',
-                  'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-                  dragId === item.id && 'opacity-40',
-                )}
-              >
-                <span
+        <div className='flex items-center gap-1 px-3 sm:px-4'>
+          <div className='shrink-0'>
+            <BookmarkCalendar />
+          </div>
+          <div
+            ref={dockRef}
+            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 pt-3 pb-3'
+          >
+            {pinned.length ? (
+              pinned.map((item) => (
+                <button
+                  key={item.id}
+                  type='button'
+                  draggable
+                  data-pin-id={item.id}
+                  title={item.title || item.url}
+                  onClick={() => void launch(item.url)}
+                  onDragStart={(event) => startDrag(event, item.id, true)}
+                  onDragEnd={() => void endDockDrag()}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    dockDroppedRef.current = true;
+                    void dropOnDockItem(item.id);
+                  }}
                   className={cn(
-                    'grid place-items-center overflow-hidden',
-                    item.iconType === 'color' ? 'size-full' : 'size-7',
+                    'grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl',
+                    'bg-card ring-1 ring-border/50 shadow-xs transition-transform hover:-translate-y-0.5',
+                    'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+                    dragId === item.id && 'opacity-40',
                   )}
                 >
-                  <BookmarkGlyph item={item} />
-                </span>
-              </button>
-            ))
-          ) : (
-            <span className='px-1 text-[11px] text-muted-foreground'>
-              {t('Bookmark-Dock-Empty')}
-            </span>
-          )}
+                  <span
+                    className={cn(
+                      'grid place-items-center overflow-hidden',
+                      item.iconType === 'color' ? 'size-full' : 'size-7',
+                    )}
+                  >
+                    <BookmarkGlyph item={item} />
+                  </span>
+                </button>
+              ))
+            ) : (
+              <span className='px-1 text-[11px] text-muted-foreground'>
+                {t('Bookmark-Dock-Empty')}
+              </span>
+            )}
+          </div>
         </div>
       </footer>
 
