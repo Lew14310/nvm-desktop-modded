@@ -266,12 +266,17 @@ const CalendarPanel: React.FC = () => {
               >
                 {cell.cellText}
               </span>
-              {isRest && (
+              {isToday && (
+                <span className='nvmd-cal-mark is-today-mark'>
+                  {t('Calendar-Today-Mark')}
+                </span>
+              )}
+              {isRest && !isToday && (
                 <span className='nvmd-cal-mark is-rest'>
                   {t('Calendar-Rest')}
                 </span>
               )}
-              {isWork && (
+              {isWork && !isToday && (
                 <span className='nvmd-cal-mark is-work'>
                   {t('Calendar-Work')}
                 </span>

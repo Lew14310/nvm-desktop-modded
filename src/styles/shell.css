@@ -3317,6 +3317,11 @@ html[data-theme='dark'] .nvmd-node-chip {
   color: #fff;
 }
 
+.nvmd-cal-mark.is-today-mark {
+  background: var(--nv-accent);
+  color: var(--nv-accent-contrast);
+}
+
 .nvmd-cal-mark.is-work {
   background: var(--ink-3);
   color: var(--card);
