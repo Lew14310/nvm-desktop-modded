@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.0';
+export const VERSION = 'v4.0.1';
 
 export const copy = {
   zh: {
@@ -135,6 +135,36 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.1',
+          date: '2026-12-21',
+          summary:
+            '修复 IDE 多开项目时的卡顿与白屏，新增书签页万年历与外部文件拖入编辑，并限制同时最多打开两个开发窗口。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '书签页固定项左侧新增日历入口：弹窗万年历展示农历、节气、传统节日、法定假期与调休、宜忌、干支生肖与下一大节倒计时，纯本地计算无需联网',
+                '支持将外部文件直接拖入 IDE：自动识别语言并在编辑器中打开，保存直接写回源文件，图片可直接预览',
+                '自定义插件支持 @ 等符号前缀补全；插件示例说明改为弹窗并补充字段说明',
+                '同时打开的独立开发窗口最多 2 个，超出时提示先关闭一个',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复补全候选重复出现：补全提供器增加全局槽位登记，热更新后自动注销旧实例',
+                '修复闭合引号后的属性位置补全丢失',
+                '修复窗口较窄时状态栏文字换行：按宽度逐级隐藏次要信息，保持单行',
+                '优化多开项目卡顿与白屏：阻塞命令改走独立阻塞线程，全项目审查与 Git 状态不再阻塞主线程，浏览器预览桥请求增加超时兜底',
+              ],
+            },
+            {
+              tag: '调整',
+              items: ['移除底部任务面板，项目打开时隐藏终端左侧运行脚本列表'],
+            },
+          ],
+        },
         {
           version: 'v4.0.0',
           date: '2026-12-19',
@@ -1018,6 +1048,38 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.1',
+          date: '2026-12-21',
+          summary:
+            'Fixes lag and blank screens when opening multiple IDE projects, adds a calendar to the bookmarks page and drag-and-drop editing for external files, and limits the app to two development windows at once.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                "Calendar entry on the left of pinned items on the bookmarks page: a popover calendar with lunar dates, solar terms, festivals, statutory holidays and workday swaps, dos and don'ts, sexagenary cycle and zodiac, plus a countdown to the next major festival, all computed locally",
+                'Drag external files straight into the IDE: language is detected automatically, the file opens in the editor and saves back to the source file directly; images can be previewed',
+                'Custom plugins support symbol prefixes such as @; the plugin example guide is now a dialog with field descriptions',
+                'At most two standalone development windows can be open at once, with a prompt to close one first',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed duplicate completion items: completion providers register global slots and dispose old instances after hot reload',
+                'Fixed missing attribute completions after a closed quote',
+                'Fixed status bar text wrapping in narrow windows: secondary info hides progressively to keep a single line',
+                'Reduced lag and blank screens with multiple projects: blocking commands run on a dedicated blocking thread pool, project-wide review and Git status no longer block the main thread, and browser preview bridge requests now time out gracefully',
+              ],
+            },
+            {
+              tag: 'Changed',
+              items: [
+                'Removed the bottom tasks panel and hid the terminal run-scripts sidebar while a project is open',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.0',
           date: '2026-12-19',
