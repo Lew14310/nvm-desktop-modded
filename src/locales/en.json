@@ -1341,6 +1341,7 @@
   "WebIde-Window-Maximize": "Maximize",
   "WebIde-Window-Restore": "Restore",
   "WebIde-Window-Close": "Close",
+  "WebIde-Window-Limit": "Up to {{max}} development windows can be open. Close one first.",
   "WebIde-Stat-Failed": "Failed to read properties",
   "WebIde-Property-Name": "Name",
   "WebIde-Property-Path": "Path",

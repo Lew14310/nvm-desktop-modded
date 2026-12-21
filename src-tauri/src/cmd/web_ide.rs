@@ -2856,9 +2856,12 @@ fn web_ide_package_types_sync(dir: String, types: String) -> CmdResult<Vec<IdeTy
     Ok(files)
 }
 
+/// 最多同时打开的独立开发窗口数，与前端 MAX_IDE_WINDOWS 保持一致
+const IDE_WINDOW_LIMIT: usize = 2;
+
 /// 从桌面端打开网页版 IDE 的独立无边框窗口。
 /// 浏览器首页 / 预览页面里点「窗口开发」时经预览桥调用这条命令，复用同一套窗口配置；
-/// 已存在同项目窗口则聚焦并还原，不重复创建。
+/// 已存在同项目窗口则聚焦并还原，不重复创建；全局最多同时开 2 个。
 #[tauri::command]
 pub async fn open_web_ide_window(
     app: tauri::AppHandle,
@@ -2888,6 +2891,14 @@ pub async fn open_web_ide_window(
         let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(());
+    }
+    let opened = app
+        .webview_windows()
+        .keys()
+        .filter(|name| name.starts_with("web-ide-"))
+        .count();
+    if opened >= IDE_WINDOW_LIMIT {
+        return Err("ide window limit".into());
     }
     let relative = trimmed.trim_start_matches('/');
     let window = tauri::WebviewWindowBuilder::new(

@@ -1341,6 +1341,7 @@
   "WebIde-Window-Maximize": "最大化",
   "WebIde-Window-Restore": "还原",
   "WebIde-Window-Close": "关闭",
+  "WebIde-Window-Limit": "最多同时打开 {{max}} 个开发窗口，请先关闭一个",
   "WebIde-Stat-Failed": "读取属性失败",
   "WebIde-Property-Name": "名称",
   "WebIde-Property-Path": "路径",

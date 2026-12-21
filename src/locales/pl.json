@@ -1341,6 +1341,7 @@
   "WebIde-Window-Maximize": "Maksymalizuj",
   "WebIde-Window-Restore": "Przywróć",
   "WebIde-Window-Close": "Zamknij",
+  "WebIde-Window-Limit": "Można otworzyć maksymalnie {{max}} okna programistyczne. Najpierw zamknij jedno.",
   "WebIde-Stat-Failed": "Nie udało się odczytać właściwości",
   "WebIde-Property-Name": "Nazwa",
   "WebIde-Property-Path": "Ścieżka",

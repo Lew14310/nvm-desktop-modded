@@ -2,10 +2,28 @@ import { invoke } from '@tauri-apps/api/core';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import i18n from 'i18next';
+import { toast } from 'sonner';
 
-import { idePathFor, webIdeWindowLabel } from '@/lib/web-ide';
+import { MAX_IDE_WINDOWS, idePathFor, webIdeWindowLabel } from '@/lib/web-ide';
 import { browserHomeUrl } from '@/services/cmds';
 import { isTauriRuntime } from '@/services/pty';
+
+/** 当前已打开的独立开发窗口数量（标签以 web-ide- 开头） */
+async function countWebIdeWindows(): Promise<number> {
+  try {
+    const windows = await WebviewWindow.getAll();
+    return windows.filter((win) => win.label.startsWith('web-ide-')).length;
+  } catch {
+    return 0;
+  }
+}
+
+function notifyWindowLimit(): void {
+  toast.warning(i18n.t('WebIde-Window-Limit', { max: MAX_IDE_WINDOWS }), {
+    id: 'web-ide-window-limit',
+  });
+}
 
 /**
  * 当前页面是否跑在桌面端为网页 IDE 新建的独立窗口里。
@@ -55,7 +73,11 @@ export async function openWebIdeInWindow(projectName: string): Promise<void> {
         label: windowLabel,
       });
       return;
-    } catch {
+    } catch (error) {
+      if (String(error).includes('ide window limit')) {
+        notifyWindowLimit();
+        return;
+      }
       window.open(path, windowLabel);
       return;
     }
@@ -63,6 +85,10 @@ export async function openWebIdeInWindow(projectName: string): Promise<void> {
   const existing = await WebviewWindow.getByLabel(windowLabel);
   if (existing) {
     await existing.setFocus();
+    return;
+  }
+  if ((await countWebIdeWindows()) >= MAX_IDE_WINDOWS) {
+    notifyWindowLimit();
     return;
   }
   await new Promise<void>((resolve, reject) => {

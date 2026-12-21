@@ -233,6 +233,9 @@ export function idePathFor(label: string): string {
  * 同一项目再次打开时浏览器和桌面端都会聚焦已打开的页面，而不是再开一个。
  * 只用 Tauri 窗口 label 允许的字符（字母数字与 -）。
  */
+/** 最多同时打开的独立开发窗口数，超出时提示先关一个 */
+export const MAX_IDE_WINDOWS = 2;
+
 export function webIdeWindowLabel(label: string): string {
   let hash = 2166136261;
   for (const ch of label.trim()) {
