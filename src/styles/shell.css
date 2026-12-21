@@ -3190,6 +3190,7 @@ html[data-theme='dark'] .nvmd-node-chip {
 .nvmd-cal-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 6px;
   margin-top: 12px;
   padding: 2px 0 8px;
   color: var(--ink-3);
@@ -3204,7 +3205,7 @@ html[data-theme='dark'] .nvmd-node-chip {
 .nvmd-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  row-gap: 4px;
+  gap: 6px;
 }
 
 .nvmd-cal-cell {
