@@ -372,7 +372,7 @@ export const BookmarkCalendar: React.FC = () => {
         align='start'
         sideOffset={12}
         collisionPadding={12}
-        className='w-[372px] max-w-[calc(100vw_-_24px)] gap-0 rounded-2xl p-3.5'
+        className='w-[488px] max-w-[calc(100vw_-_24px)] gap-0 rounded-2xl p-4'
       >
         <CalendarPanel />
       </PopoverContent>
