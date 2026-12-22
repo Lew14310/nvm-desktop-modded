@@ -1388,7 +1388,366 @@ html[data-theme='dark'] .nvmd-bookmarks-dock {
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
+/* 收藏工具栏（全部收藏 + 切换/导入/批量删除）：压到 29px 一行，
+   给上方的离线翻译卡片腾出垂直空间 */
+.nvmd-bookmarks-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  margin-bottom: 2px;
+  padding: 0 2px 5px;
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 42%, transparent);
+}
+
+/* ---------- 收藏夹：搜索框下的离线中→英单词翻译 ---------- */
+.nvmd-zhen {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  min-height: 96px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--line-2) 62%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 78%, transparent) 0%,
+    color-mix(in oklab, var(--card) 60%, transparent) 100%
+  );
+  box-shadow:
+    0 14px 32px -26px rgba(15, 18, 28, 0.5),
+    0 2px 6px -4px rgba(15, 18, 28, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+}
+
+html.dark .nvmd-zhen,
+html[data-theme='dark'] .nvmd-zhen {
+  border-color: color-mix(in oklab, var(--line-2) 82%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 86%, transparent) 0%,
+    color-mix(in oklab, var(--card) 74%, transparent) 100%
+  );
+  box-shadow:
+    0 16px 36px -26px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.nvmd-zhen-pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 8px 14px 10px;
+}
+
+.nvmd-zhen-source {
+  flex: 0 0 40%;
+  border-right: 1px solid color-mix(in oklab, var(--line) 72%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--card) 70%, transparent),
+    color-mix(in oklab, var(--muted) 30%, transparent)
+  );
+}
+
+.nvmd-zhen-result {
+  flex: 1 1 auto;
+}
+
+.nvmd-zhen-bar {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  gap: 6px;
+}
+
+.nvmd-zhen-lang {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.nvmd-zhen-arrow {
+  flex: none;
+  color: var(--ink-3);
+  opacity: 0.72;
+}
+
+.nvmd-zhen-clear {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-zhen-clear:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-zhen-input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.nvmd-zhen-input::placeholder {
+  color: var(--ink-3);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.nvmd-zhen-result-bar {
+  gap: 8px;
+}
+
+.nvmd-zhen-source-tag {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-zhen-actions {
+  display: flex;
+  min-width: 0;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-zhen-cands {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nvmd-zhen-cands::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-zhen-cand {
+  height: 22px;
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.nvmd-zhen-cand:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-zhen-cand.is-active {
+  border-color: color-mix(in srgb, var(--nv-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--nv-accent) 12%, transparent);
+  color: var(--nv-accent);
+  font-weight: 600;
+}
+
+.nvmd-zhen-iconbtn {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-zhen-iconbtn:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-zhen-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.nvmd-zhen-entry {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nvmd-zhen-wordrow {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.nvmd-zhen-word {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-zhen-phonetic {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.nvmd-zhen-def {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nvmd-zhen-empty {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.nvmd-zhen-nomatch {
+  color: var(--ink-2);
+}
+
+.nvmd-zhen-chips {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-zhen-hint {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.nvmd-zhen-chip {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 62%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--card) 58%, transparent);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-zhen-chip:hover {
+  border-color: color-mix(in srgb, var(--nv-accent) 38%, var(--line-2));
+  background: color-mix(in srgb, var(--nv-accent) 8%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-zhen-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.nvmd-zhen-retry {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nv-accent);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 @media (max-width: 680px) {
+  .nvmd-zhen-source {
+    flex-basis: 42%;
+    padding: 8px 10px 10px;
+  }
+
+  .nvmd-zhen-result {
+    padding: 8px 10px 10px;
+  }
+
+  .nvmd-zhen-input {
+    font-size: 20px;
+  }
+
+  .nvmd-zhen-source-tag {
+    display: none;
+  }
+
   .nvmd-bookmark-search-input {
     height: 44px;
     padding-left: 8.25rem;

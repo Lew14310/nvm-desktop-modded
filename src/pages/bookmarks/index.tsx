@@ -64,6 +64,7 @@ import {
 } from './history';
 import { ImportDialog } from './import-dialog';
 import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
+import { BookmarkTranslator } from './translator';
 
 /** 收藏区的两种浏览方式；默认文件夹，用户可以切回平铺 */
 type BookmarkView = 'folder' | 'flat';
@@ -676,8 +677,13 @@ export const Component: React.FC = () => {
           </form>
         </header>
 
+        {/* 搜索框下方：离线中→英单词翻译，结果只查本地词库 */}
+        <div className='shrink-0 pt-2.5'>
+          <BookmarkTranslator />
+        </div>
+
         {/* 卡片本身就是滚动边界：标题行钉在上面，只有下面的磁贴网格滚动 */}
-        <div className='flex min-h-0 flex-1 flex-col pt-4'>
+        <div className='flex min-h-0 flex-1 flex-col pt-2.5'>
           <div
             data-empty={!items.length}
             className={cn(
@@ -724,18 +730,18 @@ export const Component: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className='mb-1.5 flex shrink-0 items-center justify-between gap-2 border-b border-border/40 px-0.5 pb-3'>
-                  <div className='flex min-w-0 items-center gap-2'>
-                    <span className='truncate text-sm font-semibold text-foreground'>
+                <div className='nvmd-bookmarks-toolbar'>
+                  <div className='flex min-w-0 items-center gap-1.5'>
+                    <span className='truncate text-xs font-semibold text-foreground'>
                       {t('Bookmark-All')}
                     </span>
-                    <span className='rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground'>
+                    <span className='rounded-full bg-muted px-1.5 py-px text-[10px] leading-4 text-muted-foreground'>
                       {items.length}
                     </span>
                   </div>
-                  <div className='flex shrink-0 items-center gap-1'>
+                  <div className='flex shrink-0 items-center gap-0.5'>
                     {/* 文件夹 / 平铺切换 */}
-                    <div className='mr-0.5 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5'>
+                    <div className='mr-0.5 flex items-center gap-0.5 rounded-md bg-muted/50 p-0.5'>
                       {(
                         [
                           ['folder', Folder, 'Bookmark-View-Folder'],
@@ -750,13 +756,13 @@ export const Component: React.FC = () => {
                           aria-pressed={view === mode}
                           onClick={() => setView(mode)}
                           className={cn(
-                            'grid size-6 cursor-pointer place-items-center rounded-md transition-colors',
+                            'grid size-5 cursor-pointer place-items-center rounded transition-colors',
                             view === mode
                               ? 'bg-background text-foreground shadow-xs'
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
-                          <Icon className='size-3.5' aria-hidden='true' />
+                          <Icon className='size-3' aria-hidden='true' />
                         </button>
                       ))}
                     </div>
@@ -764,7 +770,7 @@ export const Component: React.FC = () => {
                     {!selectMode && (
                       <Button
                         variant='ghost'
-                        size='sm'
+                        size='xs'
                         title={t('Bookmark-Import')}
                         aria-label={t('Bookmark-Import')}
                         onClick={() => setImportOpen(true)}
@@ -777,7 +783,7 @@ export const Component: React.FC = () => {
                       <>
                         <Button
                           variant='ghost'
-                          size='sm'
+                          size='xs'
                           onClick={() =>
                             setSelected(new Set(shown.map((item) => item.id)))
                           }
@@ -787,7 +793,7 @@ export const Component: React.FC = () => {
                         </Button>
                         <Button
                           variant='destructive'
-                          size='sm'
+                          size='xs'
                           disabled={!selected.size}
                           onClick={() => setBatchConfirm(true)}
                         >
@@ -797,7 +803,7 @@ export const Component: React.FC = () => {
                         </Button>
                         <Button
                           variant='ghost'
-                          size='sm'
+                          size='xs'
                           onClick={leaveSelectMode}
                         >
                           {t('Cancel')}
@@ -806,7 +812,7 @@ export const Component: React.FC = () => {
                     ) : (
                       <Button
                         variant='ghost'
-                        size='sm'
+                        size='xs'
                         onClick={() => {
                           setSelected(new Set());
                           setSelectMode(true);
