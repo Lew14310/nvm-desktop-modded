@@ -14,6 +14,8 @@ export type ZhEnWord = {
 
 export type ZhEnDictionary = {
   lookup: (term: string) => ZhEnWord[];
+  /** 按英文单词（不区分大小写）查词条，取义用它自带的中文释义 */
+  lookupEn: (word: string) => ZhEnWord[];
   suggest: (term: string, limit?: number) => string[];
   size: { words: number; terms: number };
 };
@@ -74,6 +76,20 @@ export function buildZhEnDictionary(raw: unknown): ZhEnDictionary {
     return ids.map((id) => words[id]);
   };
 
+  const enIndex = new Map<string, ZhEnWord>();
+  for (const word of words) {
+    if (!word.word) continue;
+    const key = word.word.toLowerCase();
+    if (!enIndex.has(key)) enIndex.set(key, word);
+  }
+
+  const lookupEn = (word: string): ZhEnWord[] => {
+    const key = word.trim().toLowerCase();
+    if (!key) return [];
+    const hit = enIndex.get(key);
+    return hit ? [hit] : [];
+  };
+
   const suggest = (term: string, limit = 6): string[] => {
     const key = normalizeZhEnQuery(term);
     if (!key) return [];
@@ -96,7 +112,12 @@ export function buildZhEnDictionary(raw: unknown): ZhEnDictionary {
     return [...new Set([...contains, ...segments])].slice(0, limit);
   };
 
-  return { lookup, suggest, size: { words: words.length, terms: index.size } };
+  return {
+    lookup,
+    lookupEn,
+    suggest,
+    size: { words: words.length, terms: index.size },
+  };
 }
 
 let cached: ZhEnDictionary | null = null;

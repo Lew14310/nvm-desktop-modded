@@ -161,6 +161,10 @@ import {
 } from '@/lib/ide-drop-file';
 import { isTauriRuntime } from '@/services/pty';
 import {
+  clearSelectionTranslation,
+  requestSelectionTranslation,
+} from '@/lib/selection-translate';
+import {
   clearIdeBookmarks,
   getIdeBookmarks,
   removeIdeBookmark,
@@ -2884,6 +2888,57 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       openEditorContextMenu(editor, event.event.browserEvent);
     });
 
+  /** 编辑器里选中词后，把选区和在视口中的位置交给全局选中翻译弹窗 */
+  const reportEditorSelection = (editor: CodeEditor) => {
+    const selection = editor.getSelection();
+    const model = editor.getModel();
+    if (!selection || !model || selection.isEmpty()) {
+      clearSelectionTranslation();
+      return;
+    }
+    const text = model.getValueInRange(selection).trim();
+    if (!text || text.length > 48) {
+      clearSelectionTranslation();
+      return;
+    }
+    const dom = editor.getDomNode();
+    if (!dom) return;
+    const rect = dom.getBoundingClientRect();
+    const start = editor.getScrolledVisiblePosition(
+      selection.getStartPosition(),
+    );
+    if (!start) return;
+    const height = start.height || 18;
+    requestSelectionTranslation({
+      text,
+      anchor: {
+        x: rect.left + start.left + 20,
+        top: rect.top + start.top,
+        bottom: rect.top + start.top + height,
+      },
+    });
+  };
+
+  const bindEditorSelectionTranslate = (editor: CodeEditor) => {
+    let timer: number | null = null;
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        reportEditorSelection(editor);
+      }, 0);
+    };
+    const mouseUpSub = editor.onMouseUp(schedule);
+    const keyUpSub = editor.onKeyUp(schedule);
+    return {
+      dispose: () => {
+        if (timer !== null) window.clearTimeout(timer);
+        mouseUpSub.dispose();
+        keyUpSub.dispose();
+      },
+    };
+  };
+
   /** 通过编辑器当前挂载的 model 反查它对应的文件路径（主编辑器 / 拆分编辑器都适用） */
   const pathForEditorModel = useCallback((model: TextModel): string | null => {
     for (const [path, candidate] of modelsRef.current) {
@@ -2961,6 +3016,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
     attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
     const importLinksSub = attachIdeImportLinks(editor);
     const contextMenuSub = bindEditorContextMenu(editor);
+    const selectionTranslateSub = bindEditorSelectionTranslate(editor);
     bookmarkCollectionRef.current = editor.createDecorationsCollection([]);
     const bookmarkClickSub = editor.onMouseDown((event) => {
       const { type, position } = event.target;
@@ -3014,6 +3070,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       bookmarkCollectionRef.current = null;
       cursorSub.dispose();
       contextMenuSub.dispose();
+      selectionTranslateSub.dispose();
       importLinksSub.dispose();
       editor.dispose();
       editorRef.current = null;
@@ -3151,6 +3208,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
       attachIdeEditorFeatures(editor, { getRoot: () => rootRef.current });
       const importLinksSub = attachIdeImportLinks(editor);
       const contextMenuSub = bindEditorContextMenu(editor);
+      const selectionTranslateSub = bindEditorSelectionTranslate(editor);
       splitBookmarkCollectionRef.current = editor.createDecorationsCollection(
         [],
       );
@@ -3185,6 +3243,7 @@ export function WebIdeWorkspace({ root }: { root: string }) {
         splitBookmarkCollectionRef.current?.clear();
         splitBookmarkCollectionRef.current = null;
         contextMenuSub.dispose();
+        selectionTranslateSub.dispose();
         importLinksSub.dispose();
       });
     }

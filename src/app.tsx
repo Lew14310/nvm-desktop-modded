@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AppProvider } from '@/app-context';
+import { SelectionTranslator } from '@/components/selection-translator';
 import { TerminalDockProvider } from '@/components/terminal-dock';
 import { usePanelMotion } from '@/hooks/use-panel-motion';
 import { checkForUpdatesInBackground } from '@/lib/update';
@@ -47,6 +48,8 @@ export default function App({
           </TerminalDockProvider>
         </InstallTasksProvider>
       </TooltipProvider>
+      {/* 选中词翻译：任何页面选中中文词 / 英文单词后弹出结果，点击复制 */}
+      <SelectionTranslator />
       {/* 提示：底部居中胶囊，1.8 秒自动消失（见设计稿 .toast） */}
       <Toaster
         position='bottom-center'
