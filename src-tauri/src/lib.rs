@@ -37,6 +37,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .skip_initial_state("main")
+                .with_denylist(&["selection-popup"])
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::default().build())
@@ -103,6 +104,8 @@ pub fn run() {
             resolve::resolve_setup_async();
             // 剪贴板历史：后台轮询，页面通过事件刷新
             cmd::clipboard::start_monitor(app.handle().clone());
+            // 系统级划词翻译：Windows 全局鼠标/键盘钩子 + 隐藏小窗
+            cmd::selection_popup::start(app.handle().clone());
             // 请求监听：本机网关，记录走过它的请求
             cmd::netlog::start_listener(app.handle().clone());
             // 浏览器首页：打包版把前端资源与桥接服务挂在 localhost 上
@@ -274,6 +277,10 @@ pub fn run() {
             cmd::clipboard::clipboard_delete,
             cmd::clipboard::clipboard_clear_day,
             cmd::clipboard::clipboard_copy,
+            // 系统级划词翻译小窗
+            cmd::selection_popup::selection_popup_present,
+            cmd::selection_popup::selection_popup_hide,
+            cmd::selection_popup::selection_popup_copy,
             // netlog
             cmd::netlog::netlog_port,
             cmd::netlog::netlog_projects,

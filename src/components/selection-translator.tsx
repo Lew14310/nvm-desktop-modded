@@ -3,7 +3,6 @@
  * 在选区旁弹出小卡片列出词典结果，点击任一条即复制。
  * 词库来自离线 zh-en-dict，不联网；与书签页翻译卡片共用同一份数据。
  */
-import { Copy } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -14,20 +13,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
+import { SelectionResultCard } from '@/components/selection-result-card';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import {
-  formatTranslationInline,
-  selectionCopyText,
   subscribeSelectionTranslation,
   translateSelection,
   type SelectionAnchor,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
-import {
-  loadZhEnDictionary,
-  type ZhEnDictionary,
-  type ZhEnWord,
-} from '@/lib/zh-en-dict';
+import { loadZhEnDictionary, type ZhEnDictionary } from '@/lib/zh-en-dict';
 
 const POPUP_WIDTH = 288;
 const POPUP_GAP = 8;
@@ -238,8 +232,7 @@ export const SelectionTranslator: React.FC = () => {
 
   if (!popup) return null;
 
-  const handlePick = async (word: ZhEnWord) => {
-    const text = selectionCopyText(popup.direction, word);
+  const handlePick = async (text: string) => {
     const ok = await copyText(text);
     hide();
     if (!ok) return;
@@ -248,52 +241,13 @@ export const SelectionTranslator: React.FC = () => {
   };
 
   return (
-    <div
-      ref={popupRef}
-      className='nvmd-selpop'
-      data-direction={popup.direction}
-      role='dialog'
-      aria-label={t('Sel-Trans-Label')}
+    <SelectionResultCard
+      result={popup}
+      cardRef={popupRef}
+      className='nvmd-selpop-floating'
       style={popupStyle(popup)}
+      onPick={(_, target) => void handlePick(target)}
       onMouseDown={(event) => event.preventDefault()}
-    >
-      <div className='nvmd-selpop-head'>
-        <span className='nvmd-selpop-dir'>
-          {popup.direction === 'zh-en'
-            ? t('Sel-Trans-ZhEn')
-            : t('Sel-Trans-EnZh')}
-        </span>
-        <span className='nvmd-selpop-source' title={popup.source}>
-          {popup.source}
-        </span>
-        <span className='nvmd-selpop-hint'>{t('Sel-Trans-Copy')}</span>
-      </div>
-      <div className='nvmd-selpop-list'>
-        {popup.words.map((word, index) => (
-          <button
-            key={`${word.word}-${index}`}
-            type='button'
-            className='nvmd-selpop-item'
-            title={t('Sel-Trans-Copy')}
-            onClick={() => void handlePick(word)}
-          >
-            <span className='nvmd-selpop-body'>
-              <span className='nvmd-selpop-toprow'>
-                <span className='nvmd-selpop-word'>{word.word}</span>
-                {word.phonetic && (
-                  <span className='nvmd-selpop-phonetic'>
-                    /{word.phonetic}/
-                  </span>
-                )}
-              </span>
-              <span className='nvmd-selpop-def'>
-                {formatTranslationInline(word.translation)}
-              </span>
-            </span>
-            <Copy className='nvmd-selpop-copy' aria-hidden='true' />
-          </button>
-        ))}
-      </div>
-    </div>
+    />
   );
 };

@@ -1,0 +1,165 @@
+/**
+ * 系统级划词翻译小窗（独立透明窗口 /selection-popup）。
+ * Windows 端全局钩子在别的软件里选中词后，通过 `nvmd-selection-text` 事件把
+ * 选中的文字与屏幕坐标传进来；这里复用离线词典算出结果，量好卡片尺寸后
+ * 交给 Rust 把窗口无焦点地摆到光标旁边。点击条目由 Rust 写剪贴板，避免
+ * 非激活窗口调 navigator.clipboard 被拒绝。
+ */
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type Event } from '@tauri-apps/api/event';
+import { useEffect, useRef, useState } from 'react';
+
+import { SelectionResultCard } from '@/components/selection-result-card';
+import {
+  translateSelection,
+  type SelectionTranslation,
+} from '@/lib/selection-translate';
+import { loadZhEnDictionary, type ZhEnDictionary } from '@/lib/zh-en-dict';
+import { isTauriRuntime } from '@/services/pty';
+
+const SELECTION_EVENT = 'nvmd-selection-text';
+const POPUP_PAD = 8;
+
+type SelectionPayload = { id: number; text: string; x: number; y: number };
+type PopupState = SelectionTranslation & { id: number; x: number; y: number };
+
+const hideWindow = () => {
+  void invoke('selection_popup_hide').catch(() => {});
+};
+
+export const Component: React.FC = () => {
+  const [popup, setPopup] = useState<PopupState | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const dictRef = useRef<ZhEnDictionary | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const aliveRef = useRef(true);
+  const activeIdRef = useRef(0);
+  const hideTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    const clearHideTimer = () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+
+    // 提前把词典拉好，第一次选中就不用等 1MB JSON
+    void loadZhEnDictionary()
+      .then((dict) => {
+        if (aliveRef.current) dictRef.current = dict;
+      })
+      .catch(() => {
+        /* 词库失败时选中查词会静默跳过 */
+      });
+
+    if (!isTauriRuntime()) {
+      return () => {
+        aliveRef.current = false;
+        clearHideTimer();
+      };
+    }
+
+    const off = listen<SelectionPayload>(
+      SELECTION_EVENT,
+      (event: Event<SelectionPayload>) => {
+        const payload = event.payload;
+        if (!payload || typeof payload.text !== 'string') return;
+        if (!aliveRef.current) return;
+        const id = Number(payload.id) || 0;
+        activeIdRef.current = id;
+        clearHideTimer();
+        setCopied(null);
+
+        const apply = (dict: ZhEnDictionary) => {
+          if (!aliveRef.current || id !== activeIdRef.current) return;
+          const result = translateSelection(dict, payload.text);
+          if (!result) {
+            setPopup(null);
+            hideWindow();
+            return;
+          }
+          setPopup({ ...result, id, x: payload.x, y: payload.y });
+        };
+
+        if (dictRef.current) {
+          apply(dictRef.current);
+          return;
+        }
+        void loadZhEnDictionary()
+          .then((dict) => {
+            dictRef.current = dict;
+            apply(dict);
+          })
+          .catch(() => {
+            /* 词库失败则保持隐藏 */
+          });
+      },
+    );
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      clearHideTimer();
+      setPopup(null);
+      setCopied(null);
+      hideWindow();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      aliveRef.current = false;
+      clearHideTimer();
+      window.removeEventListener('keydown', onKeyDown);
+      void off.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  // 卡片渲染完后量出真实尺寸，把物理像素宽高连同事件 id 交给 Rust 摆窗口
+  useEffect(() => {
+    if (!popup || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.ceil((rect.width + POPUP_PAD * 2) * dpr);
+    const height = Math.ceil((rect.height + POPUP_PAD * 2) * dpr);
+    void invoke('selection_popup_present', {
+      id: popup.id,
+      x: popup.x,
+      y: popup.y,
+      width,
+      height,
+    }).catch(() => {});
+  }, [popup]);
+
+  const handlePick = async (_word: unknown, text: string) => {
+    setCopied(text);
+    try {
+      await invoke('selection_popup_copy', { text });
+    } catch {
+      /* 复制失败也继续收起 */
+    }
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      setPopup(null);
+      setCopied(null);
+      hideWindow();
+    }, 520);
+  };
+
+  return (
+    <div className='nvmd-popup-root'>
+      {popup && (
+        <SelectionResultCard
+          result={popup}
+          copied={copied}
+          cardRef={cardRef}
+          className='nvmd-selpop-standalone'
+          onPick={(word, target) => void handlePick(word, target)}
+        />
+      )}
+    </div>
+  );
+};

@@ -4011,3 +4011,22 @@ html[data-theme='dark'] .nvmd-selpop {
     animation: none;
   }
 }
+
+/* 独立划词小窗：透明窗口里的卡片靠 padding 给阴影留位置，自身不再 fixed */
+.nvmd-popup-root {
+  width: max-content;
+  padding: 8px;
+  background: transparent;
+}
+
+.nvmd-selpop-standalone {
+  position: static;
+  width: 288px;
+  max-width: none;
+  margin: 0;
+}
+
+.nvmd-selpop-copy.is-done {
+  color: var(--ok);
+  opacity: 1;
+}

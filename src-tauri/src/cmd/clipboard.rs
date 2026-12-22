@@ -10,6 +10,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::TimeZone;
@@ -28,6 +29,17 @@ const DAY_LIMIT: usize = 200;
 const MAX_TEXT: usize = 200_000;
 /// 轮询间隔：700ms 够快，又不至于把 CPU 拖起来
 const POLL: Duration = Duration::from_millis(700);
+
+/// 划词翻译模拟复制期间，在指定时刻前不把剪贴板变化记进历史。
+/// 只影响历史记录，不影响正常剪贴板读写。
+static SUPPRESS_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+
+/// 供系统级划词翻译调用：模拟 Ctrl+C 前后短暂暂停剪贴板历史采集，
+/// 避免把「临时复制出来的选中词」和「随后恢复的原内容」记成两条历史。
+pub fn suppress_capture_for(duration: Duration) {
+    let until = now_ms().saturating_add(duration.as_millis() as u64);
+    SUPPRESS_UNTIL_MS.store(until, Ordering::Relaxed);
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -171,6 +183,11 @@ pub fn start_monitor(app: AppHandle) {
                 continue;
             }
             last = text.clone();
+
+            // 划词翻译临时用了剪贴板：同步基线但不入历史
+            if now_ms() < SUPPRESS_UNTIL_MS.load(Ordering::Relaxed) {
+                continue;
+            }
 
             // 从历史复制回剪贴板，不是用户的新复制
             if let Ok(mut skip) = SKIP.lock() {

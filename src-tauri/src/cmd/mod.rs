@@ -20,6 +20,7 @@ pub mod pnpm;
 pub mod project;
 pub mod pty;
 pub mod pty_web;
+pub mod selection_popup;
 pub mod setting;
 pub mod tools;
 pub mod web_ide;

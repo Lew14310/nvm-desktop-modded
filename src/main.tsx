@@ -30,6 +30,8 @@ import { SystemTheme, Themes } from './types';
  * The delay is always within `15ms` (in development).
  */
 (async () => {
+  // 划词翻译小窗：只渲染一张翻译卡片，不挂主界面、不参与浏览器预览桥
+  const isSelectionPopup = window.location.pathname === '/selection-popup';
   // 浏览器访问（dev 页面或打包版内置的本地首页服务）时没有 Tauri 运行时，先装一层 mock 界面才能渲染；
   // 桌面端窗口（dev 与打包版）则兼做浏览器预览的执行器，浏览器里的操作经它调真实后端
   if (import.meta.env.MODE !== 'e2e') {
@@ -37,7 +39,8 @@ import { SystemTheme, Themes } from './types';
       const { installBrowserPreview } = await import('@/lib/browser-preview');
       // 先取桌面端的外观配置再渲染，主题页与面板效果不闪默认值
       await installBrowserPreview();
-    } else {
+    } else if (!isSelectionPopup) {
+      // 划词小窗不参与浏览器预览桥，避免多窗口抢任务 / 重复中转事件
       const { startPreviewBridge } = await import('@/lib/preview-bridge');
       startPreviewBridge();
     }
@@ -65,7 +68,18 @@ import { SystemTheme, Themes } from './types';
     document.documentElement.classList.add('beauty-scrollbar');
   }
 
-  createRoot(document.getElementById('root') as HTMLElement).render(
+  const root = createRoot(document.getElementById('root') as HTMLElement);
+  if (isSelectionPopup) {
+    const { Component } = await import('./pages/selection-popup');
+    root.render(
+      <StrictMode>
+        <Component />
+      </StrictMode>,
+    );
+    return;
+  }
+
+  root.render(
     <StrictMode>
       <App settings={settings} sysTheme={sysTheme} />
     </StrictMode>,
