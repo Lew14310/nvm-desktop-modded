@@ -193,15 +193,13 @@ pub(crate) fn origin_allowed(origin: Option<&str>) -> bool {
 
 pub(crate) fn json_resp(status: u16, body: &Value) -> Response {
     let mut res = warp::reply::json(body).into_response();
-    *res.status_mut() =
-        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    *res.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     res
 }
 
 fn text_resp(status: u16, text: &'static str) -> Response {
     let mut res = text.into_response();
-    *res.status_mut() =
-        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    *res.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     res
 }
 
@@ -389,10 +387,7 @@ async fn handle_bridge_events(origin: Option<String>) -> Result<Response, warp::
     Ok(warp::sse::reply(stream).into_response())
 }
 
-async fn handle_invoke(
-    origin: Option<String>,
-    body: Value,
-) -> Result<Response, warp::Rejection> {
+async fn handle_invoke(origin: Option<String>, body: Value) -> Result<Response, warp::Rejection> {
     if !origin_allowed(origin.as_deref()) {
         return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
     }
@@ -501,8 +496,32 @@ fn range_not_satisfiable(size: u64) -> Response {
     res
 }
 
+/// 浏览器主页里的 Bergamot 模型文件：只放行当前数据目录 `bergamot-models` 下解压出来的二进制
+fn engine_model_file(path: &std::path::Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "bin" && ext != "spm" {
+        return false;
+    }
+    let Ok(home) = nvmd_dirs::nvmd_home_dir() else {
+        return false;
+    };
+    let Ok(root) = home.join("bergamot-models").canonicalize() else {
+        return false;
+    };
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    real.starts_with(root)
+}
+
 async fn serve_local_media(path: PathBuf, range_header: Option<&str>) -> Response {
-    let Some(mime) = media_type(path.to_string_lossy().as_ref()) else {
+    let Some(mime) = media_type(path.to_string_lossy().as_ref())
+        .or_else(|| engine_model_file(&path).then_some("application/octet-stream"))
+    else {
         return text_resp(415, "unsupported media type");
     };
     let Ok(meta) = tokio::fs::metadata(&path).await else {
@@ -637,7 +656,8 @@ async fn handle_static(
     Ok(res)
 }
 
-fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
+fn routes()
+-> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
     let origin = warp::header::optional::<String>("origin");
 
     let prefs_get = warp::path!("__nvmd__" / "prefs")
@@ -725,7 +745,6 @@ fn routes() -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + C
         .or(static_files)
         .with(cors)
 }
-
 
 #[cfg(test)]
 mod tests {

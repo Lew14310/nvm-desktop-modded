@@ -19,9 +19,7 @@ import {
   type TranslationSegment,
 } from '@/lib/selection-translate';
 import type { ZhEnDictionary } from '@/lib/zh-en-dict';
-import {
-  translationEngineStatus,
-} from '@/services/cmds';
+import { translationEngineStatus } from '@/services/cmds';
 
 const ENGINE_CHANGED_EVENT = 'nvmd-translation-engine-changed';
 
@@ -49,12 +47,9 @@ function emptyStatus(): Nvmd.TranslationEngineStatus {
   };
 }
 
+/** Tauri 桌面窗口与浏览器主页（mock IPC 桥）里都有 __TAURI_INTERNALS__，都跑同一套引擎 */
 function isEngineRuntime(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    '__TAURI_INTERNALS__' in window &&
-    document.documentElement.dataset.nvmdPreview !== 'true'
-  );
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
 // ---------------------------- 状态与变更通知 ----------------------------
@@ -194,9 +189,7 @@ function ensureWorkerStarted(): Promise<void> {
     }
     instance.terminate();
   };
-  const ready = postToWorker<void>(instance, 'initialize', [
-    { cacheSize: 0 },
-  ]);
+  const ready = postToWorker<void>(instance, 'initialize', [{ cacheSize: 0 }]);
   workerReady = ready.catch((err: unknown) => {
     if (worker === instance) resetWorker();
     throw err;
@@ -286,9 +279,7 @@ async function engineTranslate(
   const target = worker;
   if (!target) throw new Error('翻译引擎未启动');
   const pair =
-    direction === 'enzh'
-      ? { from: 'en', to: 'zh' }
-      : { from: 'zh', to: 'en' };
+    direction === 'enzh' ? { from: 'en', to: 'zh' } : { from: 'zh', to: 'en' };
   const results = await postToWorker<
     Array<{ target?: { text?: string } } | null>
   >(target, 'translate', [

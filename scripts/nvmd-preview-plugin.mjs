@@ -17,11 +17,13 @@ import {
   statSync,
   writeFileSync,
   createReadStream,
+  realpathSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import {
   basename,
   dirname,
+  extname,
   isAbsolute,
   join,
   resolve as resolvePath,
@@ -2090,9 +2092,23 @@ function parseRange(header, size) {
   return { start, end };
 }
 
+/** 浏览器主页里的 Bergamot 模型文件：只放行数据目录 bergamot-models 下的 .bin/.spm */
+function isEngineModelFile(file) {
+  const ext = extname(file).toLowerCase();
+  if (ext !== '.bin' && ext !== '.spm') return false;
+  try {
+    const root = realpathSync(join(HOME, 'bergamot-models')) + sep;
+    return realpathSync(file).toLowerCase().startsWith(root.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function sendFile(req, res, file) {
   const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
-  const type = MEDIA_TYPES[ext];
+  const type =
+    MEDIA_TYPES[ext] ||
+    (isEngineModelFile(file) ? 'application/octet-stream' : null);
   if (!type) {
     res.statusCode = 415;
     res.end('unsupported media type');
