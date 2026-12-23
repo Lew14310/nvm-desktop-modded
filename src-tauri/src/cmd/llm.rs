@@ -426,8 +426,11 @@ fn start_server_sync(app: &tauri::AppHandle) -> Result<LlmServerInfo, String> {
         .arg("1")
         .arg("--jinja")
         .arg("--no-webui")
+        // 允许按请求开关思考（默认请求里 enable_thinking=false）
         .arg("--reasoning")
-        .arg("off")
+        .arg("auto")
+        .arg("--reasoning-format")
+        .arg("deepseek")
         .arg("--api-key")
         .arg(&api_key)
         .stdin(Stdio::null())

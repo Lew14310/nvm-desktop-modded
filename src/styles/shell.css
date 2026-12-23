@@ -4859,3 +4859,390 @@ html[data-theme='dark'] .nvmd-selpop {
   width: 30px;
   height: 30px;
 }
+
+/* ---------- 对话记录侧栏：Conversations ---------- */
+.nvmd-ai-layout {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.nvmd-ai-side {
+  display: flex;
+  width: 172px;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  padding: 8px 6px 8px 8px;
+  border-right: 1px solid color-mix(in oklab, var(--line) 46%, transparent);
+}
+
+.nvmd-ai-side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 6px;
+  color: var(--ink-3);
+}
+
+.nvmd-ai-side-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nvmd-ai-side-count {
+  display: inline-grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.nvmd-ai .ant-conversations.ant-conversations {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: transparent;
+  scrollbar-width: none;
+}
+
+.nvmd-ai .ant-conversations.ant-conversations::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-creation {
+  display: flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 0 8px;
+  border: 1px dashed color-mix(in oklab, var(--nv-accent) 38%, transparent);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--nv-accent-soft) 42%, transparent);
+  color: var(--nv-accent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-creation:hover {
+  border-color: color-mix(in oklab, var(--nv-accent) 55%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 72%, transparent);
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-creation-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-item {
+  display: flex;
+  height: 30px;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 5px 0 8px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 11px;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-item:hover {
+  background: color-mix(in oklab, var(--muted) 48%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-ai
+  .ant-conversations
+  .ant-conversations-item.ant-conversations-item-active {
+  background: color-mix(in oklab, var(--nv-accent-soft) 72%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-item .ant-conversations-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--ink-3);
+}
+
+.nvmd-ai
+  .ant-conversations
+  .ant-conversations-item-active
+  .ant-conversations-icon {
+  color: var(--nv-accent);
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ai
+  .ant-conversations
+  .ant-conversations-item.ant-conversations-item-active
+  .ant-conversations-label {
+  color: var(--ink);
+}
+
+.nvmd-ai .ant-conversations .ant-conversations-menu-icon {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.nvmd-ai
+  .ant-conversations
+  .ant-conversations-item:hover
+  .ant-conversations-menu-icon {
+  opacity: 0.7;
+}
+
+/* ---------- Think 思考过程 ---------- */
+.nvmd-ai .ant-think {
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in oklab, var(--line) 48%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--panel) 42%, transparent);
+}
+
+.nvmd-ai .ant-think .ant-think-status-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+}
+
+.nvmd-ai .ant-think .ant-think-status-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--nv-accent);
+  font-size: 12px;
+}
+
+.nvmd-ai .ant-think .ant-think-status-text {
+  min-width: 0;
+  flex: 1;
+  font-size: 11px;
+}
+
+.nvmd-ai .ant-think .ant-think-status-down-icon {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.nvmd-ai .ant-think .ant-think-content {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed color-mix(in oklab, var(--line) 52%, transparent);
+}
+
+.nvmd-ai .ant-think .ant-think-content-hidden {
+  display: none;
+}
+
+.nvmd-ai-think-body {
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 2px;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+/* ---------- XMarkdown + CodeHighlighter 代码块 ---------- */
+.nvmd-ai .nvmd-ai-md.x-markdown {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: inherit;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code {
+  margin: 0.5em 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+  border-radius: 8px;
+  background: #fbfaf6;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(18, 20, 28, 0.08);
+  background: #f3f1ea;
+  color: #5c6270;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code-copy {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #5c6270;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code-copy:hover {
+  background: rgba(18, 20, 28, 0.06);
+  color: #222;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code {
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code pre,
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code code {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px !important;
+  line-height: 1.55 !important;
+  white-space: pre !important;
+}
+
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code > pre,
+.nvmd-ai .nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code pre {
+  overflow-x: auto;
+  padding: 8px 10px;
+}
+
+/* ---------- Sender 底部栏：深度思考开关 ---------- */
+.nvmd-ai .ant-sender .ant-sender-footer {
+  padding: 0 8px 6px 12px;
+}
+
+.nvmd-ai-sender-foot {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nvmd-ai-think-toggle {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ai-think-toggle:hover {
+  border-color: var(--line);
+  background: color-mix(in oklab, var(--card) 55%, transparent);
+  color: var(--ink);
+}
+
+.nvmd-ai-think-toggle.is-on {
+  border-color: color-mix(in oklab, var(--nv-accent) 34%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 66%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-think-state {
+  padding-left: 1px;
+  font-weight: 600;
+}
+
+.nvmd-ai-sender-hint {
+  color: var(--ink-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .nvmd-ai-side {
+    width: 138px;
+  }
+
+  .nvmd-ai-sender-hint {
+    display: none;
+  }
+}

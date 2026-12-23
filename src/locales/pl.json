@@ -1831,5 +1831,16 @@
   "Llm-Example-1": "Jakie są metody buforowania w przeglądarce?",
   "Llm-Example-2": "Jak zdiagnozować błąd CORS przy fetch?",
   "Llm-Example-3": "Jak pisać tablicę zależności React useEffect?",
-  "Llm-Example-4": "Jak cofnąć ostatni commit git, zachowując zmiany?"
+  "Llm-Example-4": "Jak cofnąć ostatni commit git, zachowując zmiany?",
+  "Llm-New-Chat": "Nowa rozmowa",
+  "Llm-Conversations": "Rozmowy",
+  "Llm-Delete-Chat": "Usuń rozmowę",
+  "Llm-DeepThink": "Głębokie myślenie",
+  "Llm-DeepThink-On": "Wł.",
+  "Llm-DeepThink-Hint": "Pokazuje proces myślenia przed odpowiedzią; na CPU działa wyraźnie wolniej",
+  "Llm-Thinking-Process": "Myślenie…",
+  "Llm-Thought-Process": "Proces myślenia",
+  "Llm-Sender-Hint": "Enter wysyła · Shift+Enter nowa linia",
+  "Llm-Copy-Code": "Kopiuj kod",
+  "Llm-Copied": "Skopiowano"
 }

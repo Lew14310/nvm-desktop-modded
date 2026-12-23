@@ -1831,5 +1831,16 @@
   "Llm-Example-1": "What browser caching methods exist?",
   "Llm-Example-2": "How do I debug a fetch CORS error?",
   "Llm-Example-3": "How should React useEffect dependencies be written?",
-  "Llm-Example-4": "How do I undo the last git commit but keep changes?"
+  "Llm-Example-4": "How do I undo the last git commit but keep changes?",
+  "Llm-New-Chat": "New chat",
+  "Llm-Conversations": "Conversations",
+  "Llm-Delete-Chat": "Delete chat",
+  "Llm-DeepThink": "Deep thinking",
+  "Llm-DeepThink-On": "On",
+  "Llm-DeepThink-Hint": "Shows the thinking process before answering; noticeably slower on CPU",
+  "Llm-Thinking-Process": "Thinking…",
+  "Llm-Thought-Process": "Thinking process",
+  "Llm-Sender-Hint": "Enter to send · Shift+Enter for a new line",
+  "Llm-Copy-Code": "Copy code",
+  "Llm-Copied": "Copied"
 }
