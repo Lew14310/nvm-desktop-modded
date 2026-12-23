@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.2';
+export const VERSION = 'v4.0.3';
 
 export const copy = {
   zh: {
@@ -135,6 +135,29 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.3',
+          date: '2026-12-23',
+          summary:
+            '接入 Bergamot 本地神经翻译引擎：中译英 tiny 档、英译中 base-memory 档，整句翻译更通顺；模型通过外部 zip 导入，不增大安装包。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '接入 Mozilla Bergamot（Firefox 本地翻译同款 WASM 引擎）：书签页翻译卡片、应用内划词弹窗、Windows 系统划词小窗支持整句神经翻译',
+                '设置 → 翻译新增「神经翻译引擎（Bergamot）」：导入模型压缩包自动解压生效，支持查看体积 / 方向 / 版本 / 路径与移除',
+                '中英混用整句仅翻译连续中文片段，英文、数字、符号与空白原样保留；替换仍只替换中文片段',
+              ],
+            },
+            {
+              tag: '说明',
+              items: [
+                '中译英使用 tiny 档、英译中因官方无 tiny 档使用 base-memory；模型 zip 单独分发，引擎 WASM 随安装包内置',
+                '未导入模型或引擎异常时自动回退原逐词直译',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.2',
           date: '2026-12-23',
@@ -1079,6 +1102,29 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.3',
+          date: '2026-12-23',
+          summary:
+            'Adds the Bergamot local neural translation engine: tiny tier for Chinese to English, base-memory tier for English to Chinese, with more natural full-sentence translation; models are imported as an external zip so the installer stays small.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Integrated Mozilla Bergamot (the WASM engine behind Firefox Translations): full-sentence neural translation in the bookmark translator card, in-app selection popup and Windows selection popup',
+                'New Translation engine card in Settings → Translation: import the model zip to unpack and activate it, view size / directions / version / path, or remove it',
+                'Mixed Chinese/English sentences send only Chinese runs to the engine; English, numbers, symbols and whitespace stay untouched, and replace still only replaces the Chinese parts',
+              ],
+            },
+            {
+              tag: 'Notes',
+              items: [
+                'Chinese to English uses the tiny tier; English to Chinese uses base-memory because Mozilla does not ship a tiny tier for that direction; the model zip is distributed separately while the engine WASM is bundled',
+                'Without an imported model, or if the engine fails, translation falls back to the original word-by-word gloss',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.2',
           date: '2026-12-23',
