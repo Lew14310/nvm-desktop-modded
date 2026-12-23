@@ -1750,5 +1750,19 @@
   "Translation-Pack-Removed": "Full dictionary removed; using the built-in basic dictionary",
   "Translation-Pack-Remove-Failed": "Failed to remove dictionary",
   "Translation-Pack-Remove-Confirm": "Remove the full dictionary and switch back to the built-in basic dictionary?",
-  "Translation-Pack-Status-Failed": "Failed to read dictionary status"
+  "Translation-Pack-Status-Failed": "Failed to read dictionary status",
+  "Replace-Config-Title": "Selection replace",
+  "Replace-Config-Description": "Clicking Replace in the selection popup writes the translation back into the selected text (editable fields only). Use camelCase by default, or turn it off and choose a custom separator for spaces.",
+  "Replace-Camel": "camelCase replacement",
+  "Replace-Camel-Hint": "When on, “medical record” becomes “medicalRecord”; when off, spaces are replaced by the separator below.",
+  "Replace-Separator": "Replace spaces with",
+  "Replace-Separator-Space": "Space",
+  "Replace-Separator-Custom": "Custom",
+  "Replace-Separator-Hint": "Only applies when camelCase is off; supports any characters such as _ - . (up to 8), default space.",
+  "Replace-Preview": "Preview:",
+  "Replace-Preview-From": "(from “medical record”)",
+  "Sel-Trans-Replace": "Replace",
+  "Sel-Trans-Replace-Title": "Replace the selected text with the translation (camelCase or custom separator per settings)",
+  "Sel-Trans-Replaced": "Replaced the selection",
+  "Sel-Trans-Replace-Fallback": "Selection is not editable; copied the translation instead"
 }

@@ -5,19 +5,29 @@ import {
   FileArchive,
   Languages,
   LoaderCircle,
+  Replace,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { Button } from '@/components/ui';
+import { Button, Input, Switch } from '@/components/ui';
+import {
+  SEPARATOR_PRESETS,
+  formatReplacement,
+  readReplaceSettings,
+  subscribeReplaceSettings,
+  writeReplaceSettings,
+  type ReplaceSettings,
+} from '@/lib/selection-replace';
 import { refreshZhEnDictionary } from '@/lib/zh-en-dict';
 import {
   translationPackImport,
   translationPackRemove,
   translationPackStatus,
 } from '@/services/cmds';
+import { cn } from '@/lib/utils';
 import { SettingTabs } from './setting-tabs';
 
 function formatBytes(bytes: number): string {
@@ -32,6 +42,20 @@ function TranslationPage() {
   const [status, setStatus] = useState<Nvmd.TranslationPackStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'import' | 'remove' | null>(null);
+  const [replace, setReplace] = useState<ReplaceSettings>(() =>
+    readReplaceSettings(),
+  );
+
+  useEffect(
+    () => subscribeReplaceSettings(() => setReplace(readReplaceSettings())),
+    [],
+  );
+
+  const updateReplace = (patch: Partial<ReplaceSettings>) => {
+    const next = { ...replace, ...patch };
+    setReplace(next);
+    writeReplaceSettings(next);
+  };
 
   useEffect(() => {
     void (async () => {
@@ -220,6 +244,91 @@ function TranslationPage() {
           <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
             {t('Translation-Pack-File-Hint')}
           </p>
+        </section>
+
+        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+          <h3 className='flex items-center gap-2 text-xs font-semibold'>
+            <Replace className='size-3.5 text-muted-foreground' />
+            {t('Replace-Config-Title')}
+          </h3>
+          <p className='text-xs leading-relaxed text-muted-foreground'>
+            {t('Replace-Config-Description')}
+          </p>
+
+          <div className='space-y-3 rounded-lg bg-inset-60 p-3'>
+            <div className='flex items-center justify-between gap-3'>
+              <div className='min-w-0'>
+                <label htmlFor='replace-camel' className='text-xs font-medium'>
+                  {t('Replace-Camel')}
+                </label>
+                <p className='mt-0.5 text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                  {t('Replace-Camel-Hint')}
+                </p>
+              </div>
+              <Switch
+                id='replace-camel'
+                checked={replace.camelCase}
+                onCheckedChange={(checked) =>
+                  updateReplace({ camelCase: checked })
+                }
+                aria-label={t('Replace-Camel')}
+              />
+            </div>
+
+            <div
+              className={cn(
+                'space-y-2 border-t border-border/60 pt-3',
+                replace.camelCase && 'opacity-55',
+              )}
+            >
+              <p className='text-xs font-medium'>{t('Replace-Separator')}</p>
+              <div className='flex flex-wrap items-center gap-1.5'>
+                {SEPARATOR_PRESETS.map((preset) => {
+                  const active = replace.separator === preset;
+                  const label =
+                    preset === ' ' ? t('Replace-Separator-Space') : preset;
+                  return (
+                    <Button
+                      key={preset === ' ' ? 'space' : preset}
+                      type='button'
+                      size='sm'
+                      variant={active ? 'default' : 'outline'}
+                      className='h-7 px-2.5 text-[0.6875rem]'
+                      disabled={replace.camelCase}
+                      onClick={() => updateReplace({ separator: preset })}
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+                <Input
+                  aria-label={t('Replace-Separator-Custom')}
+                  placeholder={t('Replace-Separator-Custom')}
+                  className='h-7 w-24 text-[0.6875rem]'
+                  maxLength={8}
+                  disabled={replace.camelCase}
+                  value={replace.separator === ' ' ? '' : replace.separator}
+                  onChange={(event) =>
+                    updateReplace({
+                      separator: event.target.value || ' ',
+                    })
+                  }
+                />
+              </div>
+              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                {t('Replace-Separator-Hint')}
+              </p>
+            </div>
+
+            <div className='flex flex-wrap items-center gap-2 border-t border-border/60 pt-3 text-[0.6875rem] text-muted-foreground'>
+              <span>{t('Replace-Preview')}</span>
+              <code className='rounded bg-inset-70 px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground'>
+                {formatReplacement('medical record', replace) ||
+                  t('Replace-Separator-Space')}
+              </code>
+              <span className='opacity-70'>{t('Replace-Preview-From')}</span>
+            </div>
+          </div>
         </section>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   selectionCopyText,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
+import { formatReplacement } from '@/lib/selection-replace';
 
 type SelectionResultCardProps = {
   result: SelectionTranslation;
@@ -20,6 +21,8 @@ type SelectionResultCardProps = {
   cardRef?: Ref<HTMLDivElement>;
   style?: CSSProperties;
   onPick: (copyText: string) => void;
+  /** 点击「替换」：传入按设置（驼峰 / 分隔符）转换后的文本 */
+  onReplace?: (replaceText: string) => void;
   onMouseDown?: MouseEventHandler<HTMLDivElement>;
 };
 
@@ -30,6 +33,7 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
   cardRef,
   style,
   onPick,
+  onReplace,
   onMouseDown,
 }) => {
   const { t } = useTranslation();
@@ -62,29 +66,41 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
       <div className='nvmd-selpop-list'>
         {sentence ? (
           <>
-            <button
-              type='button'
-              className='nvmd-selpop-item nvmd-selpop-sentbtn'
-              title={t('Sel-Trans-Copy')}
-              onClick={() => onPick(sentence.text)}
-            >
-              <span className='nvmd-selpop-body'>
-                <span className='nvmd-selpop-toprow'>
-                  <span className='nvmd-selpop-sentlabel'>
-                    {t('Sel-Trans-Gloss')}
+            <div className='nvmd-selpop-item'>
+              <button
+                type='button'
+                className='nvmd-selpop-pick nvmd-selpop-sentbtn'
+                title={t('Sel-Trans-Copy')}
+                onClick={() => onPick(sentence.text)}
+              >
+                <span className='nvmd-selpop-body'>
+                  <span className='nvmd-selpop-toprow'>
+                    <span className='nvmd-selpop-sentlabel'>
+                      {t('Sel-Trans-Gloss')}
+                    </span>
                   </span>
+                  <span className='nvmd-selpop-senttext'>{sentence.text}</span>
                 </span>
-                <span className='nvmd-selpop-senttext'>{sentence.text}</span>
-              </span>
-              {copied === sentence.text ? (
-                <Check
-                  className='nvmd-selpop-copy is-done'
-                  aria-hidden='true'
-                />
-              ) : (
-                <Copy className='nvmd-selpop-copy' aria-hidden='true' />
+                {copied === sentence.text ? (
+                  <Check
+                    className='nvmd-selpop-copy is-done'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <Copy className='nvmd-selpop-copy' aria-hidden='true' />
+                )}
+              </button>
+              {onReplace && (
+                <button
+                  type='button'
+                  className='nvmd-selpop-replace'
+                  title={t('Sel-Trans-Replace-Title')}
+                  onClick={() => onReplace(formatReplacement(sentence.text))}
+                >
+                  {t('Sel-Trans-Replace')}
+                </button>
               )}
-            </button>
+            </div>
             <div className='nvmd-selpop-segs'>
               {sentence.segments.map((segment, index) => (
                 <div
@@ -111,35 +127,46 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
             const target = selectionCopyText(result.direction, word);
             const done = Boolean(copied) && copied === target;
             return (
-              <button
-                key={`${word.word}-${index}`}
-                type='button'
-                className='nvmd-selpop-item'
-                title={t('Sel-Trans-Copy')}
-                onClick={() => onPick(target)}
-              >
-                <span className='nvmd-selpop-body'>
-                  <span className='nvmd-selpop-toprow'>
-                    <span className='nvmd-selpop-word'>{word.word}</span>
-                    {word.phonetic && (
-                      <span className='nvmd-selpop-phonetic'>
-                        /{word.phonetic}/
-                      </span>
-                    )}
+              <div key={`${word.word}-${index}`} className='nvmd-selpop-item'>
+                <button
+                  type='button'
+                  className='nvmd-selpop-pick'
+                  title={t('Sel-Trans-Copy')}
+                  onClick={() => onPick(target)}
+                >
+                  <span className='nvmd-selpop-body'>
+                    <span className='nvmd-selpop-toprow'>
+                      <span className='nvmd-selpop-word'>{word.word}</span>
+                      {word.phonetic && (
+                        <span className='nvmd-selpop-phonetic'>
+                          /{word.phonetic}/
+                        </span>
+                      )}
+                    </span>
+                    <span className='nvmd-selpop-def'>
+                      {formatTranslationInline(word.translation)}
+                    </span>
                   </span>
-                  <span className='nvmd-selpop-def'>
-                    {formatTranslationInline(word.translation)}
-                  </span>
-                </span>
-                {done ? (
-                  <Check
-                    className='nvmd-selpop-copy is-done'
-                    aria-hidden='true'
-                  />
-                ) : (
-                  <Copy className='nvmd-selpop-copy' aria-hidden='true' />
+                  {done ? (
+                    <Check
+                      className='nvmd-selpop-copy is-done'
+                      aria-hidden='true'
+                    />
+                  ) : (
+                    <Copy className='nvmd-selpop-copy' aria-hidden='true' />
+                  )}
+                </button>
+                {onReplace && (
+                  <button
+                    type='button'
+                    className='nvmd-selpop-replace'
+                    title={t('Sel-Trans-Replace-Title')}
+                    onClick={() => onReplace(formatReplacement(target))}
+                  >
+                    {t('Sel-Trans-Replace')}
+                  </button>
                 )}
-              </button>
+              </div>
             );
           })
         )}

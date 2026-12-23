@@ -1750,5 +1750,19 @@
   "Translation-Pack-Removed": "已移除完整词库，恢复内置基础词库",
   "Translation-Pack-Remove-Failed": "移除词库失败",
   "Translation-Pack-Remove-Confirm": "确定移除完整词库并恢复内置基础词库吗？",
-  "Translation-Pack-Status-Failed": "读取词库状态失败"
+  "Translation-Pack-Status-Failed": "读取词库状态失败",
+  "Replace-Config-Title": "划词替换",
+  "Replace-Config-Description": "划词弹窗里点击「替换」时，把译文直接写回原选区（仅可输入的位置生效）。可设置默认驼峰，或关闭驼峰后自定义空格替换符号。",
+  "Replace-Camel": "驼峰替换",
+  "Replace-Camel-Hint": "开启后 medical record → medicalRecord；关闭后按下面的分隔符替换空格。",
+  "Replace-Separator": "空格替换为",
+  "Replace-Separator-Space": "空格",
+  "Replace-Separator-Custom": "自定义符号",
+  "Replace-Separator-Hint": "仅关闭驼峰时生效，支持 _ - . 等任意字符（最多 8 个），默认空格。",
+  "Replace-Preview": "效果预览：",
+  "Replace-Preview-From": "（原文 medical record）",
+  "Sel-Trans-Replace": "替换",
+  "Sel-Trans-Replace-Title": "用译文替换原选中内容（按设置转为驼峰或自定义分隔符）",
+  "Sel-Trans-Replaced": "已替换选中内容",
+  "Sel-Trans-Replace-Fallback": "当前选区不可编辑，已改为复制译文"
 }

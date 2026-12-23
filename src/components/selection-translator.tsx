@@ -253,6 +253,79 @@ export const SelectionTranslator: React.FC = () => {
     toast.success(t('Sel-Trans-Copied', { text: preview }));
   };
 
+  /** 把译文写回当前可编辑选区（输入框 / 文本域 / contenteditable） */
+  const replaceInPage = (text: string): boolean => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement
+    ) {
+      const start = active.selectionStart ?? 0;
+      const end = active.selectionEnd ?? 0;
+      if (end > start) {
+        const next =
+          active.value.slice(0, start) + text + active.value.slice(end);
+        const proto =
+          active instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setter) setter.call(active, next);
+        else active.value = next;
+        const caret = start + text.length;
+        try {
+          active.setSelectionRange(caret, caret);
+        } catch {
+          /* 部分输入类型不支持选区 */
+        }
+        active.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      }
+    }
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.rangeCount) {
+      const range = selection.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const element =
+        node.nodeType === Node.ELEMENT_NODE
+          ? (node as Element)
+          : node.parentElement;
+      if (
+        element?.closest(
+          '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]',
+        )
+      ) {
+        let ok = false;
+        try {
+          ok = document.execCommand('insertText', false, text);
+        } catch {
+          ok = false;
+        }
+        if (!ok) {
+          range.deleteContents();
+          range.insertNode(document.createTextNode(text));
+          range.collapse(false);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const handleReplace = async (text: string) => {
+    const replaced = replaceInPage(text);
+    hide();
+    if (replaced) {
+      toast.success(t('Sel-Trans-Replaced'));
+      return;
+    }
+    // 选区所在位置不可输入：退回复制，避免用户点了没反应
+    const ok = await copyText(text);
+    if (ok) toast.success(t('Sel-Trans-Replace-Fallback'));
+  };
+
   return (
     <SelectionResultCard
       result={popup}
@@ -260,6 +333,7 @@ export const SelectionTranslator: React.FC = () => {
       className='nvmd-selpop-floating'
       style={popupStyle(popup)}
       onPick={(target) => void handlePick(target)}
+      onReplace={(target) => void handleReplace(target)}
       onMouseDown={(event) => event.preventDefault()}
     />
   );

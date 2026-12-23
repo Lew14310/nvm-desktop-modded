@@ -4011,23 +4011,64 @@ html[data-theme='dark'] .nvmd-selpop {
   width: 100%;
   min-width: 0;
   align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+}
+
+.nvmd-selpop-pick {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
   gap: 8px;
-  padding: 6px 7px;
+  padding: 6px 4px 6px 7px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: background 0.12s ease;
 }
 
 .nvmd-selpop-item:hover {
   background: color-mix(in srgb, var(--nv-accent) 10%, transparent);
 }
 
-.nvmd-selpop-item:active {
+.nvmd-selpop-pick:active {
   background: color-mix(in srgb, var(--nv-accent) 16%, transparent);
+}
+
+/* 复制图标后面的「替换」按钮：把译文按驼峰 / 自定义分隔符写回原选区 */
+.nvmd-selpop-replace {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: 4px;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 70%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.nvmd-selpop-replace:hover {
+  border-color: color-mix(in srgb, var(--nv-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--nv-accent) 14%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-selpop-replace:active {
+  background: color-mix(in srgb, var(--nv-accent) 22%, transparent);
 }
 
 .nvmd-selpop-body {

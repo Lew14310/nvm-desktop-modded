@@ -132,13 +132,7 @@ export const Component: React.FC = () => {
     }).catch(() => {});
   }, [popup]);
 
-  const handlePick = async (text: string) => {
-    setCopied(text);
-    try {
-      await invoke('selection_popup_copy', { text });
-    } catch {
-      /* 复制失败也继续收起 */
-    }
+  const finishAndHide = () => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
     }
@@ -150,6 +144,32 @@ export const Component: React.FC = () => {
     }, 520);
   };
 
+  const handlePick = async (text: string) => {
+    setCopied(text);
+    try {
+      await invoke('selection_popup_copy', { text });
+    } catch {
+      /* 复制失败也继续收起 */
+    }
+    finishAndHide();
+  };
+
+  const handleReplace = async (text: string) => {
+    if (!popup) return;
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    try {
+      await invoke('selection_popup_replace', { text });
+    } catch {
+      /* 替换失败也收起，避免小窗残留挡视线 */
+    }
+    setPopup(null);
+    setCopied(null);
+    hideWindow();
+  };
+
   return (
     <div className='nvmd-popup-root'>
       {popup && (
@@ -159,6 +179,7 @@ export const Component: React.FC = () => {
           cardRef={cardRef}
           className='nvmd-selpop-standalone'
           onPick={(target) => void handlePick(target)}
+          onReplace={(target) => void handleReplace(target)}
         />
       )}
     </div>

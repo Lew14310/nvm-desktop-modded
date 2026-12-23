@@ -47,6 +47,8 @@ export type SelectionRequest = {
 
 const REQUEST_EVENT = 'nvmd:selection-translate';
 const MAX_ZH_TERM_LENGTH = 32;
+/** 划词直译的字数上限：覆盖常见长句，又不至于拖一大段文字 */
+const MAX_SELECTION_LENGTH = 120;
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_'$-]*$/;
 /** 划词弹窗只对“像自然语言”的句子做逐词直译，避免选代码 / 路径时乱弹 */
 const ZH_PROSE =
@@ -250,7 +252,7 @@ export function translateText(
 
 /**
  * 对选中的文本做一次离线翻译。
- * 单词 / 标识符精确查词；自然语言句子（≤48 字）退化为逐词直译；
+ * 单词 / 标识符精确查词；自然语言句子（≤120 字）退化为逐词直译；
  * 代码片段、路径等查不到就返回 null（不弹窗）。
  */
 export function translateSelection(
@@ -258,7 +260,7 @@ export function translateSelection(
   raw: string,
 ): SelectionTranslation | null {
   const text = raw.trim().replace(/\s+/g, ' ');
-  if (!text || text.length > 48) return null;
+  if (!text || text.length > MAX_SELECTION_LENGTH) return null;
   if (/[\u3400-\u9fff]/.test(text)) {
     const allowSentence = ZH_PROSE.test(text);
     return translateZh(dict, text, allowSentence);

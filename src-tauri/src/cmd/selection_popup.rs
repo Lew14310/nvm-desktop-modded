@@ -13,6 +13,8 @@ use super::CmdResult;
 
 const POPUP_LABEL: &str = "selection-popup";
 const SELECTION_EVENT: &str = "nvmd-selection-text";
+/// 选中文本上限：覆盖常见长句，又不至于一拖就是整段文字
+const MAX_SELECTION_CHARS: usize = 120;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +79,23 @@ pub fn selection_popup_copy(text: String) -> CmdResult<()> {
     clipboard.set_text(text).map_err(|err| err.to_string())
 }
 
+/// 把选中的原内容替换成译文：把译文放进剪贴板后向原前台窗口模拟 Ctrl+V，
+/// 完成后再把用户原来的剪贴板内容恢复。
+#[tauri::command]
+pub async fn selection_popup_replace(text: String) -> CmdResult<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || win::replace_selection(&text))
+            .await
+            .map_err(|err| err.to_string())?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = text;
+        Ok(false)
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod win {
     use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
@@ -92,25 +111,27 @@ mod win {
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
+    use windows::Win32::System::DataExchange::{CountClipboardFormats, GetClipboardSequenceNumber};
     use windows::Win32::UI::Accessibility::{
         CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern,
         UIA_TextPatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_C, VK_CONTROL, VK_MENU, VK_SHIFT,
+        GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_C, VK_CONTROL, VK_MENU, VK_V,
         keybd_event,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow,
-        GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, HWND_TOPMOST, KBDLLHOOKSTRUCT,
-        LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-        SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, ShowWindowAsync, TranslateMessage,
-        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-        WM_SYSKEYDOWN, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, HWND_TOPMOST, IsWindow,
+        KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, SW_HIDE, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW,
+        ShowWindowAsync, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL,
+        WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_SYSKEYDOWN, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW,
     };
 
     use super::super::CmdResult;
-    use super::{POPUP_LABEL, SELECTION_EVENT, SelectionPayload};
+    use super::{MAX_SELECTION_CHARS, POPUP_LABEL, SELECTION_EVENT, SelectionPayload};
 
     /// 小窗句柄（隐藏窗口常驻，显示/隐藏只切原生可见性，不销毁 WebView）
     static POPUP_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -124,11 +145,14 @@ mod win {
     static TASK_TX: OnceLock<Sender<MouseTask>> = OnceLock::new();
     static MOUSE_STATE: LazyLock<Mutex<HookState>> =
         LazyLock::new(|| Mutex::new(HookState::default()));
+    /// 最近一次划词所在的外部窗口句柄：点击小窗（未激活）后替换时据此确认目标窗口
+    static TARGET_HWND: AtomicIsize = AtomicIsize::new(0);
 
     struct MouseTask {
         seq: u64,
         x: i32,
         y: i32,
+        class: String,
     }
 
     #[derive(Default)]
@@ -141,7 +165,15 @@ mod win {
     }
 
     struct ForegroundInfo {
+        hwnd: isize,
         class: String,
+    }
+
+    /// 剪贴板备份：文本 / 图片可无损恢复；若剪贴板是文件等无法恢复的格式则放弃操作
+    enum ClipBackup {
+        Empty,
+        Text(String),
+        Image(arboard::ImageData<'static>),
     }
 
     pub(super) fn start(app: AppHandle) {
@@ -401,16 +433,19 @@ mod win {
         if is_inside_popup(point) || !(dragged || is_double) {
             return;
         }
-        // 本应用窗口内的选区由前端弹窗处理，不走全局通道，避免重复弹两个
-        if foreground_info().is_none() {
+        // 本应用窗口内的选区由前端弹窗处理，不走全局通道，避免重复弹两个。
+        // 这里立即记下前台窗口（而不是等异步线程睡醒后再查），避免焦点刚变化就整次丢失。
+        let Some(fg) = foreground_info() else {
             return;
-        }
+        };
+        TARGET_HWND.store(fg.hwnd, Ordering::Relaxed);
         let seq = TASK_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
         if let Some(tx) = TASK_TX.get() {
             let _ = tx.send(MouseTask {
                 seq,
                 x: point.x,
                 y: point.y,
+                class: fg.class,
             });
         }
     }
@@ -430,7 +465,10 @@ mod win {
             let mut buf = [0u16; 128];
             let len = GetClassNameW(hwnd, &mut buf);
             let class = String::from_utf16_lossy(&buf[..len.max(0) as usize]);
-            Some(ForegroundInfo { class })
+            Some(ForegroundInfo {
+                hwnd: hwnd.0 as isize,
+                class,
+            })
         }
     }
 
@@ -447,10 +485,7 @@ mod win {
             if task.seq != TASK_SEQ.load(Ordering::Relaxed) {
                 continue;
             }
-            let Some(fg) = foreground_info() else {
-                continue;
-            };
-            let Some(text) = read_selection(&automation, task.x, task.y, &fg) else {
+            let Some(text) = read_selection(&automation, task.x, task.y, &task.class) else {
                 continue;
             };
             if task.seq != TASK_SEQ.load(Ordering::Relaxed) {
@@ -458,7 +493,10 @@ mod win {
             }
             let text = text.trim();
             let char_count = text.chars().count();
-            if text.is_empty() || char_count > 48 || text.chars().any(|c| c.is_control()) {
+            if text.is_empty()
+                || char_count > MAX_SELECTION_CHARS
+                || text.chars().any(|c| c.is_control())
+            {
                 continue;
             }
             let payload = SelectionPayload {
@@ -477,16 +515,22 @@ mod win {
         automation: &Option<IUIAutomation>,
         x: i32,
         y: i32,
-        fg: &ForegroundInfo,
+        class: &str,
     ) -> Option<String> {
         if let Some(auto) = automation {
-            if let Some(text) = uia_selection(auto, x, y) {
-                if !text.trim().is_empty() {
-                    return Some(text);
+            // 部分浏览器 / Electron 应用选区更新晚于鼠标松开，给一次短暂重试
+            for attempt in 0..2 {
+                if attempt > 0 {
+                    std::thread::sleep(Duration::from_millis(55));
+                }
+                if let Some(text) = uia_selection(auto, x, y) {
+                    if !text.trim().is_empty() {
+                        return Some(text);
+                    }
                 }
             }
         }
-        clipboard_fallback(fg)
+        clipboard_fallback(class)
     }
 
     /// 用 UI Automation 读当前聚焦控件（及鼠标位置控件）的文本选区，不碰剪贴板
@@ -565,44 +609,76 @@ mod win {
         None
     }
 
-    fn clipboard_fallback(fg: &ForegroundInfo) -> Option<String> {
-        // 终端里 Ctrl+C 是中断进程，文件管理器里会复制文件：这些前台窗口绝不模拟按键
-        if !copy_safe_class(&fg.class) || !modifiers_clear() {
-            return None;
+    /// 备份用户剪贴板：文本 / 图片可无损恢复；若剪贴板是文件等无法恢复的格式返回 None
+    fn backup_clipboard(clipboard: &mut arboard::Clipboard) -> Option<ClipBackup> {
+        if let Ok(text) = clipboard.get_text() {
+            return Some(ClipBackup::Text(text));
         }
-        // 只有剪贴板里原本是文本（或空文本）才敢临时借用：非文本内容（文件/图片）
-        // 用 arboard 恢复不了，宁可这次不翻也不能弄丢用户剪贴板。
-        let mut clipboard = arboard::Clipboard::new().ok()?;
-        let previous = clipboard.get_text().ok()?;
+        if let Ok(image) = clipboard.get_image() {
+            return Some(ClipBackup::Image(image));
+        }
+        if unsafe { CountClipboardFormats() } == 0 {
+            return Some(ClipBackup::Empty);
+        }
+        None
+    }
 
-        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(700));
+    fn restore_clipboard(clipboard: &mut arboard::Clipboard, backup: ClipBackup) {
+        match backup {
+            ClipBackup::Empty => {
+                let _ = clipboard.clear();
+            }
+            ClipBackup::Text(text) => {
+                let _ = clipboard.set_text(text);
+            }
+            ClipBackup::Image(image) => {
+                let _ = clipboard.set_image(image);
+            }
+        }
+    }
+
+    fn send_ctrl_key(vk: u16) {
         unsafe {
             keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_C.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_C.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(vk as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(vk as u8, 0, KEYEVENTF_KEYUP, 0);
             keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, 0);
         }
-        let deadline = Instant::now() + Duration::from_millis(240);
+    }
+
+    fn clipboard_fallback(class: &str) -> Option<String> {
+        // 终端里 Ctrl+C 是中断进程，文件管理器里会复制文件：这些前台窗口绝不模拟按键
+        if !copy_safe_class(class) || copy_blocked_modifiers() {
+            return None;
+        }
+        let mut clipboard = arboard::Clipboard::new().ok()?;
+        // 剪贴板里原本是文本 / 图片 / 空：能恢复；文件等格式恢复不了，宁可这次不翻
+        let backup = backup_clipboard(&mut clipboard)?;
+        let seq_before = unsafe { GetClipboardSequenceNumber() };
+
+        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(800));
+        send_ctrl_key(VK_C.0);
+        // 用剪贴板序号判断是否复制成功：连续两次选同一个词时文本不变，靠比较文本会漏判；
+        // 同时把等待放宽到 520ms，慢应用也能读到
+        let deadline = Instant::now() + Duration::from_millis(520);
         let mut captured: Option<String> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(12));
-            if let Ok(text) = clipboard.get_text() {
-                if text != previous && !text.is_empty() {
-                    captured = Some(text);
-                    break;
+            std::thread::sleep(Duration::from_millis(15));
+            if unsafe { GetClipboardSequenceNumber() } != seq_before {
+                if let Ok(text) = clipboard.get_text() {
+                    if !text.is_empty() {
+                        captured = Some(text);
+                        break;
+                    }
                 }
             }
             if Instant::now() >= deadline {
                 break;
             }
         }
-        // 恢复原剪贴板文本，不让用户按一次选中就把剪贴板内容换掉
-        if previous.is_empty() {
-            let _ = clipboard.clear();
-        } else {
-            let _ = clipboard.set_text(previous);
-        }
-        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(400));
+        // 恢复原剪贴板内容，不让用户按一次选中就把剪贴板内容换掉
+        restore_clipboard(&mut clipboard, backup);
+        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(450));
         captured
     }
 
@@ -623,9 +699,82 @@ mod win {
         )
     }
 
-    fn modifiers_clear() -> bool {
-        let keys = [VK_SHIFT.0 as i32, VK_MENU.0 as i32, VK_CONTROL.0 as i32];
+    /// Ctrl / Alt 按下时不模拟按键（避免与用户快捷键冲突）；Shift 允许保留，
+    /// 这样 Shift+点击 / Shift+方向键选区也能触发
+    fn copy_blocked_modifiers() -> bool {
+        let keys = [VK_CONTROL.0 as i32, VK_MENU.0 as i32];
         keys.iter()
-            .all(|key| (unsafe { GetAsyncKeyState(*key) } as u16 & 0x8000) == 0)
+            .any(|key| (unsafe { GetAsyncKeyState(*key) } as u16 & 0x8000) != 0)
+    }
+
+    /// 点击小窗（无激活窗口）后确认真正要写入的目标窗口仍是刚才划词的那个外部窗口
+    fn ensure_target_foreground() -> Option<HWND> {
+        unsafe {
+            let saved = TARGET_HWND.load(Ordering::Relaxed);
+            let saved_hwnd = if saved != 0 {
+                HWND(saved as *mut core::ffi::c_void)
+            } else {
+                HWND::default()
+            };
+            if saved != 0 && !IsWindow(Some(saved_hwnd)).as_bool() {
+                return None;
+            }
+            let mut fg = GetForegroundWindow();
+            if fg.0.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            let ours = pid == std::process::id();
+            // 焦点变成自己的小窗 / 已被用户切到别的窗口：尝试把焦点还给原目标窗口
+            if ours || (saved != 0 && fg.0 as isize != saved) {
+                if saved == 0 {
+                    return None;
+                }
+                let _ = SetForegroundWindow(saved_hwnd);
+                std::thread::sleep(Duration::from_millis(50));
+                fg = GetForegroundWindow();
+                if fg.0.is_null() {
+                    return None;
+                }
+                let mut pid2 = 0u32;
+                GetWindowThreadProcessId(fg, Some(&mut pid2));
+                if pid2 == std::process::id() {
+                    return None;
+                }
+                if saved != 0 && fg.0 as isize != saved {
+                    return None;
+                }
+            }
+            Some(fg)
+        }
+    }
+
+    /// 替换选区：把译文写入剪贴板后向原目标窗口模拟 Ctrl+V，稍后恢复原剪贴板
+    pub(super) fn replace_selection(text: &str) -> Result<bool, String> {
+        if text.is_empty() || text.chars().count() > 2000 {
+            return Ok(false);
+        }
+        if ensure_target_foreground().is_none() {
+            return Ok(false);
+        }
+        let mut clipboard = arboard::Clipboard::new().map_err(|err| err.to_string())?;
+        let Some(backup) = backup_clipboard(&mut clipboard) else {
+            return Ok(false);
+        };
+        clipboard
+            .set_text(text.to_string())
+            .map_err(|err| err.to_string())?;
+        drop(clipboard);
+
+        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(900));
+        send_ctrl_key(VK_V.0);
+        // 等目标应用取走剪贴板内容后再恢复，避免恢复太快让粘贴拿到旧内容
+        std::thread::sleep(Duration::from_millis(240));
+        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+            restore_clipboard(&mut clipboard, backup);
+        }
+        crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(400));
+        Ok(true)
     }
 }

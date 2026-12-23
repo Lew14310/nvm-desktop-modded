@@ -1750,5 +1750,19 @@
   "Translation-Pack-Removed": "Usunięto pełny słownik; przywrócono wbudowany słownik podstawowy",
   "Translation-Pack-Remove-Failed": "Nie udało się usunąć słownika",
   "Translation-Pack-Remove-Confirm": "Usunąć pełny słownik i wrócić do wbudowanego słownika podstawowego?",
-  "Translation-Pack-Status-Failed": "Nie udało się odczytać stanu słownika"
+  "Translation-Pack-Status-Failed": "Nie udało się odczytać stanu słownika",
+  "Replace-Config-Title": "Zamiana zaznaczenia",
+  "Replace-Config-Description": "Kliknięcie Zamień w okienku zaznaczenia wpisuje tłumaczenie w miejsce zaznaczonego tekstu (tylko pola edytowalne). Domyślnie camelCase lub własny separator zamiast spacji.",
+  "Replace-Camel": "Zamiana camelCase",
+  "Replace-Camel-Hint": "Gdy włączone, „medical record” zmienia się w „medicalRecord”; gdy wyłączone, spacje są zastępowane separatorem poniżej.",
+  "Replace-Separator": "Zamień spacje na",
+  "Replace-Separator-Space": "Spacja",
+  "Replace-Separator-Custom": "Własny",
+  "Replace-Separator-Hint": "Działa tylko przy wyłączonym camelCase; dowolne znaki, np. _ - . (do 8), domyślnie spacja.",
+  "Replace-Preview": "Podgląd:",
+  "Replace-Preview-From": "(z „medical record”)",
+  "Sel-Trans-Replace": "Zamień",
+  "Sel-Trans-Replace-Title": "Zamień zaznaczony tekst na tłumaczenie (camelCase lub własny separator)",
+  "Sel-Trans-Replaced": "Zastąpiono zaznaczenie",
+  "Sel-Trans-Replace-Fallback": "Zaznaczenie nie jest edytowalne; skopiowano tłumaczenie"
 }

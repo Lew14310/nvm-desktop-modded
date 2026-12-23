@@ -281,6 +281,7 @@ pub fn run() {
             cmd::selection_popup::selection_popup_present,
             cmd::selection_popup::selection_popup_hide,
             cmd::selection_popup::selection_popup_copy,
+            cmd::selection_popup::selection_popup_replace,
             // 完整翻译词库压缩包
             cmd::translation::translation_pack_status,
             cmd::translation::translation_pack_import,
