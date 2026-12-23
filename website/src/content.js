@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.1';
+export const VERSION = 'v4.0.2';
 
 export const copy = {
   zh: {
@@ -135,6 +135,37 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.2',
+          date: '2026-12-23',
+          summary:
+            '新增离线中英翻译：系统级划词弹窗、书签页翻译卡片、外部完整双解词库压缩包导入与划词替换，中英混用只翻译中文。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                'Windows 任意软件选中 / 双击文字自动弹出离线翻译小窗，支持点击复制与一键替换回原选区',
+                '书签页搜索框下新增翻译卡片：自动识别中英方向，单词、短语、整句均可翻译并展示逐词拆解',
+                '设置新增「翻译」Tab：可导入外部完整双解词库压缩包（.json.gz），自动解压生效，支持查看统计与移除',
+                '完整双解词库 v3 合并 ECDICT、CC-CEDICT 与现代技术 / 医疗术语，约 81.5 万英文词条、73.5 万中文词条',
+                '中英混用（含英文、数字、特殊符号）默认只翻译中文，其他内容原样保留；替换仅替换中文片段',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复划词小窗偶发不显示：支持图片剪贴板、连续选同词、慢应用、Shift 选区、长句选区与 UIA 重试',
+                '修复划词替换焦点 / 剪贴板恢复问题，替换后还原原剪贴板内容',
+              ],
+            },
+            {
+              tag: '调整',
+              items: [
+                '划词结果卡复制 / 替换按钮统一为图标并保持对齐；完整词库首次输入时按需加载',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.1',
           date: '2026-12-21',
@@ -1048,6 +1079,37 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.2',
+          date: '2026-12-23',
+          summary:
+            'Adds offline Chinese-English translation: a system-wide selection popup, a bookmark translator card, importable full bilingual dictionary packs, and selection replace; mixed text translates Chinese only.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Windows selection popup: selecting or double-clicking text in any app shows offline translation with one-click copy and replace',
+                'Translation card under the bookmarks search box: detects Chinese/English direction automatically, translates words, phrases and sentences with a per-word breakdown',
+                'New Translation tab in Settings: import an external full dictionary pack (.json.gz), decompress and activate it automatically, view stats and remove it',
+                'Full dictionary pack v3 combines ECDICT, CC-CEDICT and a modern tech / medical glossary, with about 815k English entries and 735k Chinese entries',
+                'Mixed Chinese/English text (including numbers and special symbols) translates Chinese only and leaves everything else untouched; replace updates only the Chinese parts',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed intermittent missing selection popup: image clipboard support, repeated selection of the same word, slow apps, Shift selections, long selections and UIA retry',
+                'Fixed replace focus and clipboard restore; the original clipboard content is restored after replacing',
+              ],
+            },
+            {
+              tag: 'Changed',
+              items: [
+                'Copy and replace buttons on the selection card are now icons and stay aligned; the full dictionary loads lazily on first input',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.1',
           date: '2026-12-21',
