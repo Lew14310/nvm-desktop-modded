@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.4';
+export const VERSION = 'v4.0.5';
 
 export const copy = {
   zh: {
@@ -135,6 +135,30 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.5',
+          date: '2026-12-23',
+          summary:
+            '接入 Qwen3.5-4B 本地大模型（外部导入、不增大安装包），收藏夹页新增本地 AI 对话面板，底部固定项新增「收藏夹」弹窗。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '收藏夹页新增本地 AI 对话面板：Qwen3.5-4B 本地流式问答、随时停止、清空、复制与示例问题',
+                '基于 Ant Design X：多对话管理、Think 思考过程、CodeHighlighter 代码高亮、X Markdown 与深度思考开关',
+                '内置 llama.cpp 运行库；设置 → 翻译新增「本地大模型」卡片，支持导入 / 更换 / 移除 .zip 或 .gguf',
+                '底部固定项日历旁新增「收藏夹」按钮，弹出与日历同款的收藏夹管理弹窗（筛选、导入、编辑、拖拽固定、文件夹、批量删除）',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '精简提示词与历史截断、按 CPU 核数调优线程、面板预热引擎，首字与回复更快',
+                '关闭主窗口、退出应用或更换 / 移除模型时自动结束本地推理进程，不常驻后台',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.4',
           date: '2026-12-23',
@@ -1118,6 +1142,30 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.5',
+          date: '2026-12-23',
+          summary:
+            'Adds Qwen3.5-4B as a local large language model (imported externally so the installer stays small), with a local AI chat panel on the Bookmarks page and a Bookmarks popover in the bottom dock.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Local AI chat panel on the Bookmarks page: Qwen3.5-4B streaming answers, stop, clear, copy and example prompts',
+                'Built on Ant Design X: multi-conversation management, Think reasoning, CodeHighlighter code blocks, X Markdown and a deep-thinking toggle',
+                'Bundled llama.cpp runtime; Settings → Translation gains a Local LLM card to import / replace / remove a .zip or .gguf model',
+                'A Bookmarks button beside the dock calendar opens the same popover-style bookmark manager (filter, import, edit, pin & drag, folders, bulk delete)',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Faster local inference: trimmed prompt and history, CPU-core-aware threads, engine prewarm on panel open',
+                'The local inference process exits on window close, app quit or model change instead of staying resident',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.4',
           date: '2026-12-23',
