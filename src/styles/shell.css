@@ -4745,6 +4745,7 @@ html[data-theme='dark'] .nvmd-selpop {
 
 /* ---------- 输入框：Sender ---------- */
 .nvmd-ai .ant-sender.ant-sender-main {
+  width: auto;
   flex: none;
   align-self: stretch;
   margin: 0 10px 10px;
@@ -5183,7 +5184,7 @@ html[data-theme='dark'] .nvmd-selpop {
 
 /* ---------- Sender 底部栏：深度思考开关 ---------- */
 .nvmd-ai .ant-sender .ant-sender-footer {
-  padding: 0 8px 6px 12px;
+  padding: 0 12px 8px;
 }
 
 .nvmd-ai-sender-foot {
