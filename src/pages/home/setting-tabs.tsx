@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
  */
 const SETTING_TABS = [
   { path: '/setting', key: 'Setting' },
+  { path: '/translation', key: 'Translation' },
   { path: '/theme', key: 'Theme' },
   { path: '/tip', key: 'Tip' },
   { path: '/configuration', key: 'Configuration' },
@@ -25,7 +26,7 @@ export function SettingTabs() {
   const { pathname } = useLocation();
 
   return (
-    // 不换行：窗口窄时横向滚动，避免 7 个标签折成两行把页头下面的高度顶开
+    // 不换行：窗口窄时横向滚动，避免标签折成两行把页头下面的高度顶开
     <div className='nvmd-seg-scroll min-w-0 shrink-0'>
       <div role='tablist' aria-label={t('Setting')} className='nvmd-seg-tabs'>
         {SETTING_TABS.map(({ path, key }) => {

@@ -1367,3 +1367,26 @@ export function browserHomeUrl() {
 export function browserHomeSaveExtension() {
   return invoke<string>('browser_home_save_extension');
 }
+
+/**
+ * @description: 完整翻译词库（外部压缩包）当前状态
+ */
+export function translationPackStatus() {
+  return invoke<Nvmd.TranslationPackStatus>('translation_pack_status');
+}
+
+/**
+ * @description: 导入完整翻译词库压缩包（.json.gz），自动解压到数据目录
+ */
+export function translationPackImport(path: string) {
+  return invoke<Nvmd.TranslationPackStatus>('translation_pack_import', {
+    path,
+  });
+}
+
+/**
+ * @description: 移除已导入的完整翻译词库，恢复内置小词库
+ */
+export function translationPackRemove() {
+  return invoke<Nvmd.TranslationPackStatus>('translation_pack_remove');
+}

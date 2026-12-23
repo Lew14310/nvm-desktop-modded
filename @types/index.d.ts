@@ -140,6 +140,28 @@ declare global {
       default: string;
     }
 
+    /** 外部完整翻译词库压缩包内的版本信息 */
+    interface TranslationPackMeta {
+      version: number;
+      words: number;
+      terms: number;
+      builtAt: string;
+    }
+
+    /** 完整翻译词库导入状态（设置 → 翻译） */
+    interface TranslationPackStatus {
+      installed: boolean;
+      /** 解压后的词库 JSON 绝对路径 */
+      path: string;
+      /** 解压后 JSON 字节数 */
+      bytes: number;
+      /** 导入的压缩包字节数 */
+      archiveBytes: number;
+      /** 导入时间（毫秒时间戳） */
+      importedAt: number;
+      meta: TranslationPackMeta | null;
+    }
+
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */
     interface LauncherHit {
       name: string;

@@ -14,7 +14,11 @@ import {
   translateSelection,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
-import { loadZhEnDictionary, type ZhEnDictionary } from '@/lib/zh-en-dict';
+import {
+  loadZhEnDictionary,
+  subscribeZhEnDictionaryChange,
+  type ZhEnDictionary,
+} from '@/lib/zh-en-dict';
 import { isTauriRuntime } from '@/services/pty';
 
 const SELECTION_EVENT = 'nvmd-selection-text';
@@ -45,21 +49,17 @@ export const Component: React.FC = () => {
       }
     };
 
-    // 提前把词典拉好，第一次选中就不用等 1MB JSON
-    void loadZhEnDictionary()
-      .then((dict) => {
-        if (aliveRef.current) dictRef.current = dict;
-      })
-      .catch(() => {
-        /* 词库失败时选中查词会静默跳过 */
-      });
-
+    // 词库改为首次真正选中时再加载：完整词库有 60MB，隐藏窗口启动时不该预载
     if (!isTauriRuntime()) {
       return () => {
         aliveRef.current = false;
         clearHideTimer();
       };
     }
+
+    const offDictChange = subscribeZhEnDictionaryChange(() => {
+      dictRef.current = null;
+    });
 
     const off = listen<SelectionPayload>(
       SELECTION_EVENT,
@@ -111,6 +111,7 @@ export const Component: React.FC = () => {
       aliveRef.current = false;
       clearHideTimer();
       window.removeEventListener('keydown', onKeyDown);
+      offDictChange();
       void off.then((unlisten) => unlisten());
     };
   }, []);
@@ -131,7 +132,7 @@ export const Component: React.FC = () => {
     }).catch(() => {});
   }, [popup]);
 
-  const handlePick = async (_word: unknown, text: string) => {
+  const handlePick = async (text: string) => {
     setCopied(text);
     try {
       await invoke('selection_popup_copy', { text });
@@ -157,7 +158,7 @@ export const Component: React.FC = () => {
           copied={copied}
           cardRef={cardRef}
           className='nvmd-selpop-standalone'
-          onPick={(word, target) => void handlePick(word, target)}
+          onPick={(target) => void handlePick(target)}
         />
       )}
     </div>

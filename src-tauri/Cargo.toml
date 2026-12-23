@@ -32,6 +32,8 @@ dark-light = { version = "3.0.0" }
 dirs = "7.0.0"
 # GBK/GB18030 txt novels; already in the tree through tauri.
 encoding_rs = "0.8.44"
+# 完整翻译词库压缩包（.json.gz）解压；已在依赖树里，不引入额外体积
+flate2 = "1.1.11"
 dotenvy = "0.15.7"
 futures = "0.3.34"
 get-node = { path = "crates/get-node" }

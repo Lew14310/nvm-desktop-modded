@@ -80,6 +80,11 @@ const routes: RouteObject[] = [
       // 原来挂在导航底部的浮层入口，现在都是独立页面
       // （「版本与更新」并进设置页，不再有 /update 路由）
       {
+        path: 'translation',
+        lazy: () => import('./pages/home/translation'),
+        errorElement: <ErrorBoundary />,
+      },
+      {
         path: 'theme',
         lazy: () => import('./pages/home/theme'),
         errorElement: <ErrorBoundary />,

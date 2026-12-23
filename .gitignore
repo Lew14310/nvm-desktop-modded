@@ -12,6 +12,9 @@ node_modules
 /dist-ssr/
 *.local
 
+# 外部完整翻译词库压缩包（约 22MB，按需导入，不进仓库/安装包）
+dict-packs/
+
 # WorkBuddy 本地会话数据（不进仓库）
 .workbuddy/
 

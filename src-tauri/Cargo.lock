@@ -3570,6 +3570,7 @@ dependencies = [
  "dirs 7.0.0",
  "dotenvy",
  "encoding_rs",
+ "flate2",
  "futures",
  "get-node",
  "image",

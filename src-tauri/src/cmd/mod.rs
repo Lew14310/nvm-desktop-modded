@@ -23,6 +23,7 @@ pub mod pty_web;
 pub mod selection_popup;
 pub mod setting;
 pub mod tools;
+pub mod translation;
 pub mod web_ide;
 
 pub trait StringifyErr<T> {

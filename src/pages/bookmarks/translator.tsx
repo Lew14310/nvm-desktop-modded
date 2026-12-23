@@ -1,7 +1,8 @@
 /**
- * 收藏夹搜索框下的离线中→英单词翻译卡片。
- * 左侧输入中文，右侧给出英文候选、音标与中文释义；点候选可切换，
- * 支持复制英文与系统语音朗读，全部词条来自本地 ECDICT 精简词库。
+ * 收藏夹搜索框下的离线双语翻译卡片。
+ * 输入框自动识别中 / 英：中文→英文候选，英文→中文释义；
+ * 单词、短语、整句都能译（整句优先查词典，查不到按词直译）。
+ * 全部词条来自本地 ECDICT：内置精简词库，或设置里导入的完整大词库。
  */
 import {
   ArrowLeftRight,
@@ -11,15 +12,22 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { cn } from '@/lib/utils';
 import {
+  detectTranslationDirection,
+  formatTranslationInline,
+  selectionCopyText,
+  translateText,
+} from '@/lib/selection-translate';
+import {
   loadZhEnDictionary,
   normalizeZhEnQuery,
+  subscribeZhEnDictionaryChange,
   ZH_EN_EXAMPLES,
   type ZhEnDictionary,
 } from '@/lib/zh-en-dict';
@@ -35,53 +43,92 @@ export const BookmarkTranslator: React.FC = () => {
   const [dict, setDict] = useState<ZhEnDictionary | null>(null);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
-  const [copiedWord, copyWord] = useCopyToClipboard();
+  const [copiedValue, copyValue] = useCopyToClipboard();
   const inputRef = useRef<HTMLInputElement>(null);
   const aliveRef = useRef(true);
+  const loadRef = useRef(0);
+  const loadingRef = useRef(false);
 
   useEffect(() => {
     aliveRef.current = true;
-    const load = () => {
-      loadZhEnDictionary()
-        .then((loaded) => {
-          if (aliveRef.current) setDict(loaded);
-        })
-        .catch(() => {
-          if (aliveRef.current) setFailed(true);
-        });
-    };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(load, { timeout: 1200 });
-      return () => {
-        aliveRef.current = false;
-        window.cancelIdleCallback(id);
-      };
-    }
-    const timer = window.setTimeout(load, 300);
     return () => {
       aliveRef.current = false;
-      window.clearTimeout(timer);
+      loadRef.current += 1;
     };
   }, []);
 
-  const normalized = normalizeZhEnQuery(query);
-  const words = useMemo(
-    () => (dict && normalized ? dict.lookup(normalized) : []),
-    [dict, normalized],
-  );
-  const suggestions = useMemo(
-    () => (dict && normalized && !words.length ? dict.suggest(normalized) : []),
-    [dict, normalized, words.length],
-  );
-  const safeActive = words.length ? Math.min(active, words.length - 1) : 0;
-  const current = words.length ? words[safeActive] : null;
-
-  const retry = () => {
-    if (!aliveRef.current) return;
+  const load = useCallback(() => {
+    if (!aliveRef.current || loadingRef.current || dict) return;
+    const seq = ++loadRef.current;
+    loadingRef.current = true;
     setFailed(false);
     loadZhEnDictionary()
-      .then((loaded) => setDict(loaded))
-      .catch(() => setFailed(true));
+      .then((loaded) => {
+        if (!aliveRef.current || seq !== loadRef.current) return;
+        loadingRef.current = false;
+        setDict(loaded);
+      })
+      .catch(() => {
+        if (!aliveRef.current || seq !== loadRef.current) return;
+        loadingRef.current = false;
+        setFailed(true);
+      });
+  }, [dict]);
+
+  // 导入 / 移除完整词库后丢掉当前词库，输入框有内容时会自动重新加载
+  useEffect(
+    () =>
+      subscribeZhEnDictionaryChange(() => {
+        loadRef.current += 1;
+        loadingRef.current = false;
+        setFailed(false);
+        setDict(null);
+      }),
+    [],
+  );
+
+  const trimmed = query.trim();
+  const hasQuery = trimmed.length > 0;
+
+  // 首次输入才加载词库：完整词库约 60MB，不该在刚打开收藏夹时预载
+  useEffect(() => {
+    if (!hasQuery || dict || failed || loadingRef.current) return;
+    load();
+  }, [hasQuery, dict, failed, load]);
+
+  const direction = detectTranslationDirection(query);
+  const result = useMemo(
+    () => (dict && trimmed ? translateText(dict, trimmed) : null),
+    [dict, trimmed],
+  );
+  const sentence = result?.sentence ?? null;
+  const words = result?.words ?? [];
+  const normalizedZh =
+    direction === 'zh-en' && !result ? normalizeZhEnQuery(trimmed) : '';
+  const suggestions = useMemo(() => {
+    if (!dict || !normalizedZh || normalizedZh.length > 30) return [];
+    return dict.suggest(normalizedZh);
+  }, [dict, normalizedZh]);
+
+  const safeActive = words.length ? Math.min(active, words.length - 1) : 0;
+  const current = words.length ? words[safeActive] : null;
+  const copyTarget = sentence
+    ? sentence.text
+    : current
+      ? selectionCopyText(direction, current)
+      : '';
+  const copied = Boolean(copyTarget) && copiedValue === copyTarget;
+  const speakTarget =
+    direction === 'zh-en'
+      ? (current?.word ?? sentence?.text ?? '')
+      : (current?.word ?? '');
+  const speakable = canSpeak() && Boolean(speakTarget);
+
+  const retry = () => {
+    loadRef.current += 1;
+    loadingRef.current = false;
+    setFailed(false);
+    load();
   };
 
   const updateQuery = (value: string) => {
@@ -95,22 +142,23 @@ export const BookmarkTranslator: React.FC = () => {
   };
 
   const handleCopy = async () => {
-    if (!current) return;
-    const ok = await copyWord(current.word);
-    if (ok) toast.success(t('ZhEn-Copied', { word: current.word }));
+    if (!copyTarget) return;
+    const ok = await copyValue(copyTarget);
+    if (!ok) return;
+    const preview =
+      copyTarget.length > 28 ? `${copyTarget.slice(0, 28)}…` : copyTarget;
+    toast.success(t('ZhEn-Copied', { word: preview.replace(/\s+/g, ' ') }));
   };
 
   const handleSpeak = () => {
-    if (!current || !canSpeak()) return;
+    if (!speakTarget || !canSpeak()) return;
     const synth = window.speechSynthesis;
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(current.word);
+    const utterance = new SpeechSynthesisUtterance(speakTarget);
     utterance.lang = 'en-US';
     utterance.rate = 0.95;
     synth.speak(utterance);
   };
-
-  const speakable = canSpeak();
 
   return (
     <section className='nvmd-zhen' aria-label={t('ZhEn-Source')}>
@@ -158,11 +206,14 @@ export const BookmarkTranslator: React.FC = () => {
       <div className='nvmd-zhen-pane nvmd-zhen-result'>
         <div className='nvmd-zhen-bar nvmd-zhen-result-bar'>
           <span className='nvmd-zhen-source-tag' title='ECDICT · MIT'>
-            {t('ZhEn-Source')}
+            {direction === 'zh-en' ? t('ZhEn-Source') : t('ZhEn-Source-EnZh')}
+            {dict?.source === 'pack' && (
+              <span className='nvmd-zhen-pack-tag'>{t('ZhEn-Pack-Tag')}</span>
+            )}
           </span>
-          {current && (
+          {(current || sentence) && (
             <div className='nvmd-zhen-actions'>
-              {words.length > 1 && (
+              {!sentence && words.length > 1 && (
                 <div className='nvmd-zhen-cands'>
                   {words.map((item, index) => (
                     <button
@@ -180,19 +231,29 @@ export const BookmarkTranslator: React.FC = () => {
                   ))}
                 </div>
               )}
-              <button
-                type='button'
-                className='nvmd-zhen-iconbtn'
-                aria-label={t('ZhEn-Copy')}
-                title={t('ZhEn-Copy')}
-                onClick={() => void handleCopy()}
-              >
-                {copiedWord === current.word ? (
-                  <Check className='size-3.5' aria-hidden='true' />
-                ) : (
-                  <Copy className='size-3.5' aria-hidden='true' />
-                )}
-              </button>
+              {copyTarget && (
+                <button
+                  type='button'
+                  className='nvmd-zhen-iconbtn'
+                  aria-label={
+                    sentence || direction === 'en-zh'
+                      ? t('ZhEn-Copy-Def')
+                      : t('ZhEn-Copy')
+                  }
+                  title={
+                    sentence || direction === 'en-zh'
+                      ? t('ZhEn-Copy-Def')
+                      : t('ZhEn-Copy')
+                  }
+                  onClick={() => void handleCopy()}
+                >
+                  {copied ? (
+                    <Check className='size-3.5' aria-hidden='true' />
+                  ) : (
+                    <Copy className='size-3.5' aria-hidden='true' />
+                  )}
+                </button>
+              )}
               {speakable && (
                 <button
                   type='button'
@@ -209,7 +270,7 @@ export const BookmarkTranslator: React.FC = () => {
         </div>
 
         <div className='nvmd-zhen-body'>
-          {!normalized ? (
+          {!hasQuery ? (
             <div className='nvmd-zhen-empty'>
               <span>{t('ZhEn-Empty')}</span>
               <div className='nvmd-zhen-chips'>
@@ -238,10 +299,46 @@ export const BookmarkTranslator: React.FC = () => {
               />
               {t('ZhEn-Loading')}
             </span>
+          ) : sentence ? (
+            <div className='nvmd-zhen-sentence'>
+              <div className='nvmd-zhen-sentblock'>
+                <span className='nvmd-zhen-sentlabel'>{t('ZhEn-Gloss')}</span>
+                <p className='nvmd-zhen-senttext'>{sentence.text}</p>
+              </div>
+              <div className='nvmd-zhen-segs'>
+                {sentence.segments.map((segment, index) => (
+                  <div
+                    key={`${segment.source}-${index}`}
+                    className='nvmd-zhen-seg'
+                  >
+                    <span className='nvmd-zhen-segsrc'>{segment.source}</span>
+                    <span className='nvmd-zhen-segdef'>
+                      {segment.words.length
+                        ? direction === 'zh-en'
+                          ? segment.words
+                              .slice(0, 3)
+                              .map((item) => item.word)
+                              .join(' / ')
+                          : formatTranslationInline(
+                              segment.words[0].translation,
+                            )
+                        : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : current ? (
             <div className='nvmd-zhen-entry'>
               <div className='nvmd-zhen-wordrow'>
-                <span className='nvmd-zhen-word'>{current.word}</span>
+                <span
+                  className={cn(
+                    'nvmd-zhen-word',
+                    /\s/.test(current.word) && 'is-phrase',
+                  )}
+                >
+                  {current.word}
+                </span>
                 {current.phonetic && (
                   <span className='nvmd-zhen-phonetic'>
                     /{current.phonetic}/
@@ -250,23 +347,20 @@ export const BookmarkTranslator: React.FC = () => {
               </div>
               {current.translation && (
                 <p
-                  className='nvmd-zhen-def'
-                  title={current.translation.replace(/\\n/g, '\n')}
+                  className={cn(
+                    'nvmd-zhen-def',
+                    direction === 'en-zh' && 'is-zh',
+                  )}
+                  title={formatTranslationInline(current.translation)}
                 >
-                  {current.translation
-                    .replace(/\\n/g, '\n')
-                    .split('\n')
-                    .map((line) => line.trim())
-                    .filter(Boolean)
-                    .map((line) => line.replace(/^\[计\]\s*/, ''))
-                    .join(' / ')}
+                  {formatTranslationInline(current.translation)}
                 </p>
               )}
             </div>
           ) : (
             <div className='nvmd-zhen-empty'>
               <span className='nvmd-zhen-nomatch'>
-                {t('ZhEn-No-Match', { query: normalized })}
+                {t('ZhEn-No-Match', { query: trimmed })}
               </span>
               {suggestions.length > 0 && (
                 <div className='nvmd-zhen-chips'>

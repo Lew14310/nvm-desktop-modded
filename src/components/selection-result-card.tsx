@@ -1,6 +1,6 @@
 /**
- * 选中翻译结果卡片：应用内弹窗与系统级划词小窗共用同一套结构与样式。
- * 点击任一条即触发 onPick（由调用方负责复制、提示与关闭）。
+ * 翻译结果卡片：应用内划词弹窗、系统级划词小窗、书签页句子结果共用样式。
+ * 整句结果（逐词直译）和单词结果二选一展示；点击任一条即触发 onPick 复制。
  */
 import { Check, Copy } from 'lucide-react';
 import type { CSSProperties, MouseEventHandler, Ref } from 'react';
@@ -11,7 +11,6 @@ import {
   selectionCopyText,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
-import type { ZhEnWord } from '@/lib/zh-en-dict';
 
 type SelectionResultCardProps = {
   result: SelectionTranslation;
@@ -20,7 +19,7 @@ type SelectionResultCardProps = {
   className?: string;
   cardRef?: Ref<HTMLDivElement>;
   style?: CSSProperties;
-  onPick: (word: ZhEnWord, copyText: string) => void;
+  onPick: (copyText: string) => void;
   onMouseDown?: MouseEventHandler<HTMLDivElement>;
 };
 
@@ -34,10 +33,15 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
   onMouseDown,
 }) => {
   const { t } = useTranslation();
+  const sentence = result.sentence;
+  const classes = ['nvmd-selpop'];
+  if (sentence) classes.push('has-sentence');
+  if (className) classes.push(className);
+
   return (
     <div
       ref={cardRef}
-      className={className ? `nvmd-selpop ${className}` : 'nvmd-selpop'}
+      className={classes.join(' ')}
       data-direction={result.direction}
       role='dialog'
       aria-label={t('Sel-Trans-Label')}
@@ -56,31 +60,23 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
         <span className='nvmd-selpop-hint'>{t('Sel-Trans-Copy')}</span>
       </div>
       <div className='nvmd-selpop-list'>
-        {result.words.map((word, index) => {
-          const target = selectionCopyText(result.direction, word);
-          const done = Boolean(copied) && copied === target;
-          return (
+        {sentence ? (
+          <>
             <button
-              key={`${word.word}-${index}`}
               type='button'
-              className='nvmd-selpop-item'
+              className='nvmd-selpop-item nvmd-selpop-sentbtn'
               title={t('Sel-Trans-Copy')}
-              onClick={() => onPick(word, target)}
+              onClick={() => onPick(sentence.text)}
             >
               <span className='nvmd-selpop-body'>
                 <span className='nvmd-selpop-toprow'>
-                  <span className='nvmd-selpop-word'>{word.word}</span>
-                  {word.phonetic && (
-                    <span className='nvmd-selpop-phonetic'>
-                      /{word.phonetic}/
-                    </span>
-                  )}
+                  <span className='nvmd-selpop-sentlabel'>
+                    {t('Sel-Trans-Gloss')}
+                  </span>
                 </span>
-                <span className='nvmd-selpop-def'>
-                  {formatTranslationInline(word.translation)}
-                </span>
+                <span className='nvmd-selpop-senttext'>{sentence.text}</span>
               </span>
-              {done ? (
+              {copied === sentence.text ? (
                 <Check
                   className='nvmd-selpop-copy is-done'
                   aria-hidden='true'
@@ -89,8 +85,64 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                 <Copy className='nvmd-selpop-copy' aria-hidden='true' />
               )}
             </button>
-          );
-        })}
+            <div className='nvmd-selpop-segs'>
+              {sentence.segments.map((segment, index) => (
+                <div
+                  key={`${segment.source}-${index}`}
+                  className='nvmd-selpop-seg'
+                >
+                  <span className='nvmd-selpop-segsrc'>{segment.source}</span>
+                  <span className='nvmd-selpop-segdef'>
+                    {segment.words.length
+                      ? result.direction === 'zh-en'
+                        ? segment.words
+                            .slice(0, 3)
+                            .map((item) => item.word)
+                            .join(' / ')
+                        : formatTranslationInline(segment.words[0].translation)
+                      : t('Sel-Trans-Unknown')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          result.words.map((word, index) => {
+            const target = selectionCopyText(result.direction, word);
+            const done = Boolean(copied) && copied === target;
+            return (
+              <button
+                key={`${word.word}-${index}`}
+                type='button'
+                className='nvmd-selpop-item'
+                title={t('Sel-Trans-Copy')}
+                onClick={() => onPick(target)}
+              >
+                <span className='nvmd-selpop-body'>
+                  <span className='nvmd-selpop-toprow'>
+                    <span className='nvmd-selpop-word'>{word.word}</span>
+                    {word.phonetic && (
+                      <span className='nvmd-selpop-phonetic'>
+                        /{word.phonetic}/
+                      </span>
+                    )}
+                  </span>
+                  <span className='nvmd-selpop-def'>
+                    {formatTranslationInline(word.translation)}
+                  </span>
+                </span>
+                {done ? (
+                  <Check
+                    className='nvmd-selpop-copy is-done'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <Copy className='nvmd-selpop-copy' aria-hidden='true' />
+                )}
+              </button>
+            );
+          })
+        )}
       </div>
     </div>
   );

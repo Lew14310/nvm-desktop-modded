@@ -104,6 +104,7 @@ function activeNavKey(pathname: string): NavKey {
   // 主题 / 提示 / 配置 / AI 联动 / 收藏夹配置 是「设置」的二级菜单，一级高亮都落在设置上
   if (
     pathname.startsWith('/setting') ||
+    pathname.startsWith('/translation') ||
     pathname.startsWith('/theme') ||
     pathname.startsWith('/tip') ||
     pathname.startsWith('/configuration') ||

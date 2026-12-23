@@ -21,7 +21,11 @@ import {
   type SelectionAnchor,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
-import { loadZhEnDictionary, type ZhEnDictionary } from '@/lib/zh-en-dict';
+import {
+  loadZhEnDictionary,
+  subscribeZhEnDictionaryChange,
+  type ZhEnDictionary,
+} from '@/lib/zh-en-dict';
 
 const POPUP_WIDTH = 288;
 const POPUP_GAP = 8;
@@ -93,6 +97,15 @@ export const SelectionTranslator: React.FC = () => {
         /* 词库加载失败：静默不弹，不打扰正常操作 */
       });
   }, []);
+
+  // 导入 / 移除完整词库后，下次选中重新加载新词库
+  useEffect(
+    () =>
+      subscribeZhEnDictionaryChange(() => {
+        dictRef.current = null;
+      }),
+    [],
+  );
 
   // IDE 编辑器（Monaco）选区不是浏览器 DOM 选区，走事件通道进来
   useEffect(
@@ -246,7 +259,7 @@ export const SelectionTranslator: React.FC = () => {
       cardRef={popupRef}
       className='nvmd-selpop-floating'
       style={popupStyle(popup)}
-      onPick={(_, target) => void handlePick(target)}
+      onPick={(target) => void handlePick(target)}
       onMouseDown={(event) => event.preventDefault()}
     />
   );
