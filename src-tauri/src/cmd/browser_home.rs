@@ -518,8 +518,26 @@ fn engine_model_file(path: &std::path::Path) -> bool {
     real.starts_with(root)
 }
 
+/// 浏览器主页里的完整词库 JSON：只放行当前数据目录 `dict/zh-en-dict-full.json`
+fn dictionary_pack_file(path: &std::path::Path) -> bool {
+    if path.file_name().and_then(|value| value.to_str()) != Some("zh-en-dict-full.json") {
+        return false;
+    }
+    let Ok(home) = nvmd_dirs::nvmd_home_dir() else {
+        return false;
+    };
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    let Ok(dir) = home.join("dict").canonicalize() else {
+        return false;
+    };
+    real == dir.join("zh-en-dict-full.json")
+}
+
 async fn serve_local_media(path: PathBuf, range_header: Option<&str>) -> Response {
     let Some(mime) = media_type(path.to_string_lossy().as_ref())
+        .or_else(|| dictionary_pack_file(&path).then_some("application/json; charset=utf-8"))
         .or_else(|| engine_model_file(&path).then_some("application/octet-stream"))
     else {
         return text_resp(415, "unsupported media type");

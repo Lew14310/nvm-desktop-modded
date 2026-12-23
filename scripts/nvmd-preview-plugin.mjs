@@ -2104,11 +2104,25 @@ function isEngineModelFile(file) {
   }
 }
 
+/** 浏览器主页里的完整词库 JSON：只放行数据目录 dict/zh-en-dict-full.json */
+function isDictionaryPackFile(file) {
+  try {
+    const target = realpathSync(join(HOME, 'dict', 'zh-en-dict-full.json'));
+    return realpathSync(file).toLowerCase() === target.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 function sendFile(req, res, file) {
   const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
   const type =
     MEDIA_TYPES[ext] ||
-    (isEngineModelFile(file) ? 'application/octet-stream' : null);
+    (isDictionaryPackFile(file)
+      ? 'application/json; charset=utf-8'
+      : isEngineModelFile(file)
+        ? 'application/octet-stream'
+        : null);
   if (!type) {
     res.statusCode = 415;
     res.end('unsupported media type');
