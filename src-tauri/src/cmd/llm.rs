@@ -28,8 +28,8 @@ const META_FILE: &str = "llm-model.json";
 const LOG_FILE: &str = "server.log";
 /// 模型体积上限：8GB，足够 4B/8B 的 Q4~Q8 量化
 const MAX_MODEL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-/// 上下文窗口：Qwen3.5 原生支持 256K，但本地问答 8K 足够且省内存
-const SERVER_CTX: &str = "8192";
+/// 上下文窗口：前端只带最近几轮短对话，4K 足够且 KV 缓存更省、首字更快
+const SERVER_CTX: &str = "4096";
 
 pub const LLM_CHANGED_EVENT: &str = "nvmd-llm-changed";
 
@@ -394,10 +394,11 @@ fn start_server_sync(app: &tauri::AppHandle) -> Result<LlmServerInfo, String> {
     let log_path = root.join(LOG_FILE);
     let port = free_port()?;
     let api_key = new_api_key();
-    let threads = std::thread::available_parallelism()
+    let cores = std::thread::available_parallelism()
         .map(|count| count.get())
-        .unwrap_or(4)
-        .clamp(1, 8);
+        .unwrap_or(4);
+    // 留一个核给界面和其他进程：实测 8 核用 7 线程比 8 线程快约 15%
+    let threads = if cores > 4 { cores - 1 } else { cores }.clamp(1, 8);
 
     let log_file = File::create(&log_path).map_err(|err| format!("无法创建引擎日志：{err}"))?;
     let log_err = log_file

@@ -17,6 +17,7 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import {
   askLocalLlm,
   getLlmModelStatus,
+  prewarmLocalLlm,
   subscribeLlmModelChange,
 } from '@/lib/llm-engine';
 import { cn } from '@/lib/utils';
@@ -94,6 +95,13 @@ export const LocalAiPanel: React.FC = () => {
   }, [entries]);
 
   const installed = Boolean(status?.installed);
+
+  // 打开面板后延迟预热引擎并加载模型，首次提问省掉 2~4 秒启动等待
+  useEffect(() => {
+    if (!installed) return;
+    const timer = window.setTimeout(() => void prewarmLocalLlm(), 600);
+    return () => window.clearTimeout(timer);
+  }, [installed]);
 
   const stop = () => {
     abortRef.current?.abort();

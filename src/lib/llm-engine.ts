@@ -13,17 +13,20 @@ export type LlmChatMessage = {
   content: string;
 };
 
-/** 系统提示词尽量短：本地 CPU 上 prompt 处理也要时间，限制回答长度避免等太久 */
+/** 系统提示词尽量短：本地 CPU 上 prompt 处理也要时间，同时压短回答避免等太久 */
 const SYSTEM_PROMPT =
-  '你是 nvm-desktop 内置的本地 AI 助手，擅长前端/后端代码报错、API 用法与参数查询。' +
-  '回答要求：直接给结论与可执行步骤；条理清晰，必要时列点或给最小代码示例；' +
-  '回答尽量控制在 300 字以内；中文提问用中文回答，英文提问用英文回答；' +
-  '不确定的 API 或版本差异要明确说明。';
+  '你是 nvm-desktop 的本地 AI 助手，擅长前端/后端代码报错、API 用法与参数查询。' +
+  '直接给结论和可执行步骤，简短列点，一般不超过 100 字、最多 150 字，代码只给最小关键片段；' +
+  '中文提问用中文回答，英文提问用英文回答；不确定就直说。';
 
-/** 本地 8K 上下文 + CPU 推理速度限制：只带最近几轮对话，长消息截断 */
-const MAX_HISTORY = 6;
-const MAX_MESSAGE_CHARS = 1500;
-const MAX_OUTPUT_TOKENS = 640;
+/**
+ * 本地 CPU 推理限制：预填充约 80 token/s、生成约 9 token/s，
+ * 历史只带最近几轮且截断（最新提问保留更多原文），否则每轮预填充就要几十秒
+ */
+const MAX_HISTORY = 4;
+const MAX_LATEST_CHARS = 1200;
+const MAX_HISTORY_CHARS = 300;
+const MAX_OUTPUT_TOKENS = 256;
 
 function emptyStatus(): Nvmd.LlmModelStatus {
   return {
@@ -113,6 +116,17 @@ function ensureServer(): Promise<Nvmd.LlmServerInfo> {
   return serverPromise;
 }
 
+/** 提前拉起本地引擎并加载模型（打开 AI 面板时调用），首次提问就不用再等加载 */
+export async function prewarmLocalLlm(): Promise<void> {
+  if (!isLlmRuntime()) return;
+  try {
+    const status = await getLlmModelStatus();
+    if (status.installed) await ensureServer();
+  } catch {
+    // 预热失败不提示：真正提问时会重新启动并给出明确错误
+  }
+}
+
 function abortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';
@@ -158,13 +172,16 @@ export async function askLocalLlm({
   if (!isLlmRuntime()) throw new Error('LLM_NOT_AVAILABLE');
   if (signal?.aborted) throw abortError();
 
-  const history = messages
+  const recent = messages
     .filter((message) => message.content.trim())
-    .slice(-MAX_HISTORY)
-    .map((message) => ({
-      role: message.role,
-      content: message.content.slice(0, MAX_MESSAGE_CHARS),
-    }));
+    .slice(-MAX_HISTORY);
+  const history = recent.map((message, index) => ({
+    role: message.role,
+    content: message.content.slice(
+      0,
+      index === recent.length - 1 ? MAX_LATEST_CHARS : MAX_HISTORY_CHARS,
+    ),
+  }));
   if (!history.length) return '';
 
   const body = JSON.stringify({
