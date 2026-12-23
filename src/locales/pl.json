@@ -1764,5 +1764,6 @@
   "Sel-Trans-Replace": "Zamień",
   "Sel-Trans-Replace-Title": "Zamień zaznaczony tekst na tłumaczenie (camelCase lub własny separator)",
   "Sel-Trans-Replaced": "Zastąpiono zaznaczenie",
-  "Sel-Trans-Replace-Fallback": "Zaznaczenie nie jest edytowalne; skopiowano tłumaczenie"
+  "Sel-Trans-Replace-Fallback": "Zaznaczenie nie jest edytowalne; skopiowano tłumaczenie",
+  "Sel-Trans-Kept": "Bez zmian"
 }

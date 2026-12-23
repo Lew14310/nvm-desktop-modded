@@ -1764,5 +1764,6 @@
   "Sel-Trans-Replace": "Replace",
   "Sel-Trans-Replace-Title": "Replace the selected text with the translation (camelCase or custom separator per settings)",
   "Sel-Trans-Replaced": "Replaced the selection",
-  "Sel-Trans-Replace-Fallback": "Selection is not editable; copied the translation instead"
+  "Sel-Trans-Replace-Fallback": "Selection is not editable; copied the translation instead",
+  "Sel-Trans-Kept": "Kept"
 }

@@ -11,7 +11,10 @@ import {
   selectionCopyText,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
-import { formatReplacement } from '@/lib/selection-replace';
+import {
+  formatReplacement,
+  formatSentenceReplacement,
+} from '@/lib/selection-replace';
 
 type SelectionResultCardProps = {
   result: SelectionTranslation;
@@ -96,7 +99,7 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                   className='nvmd-selpop-replace'
                   title={t('Sel-Trans-Replace-Title')}
                   aria-label={t('Sel-Trans-Replace')}
-                  onClick={() => onReplace(formatReplacement(sentence.text))}
+                  onClick={() => onReplace(formatSentenceReplacement(sentence))}
                 >
                   <Replace
                     className='nvmd-selpop-replaceicon'
@@ -120,7 +123,9 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                             .map((item) => item.word)
                             .join(' / ')
                         : formatTranslationInline(segment.words[0].translation)
-                      : t('Sel-Trans-Unknown')}
+                      : segment.preserved
+                        ? t('Sel-Trans-Kept')
+                        : t('Sel-Trans-Unknown')}
                   </span>
                 </div>
               ))}

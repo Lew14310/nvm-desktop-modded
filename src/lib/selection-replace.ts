@@ -3,6 +3,11 @@
  * 存在 localStorage，主窗口设置页写入；系统划词小窗在点击替换时现读，
  * 保证两边共用同一份配置。
  */
+import {
+  renderSentenceParts,
+  type SentenceTranslation,
+} from '@/lib/selection-translate';
+
 export type ReplaceSettings = {
   /** 是否把多词译文转成驼峰（如 medical record → medicalRecord） */
   camelCase: boolean;
@@ -113,4 +118,20 @@ export function formatReplacement(
     return toCamelCase(text);
   }
   return text.replace(/ /g, settings.separator);
+}
+
+/**
+ * 整句替换文本：
+ * - 普通整句按 formatReplacement 整体转换
+ * - 中英混用只把中文片段的译文按设置转换并原位替换，原英文、标点与空白保持不变
+ */
+export function formatSentenceReplacement(
+  sentence: SentenceTranslation,
+  settings: ReplaceSettings = readReplaceSettings(),
+): string {
+  const parts = sentence.parts;
+  if (!parts) return formatReplacement(sentence.text, settings);
+  return renderSentenceParts(parts, (value) =>
+    formatReplacement(value, settings),
+  );
 }

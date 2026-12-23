@@ -322,7 +322,9 @@ export const BookmarkTranslator: React.FC = () => {
                           : formatTranslationInline(
                               segment.words[0].translation,
                             )
-                        : '—'}
+                        : segment.preserved
+                          ? t('Sel-Trans-Kept')
+                          : '—'}
                     </span>
                   </div>
                 ))}

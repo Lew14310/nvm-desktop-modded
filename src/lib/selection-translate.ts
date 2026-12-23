@@ -16,12 +16,22 @@ export type TranslationSegment = {
   source: string;
   /** 片段命中的词条；未命中为空数组 */
   words: ZhEnWord[];
+  /** 中英混用里的英文片段：原样保留、不翻译 */
+  preserved?: boolean;
+};
+
+/** 中英混用时的替换拼装片段：translate 存在表示中文片段（可替换），否则原样保留 */
+export type SentencePart = {
+  text: string;
+  translate?: string;
 };
 
 export type SentenceTranslation = {
   /** 逐词直译拼接后的整句译文 */
   text: string;
   segments: TranslationSegment[];
+  /** 仅中英混用结果有：保留原英文 / 标点，只替换中文片段 */
+  parts?: SentencePart[];
 };
 
 export type SelectionTranslation = {
@@ -54,6 +64,16 @@ const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_'$-]*$/;
 const ZH_PROSE =
   /^[\u3400-\u9fff0-9\s，。！？、；：""''‘’《》〈〉（）()·…—\-;,.!?]+$/;
 const EN_PROSE = /^[A-Za-z][A-Za-z\s'",.!?;:'’\-–—]*$/;
+/** 中英混用：中文之外还夹着英文 / 数字 / 特殊符号；这些非中文内容一律原样保留 */
+function isMixedZhText(value: string): boolean {
+  return (
+    /[\u3400-\u9fff]/.test(value) &&
+    /[^\u3400-\u9fff\s，。！？、；：""''‘’“”《》〈〉（）()·…—]/.test(value)
+  );
+}
+
+const CJK_RUN = /[\u3400-\u9fff]+/g;
+const LATIN_TOKEN = /[A-Za-z][A-Za-z0-9_'-]*/g;
 
 /** 含中文 → 中译英；否则英译中（自动识别输入语言） */
 export function detectTranslationDirection(raw: string): SelectionDirection {
@@ -146,11 +166,99 @@ function segmentZh(
   return segments;
 }
 
+/**
+ * 按片段拼出整句：
+ * - 非中文片段（英文 / 数字 / 特殊符号 / 空白）原样保留
+ * - 只对中文片段的译文调用 render；紧贴英文或数字时补一个空格避免粘连
+ */
+export function renderSentenceParts(
+  parts: SentencePart[],
+  render: (translate: string) => string,
+): string {
+  let out = '';
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+    if (part.translate === undefined) {
+      out += part.text;
+      continue;
+    }
+    const rendered = render(part.translate);
+    if (!rendered) {
+      out += part.text;
+      continue;
+    }
+    const prevText = parts[index - 1]?.text ?? '';
+    const nextText = parts[index + 1]?.text ?? '';
+    const needBefore = /[A-Za-z0-9]$/.test(out) && !/\s$/.test(prevText);
+    const needAfter = /^[A-Za-z0-9]/.test(nextText) && !/^\s/.test(nextText);
+    out += `${needBefore ? ' ' : ''}${rendered}${needAfter ? ' ' : ''}`;
+  }
+  return out.trim();
+}
+
+/**
+ * 中英混用：英文、数字、特殊符号原样保留不翻译，只把连续的中文片段按词典直译成英文。
+ * 片段顺序、标点、符号、空白全部保持原样，替换时只替换中文片段。
+ */
+function translateMixedZh(
+  dict: ZhEnDictionary,
+  raw: string,
+): SelectionTranslation | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const parts: SentencePart[] = [];
+  const segments: TranslationSegment[] = [];
+  let matchedAny = false;
+
+  const pushKeep = (chunk: string) => {
+    if (!chunk) return;
+    parts.push({ text: chunk });
+    for (const token of chunk.match(LATIN_TOKEN) ?? []) {
+      segments.push({ source: token, words: [], preserved: true });
+    }
+  };
+
+  let cursor = 0;
+  for (const match of text.matchAll(CJK_RUN)) {
+    const run = match[0];
+    const index = match.index ?? 0;
+    pushKeep(text.slice(cursor, index));
+    const runSegments = segmentZh(dict, run);
+    const matched = runSegments.filter((segment) => segment.words.length);
+    segments.push(...runSegments);
+    if (matched.length) {
+      matchedAny = true;
+      const translated = matched
+        .map((segment) => segment.words[0].word)
+        .join(' ');
+      parts.push({ text: run, translate: translated });
+    } else {
+      parts.push({ text: run });
+    }
+    cursor = index + run.length;
+  }
+  pushKeep(text.slice(cursor));
+  if (!matchedAny) return null;
+
+  const translatedText = renderSentenceParts(parts, (value) => value);
+  if (!translatedText) return null;
+  return {
+    direction: 'zh-en',
+    source: text,
+    words: [],
+    sentence: { text: translatedText, segments, parts },
+  };
+}
+
 function translateZh(
   dict: ZhEnDictionary,
   raw: string,
   allowSentence: boolean,
 ): SelectionTranslation | null {
+  if (isMixedZhText(raw)) {
+    if (!allowSentence) return null;
+    return translateMixedZh(dict, raw);
+  }
   const normalized = normalizeZhEnQuery(raw);
   if (!normalized) return null;
   const direct = dict.lookup(normalized);
@@ -262,7 +370,7 @@ export function translateSelection(
   const text = raw.trim().replace(/\s+/g, ' ');
   if (!text || text.length > MAX_SELECTION_LENGTH) return null;
   if (/[\u3400-\u9fff]/.test(text)) {
-    const allowSentence = ZH_PROSE.test(text);
+    const allowSentence = isMixedZhText(text) || ZH_PROSE.test(text);
     return translateZh(dict, text, allowSentence);
   }
   const direct = translateEn(dict, text, false);

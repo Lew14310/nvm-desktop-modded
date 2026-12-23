@@ -1764,5 +1764,6 @@
   "Sel-Trans-Replace": "替换",
   "Sel-Trans-Replace-Title": "用译文替换原选中内容（按设置转为驼峰或自定义分隔符）",
   "Sel-Trans-Replaced": "已替换选中内容",
-  "Sel-Trans-Replace-Fallback": "当前选区不可编辑，已改为复制译文"
+  "Sel-Trans-Replace-Fallback": "当前选区不可编辑，已改为复制译文",
+  "Sel-Trans-Kept": "保留原样"
 }
