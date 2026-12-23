@@ -1,7 +1,8 @@
 /**
  * 本地大模型（Qwen3.5-4B GGUF）客户端：
  * - 模型在「设置 → 翻译」导入为 zip / gguf，Rust 解压到数据目录；推理引擎 llama-server 随应用内置
- * - 首次提问才启动本地引擎（127.0.0.1 随机端口 + 随机密钥），前端直接流式请求 SSE
+ * - 首次提问才启动本地引擎（127.0.0.1 随机端口 + 随机密钥）；
+ *   收藏夹页通过 Ant Design X 的 XRequest 调用这里提供的 localLlmFetch 流式读 SSE
  * - 模型变更（导入 / 移除）发事件，这里清缓存并通知订阅者；通讯全部在本机，不经过网络
  */
 import { llmModelStatus, llmServerStart } from '@/services/cmds';
@@ -9,7 +10,7 @@ import { llmModelStatus, llmServerStart } from '@/services/cmds';
 const LLM_CHANGED_EVENT = 'nvmd-llm-changed';
 
 export type LlmChatMessage = {
-  role: 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant';
   content: string;
 };
 
@@ -27,6 +28,44 @@ const MAX_HISTORY = 4;
 const MAX_LATEST_CHARS = 1200;
 const MAX_HISTORY_CHARS = 300;
 const MAX_OUTPUT_TOKENS = 256;
+
+/** 本地 llama-server 的采样参数（配合 Ant Design X 的 XRequest params） */
+export const LOCAL_LLM_PARAMS = {
+  model: 'local',
+  temperature: 0.4,
+  top_p: 0.9,
+  max_tokens: MAX_OUTPUT_TOKENS,
+  stream: true,
+  // Qwen3.5 默认会先输出思考过程，问答应关闭思考，否则首字要等很久
+  chat_template_kwargs: { enable_thinking: false },
+};
+
+/** 截断历史并拼上系统提示词（最后一条是刚发出的提问，保留更多原文） */
+export function buildLocalLlmMessages(
+  messages: ReadonlyArray<{ role: string; content: unknown }>,
+): LlmChatMessage[] {
+  const usable = messages.filter(
+    (
+      message,
+    ): message is {
+      role: 'user' | 'assistant';
+      content: string;
+    } =>
+      (message.role === 'user' || message.role === 'assistant') &&
+      typeof message.content === 'string' &&
+      message.content.trim() !== '',
+  );
+  const recent = usable.slice(-MAX_HISTORY);
+  if (!recent.length) return [];
+  const history = recent.map<LlmChatMessage>((message, index) => ({
+    role: message.role,
+    content: message.content.slice(
+      0,
+      index === recent.length - 1 ? MAX_LATEST_CHARS : MAX_HISTORY_CHARS,
+    ),
+  }));
+  return [{ role: 'system', content: SYSTEM_PROMPT }, ...history];
+}
 
 function emptyStatus(): Nvmd.LlmModelStatus {
   return {
@@ -127,13 +166,23 @@ export async function prewarmLocalLlm(): Promise<void> {
   }
 }
 
+class LlmHttpError extends Error {}
+
 function abortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';
   return error;
 }
 
-async function errorText(response: Response): Promise<string> {
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+async function readError(response: Response): Promise<string> {
   try {
     const text = await response.text();
     try {
@@ -152,130 +201,40 @@ async function errorText(response: Response): Promise<string> {
   }
 }
 
-export type AskLocalLlmOptions = {
-  /** 对话历史（最后一条为用户最新提问），只取最近几轮、截断超长消息 */
-  messages: LlmChatMessage[];
-  /** 每收到一段增量内容回调一次，参数为拼接后的完整回答 */
-  onDelta?: (full: string) => void;
-  signal?: AbortSignal;
-};
-
 /**
- * 向本地大模型提问并流式返回回答；取消时抛 AbortError。
- * 首次调用会拉起 llama-server 并加载模型（约几秒），之后复用同一进程。
+ * 给 Ant Design X 的 XRequest 用的 fetch：
+ * 动态取本地 llama-server 的端口与访问密钥；服务被关闭或重启导致请求失败时清缓存并重试一次。
+ * 取消请求时保持 AbortError，让 useXChat 把消息标记为 abort 而不是 error。
  */
-export async function askLocalLlm({
-  messages,
-  onDelta,
-  signal,
-}: AskLocalLlmOptions): Promise<string> {
+export async function localLlmFetch(
+  _baseURL: Parameters<typeof fetch>[0],
+  options: RequestInit = {},
+): Promise<Response> {
   if (!isLlmRuntime()) throw new Error('LLM_NOT_AVAILABLE');
-  if (signal?.aborted) throw abortError();
-
-  const recent = messages
-    .filter((message) => message.content.trim())
-    .slice(-MAX_HISTORY);
-  const history = recent.map((message, index) => ({
-    role: message.role,
-    content: message.content.slice(
-      0,
-      index === recent.length - 1 ? MAX_LATEST_CHARS : MAX_HISTORY_CHARS,
-    ),
-  }));
-  if (!history.length) return '';
-
-  const body = JSON.stringify({
-    model: 'local',
-    messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
-    temperature: 0.4,
-    top_p: 0.9,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    stream: true,
-    // Qwen3.5 默认会先输出思考过程，问答应关闭思考，否则首字要等很久
-    chat_template_kwargs: { enable_thinking: false },
-  });
-
-  let response: Response | null = null;
+  const signal = options.signal ?? undefined;
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal?.aborted) throw abortError();
     const info = await ensureServer();
     if (signal?.aborted) throw abortError();
     try {
-      const next = await fetch(
+      const headers = new Headers(options.headers);
+      headers.set('Authorization', `Bearer ${info.apiKey}`);
+      const response = await fetch(
         `http://127.0.0.1:${info.port}/v1/chat/completions`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${info.apiKey}`,
-          },
-          body,
-          signal,
-        },
+        { ...options, headers, signal: options.signal ?? null },
       );
-      response = next;
-      break;
+      if (!response.ok) throw new LlmHttpError(await readError(response));
+      return response;
     } catch (err) {
-      if (signal?.aborted) throw err;
+      if (signal?.aborted || isAbortError(err)) throw err;
+      if (err instanceof LlmHttpError) throw err;
       lastError = err;
       // 服务可能已被关闭或重启：清掉缓存的端口，下一轮重新拉起
       serverPromise = null;
     }
   }
-  if (!response) {
-    throw new Error(
-      lastError instanceof Error ? lastError.message : String(lastError),
-    );
-  }
-  if (!response.ok) {
-    throw new Error(await errorText(response));
-  }
-  if (!response.body) {
-    throw new Error('本地模型没有返回内容');
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let full = '';
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf('\n');
-      while (newline >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        if (line.startsWith('data:')) {
-          const payload = line.slice(5).trim();
-          if (payload && payload !== '[DONE]') {
-            try {
-              const chunk = JSON.parse(payload) as {
-                choices?: Array<{
-                  delta?: { content?: string | null };
-                }>;
-              };
-              const delta = chunk.choices?.[0]?.delta?.content;
-              if (delta) {
-                full += delta;
-                onDelta?.(full);
-              }
-            } catch {
-              // 截断或非标准帧：忽略这一行，继续读后续流
-            }
-          }
-        }
-        newline = buffer.indexOf('\n');
-      }
-    }
-  } catch (err) {
-    if (signal?.aborted) throw abortError();
-    throw err;
-  } finally {
-    reader.releaseLock();
-  }
-  if (signal?.aborted) throw abortError();
-  return full;
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError ?? 'LLM_REQUEST_FAILED'));
 }

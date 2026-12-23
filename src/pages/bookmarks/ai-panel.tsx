@@ -1,36 +1,42 @@
 import {
-  ArrowUp,
-  Check,
-  Copy,
-  Eraser,
-  LoaderCircle,
-  Sparkles,
-  Square,
-} from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+  Bubble,
+  Prompts,
+  Sender,
+  Welcome,
+  XProvider,
+  type BubbleItemType,
+  type BubbleListProps,
+  type PromptsItemType,
+} from '@ant-design/x';
+import {
+  OpenAIChatProvider,
+  XRequest,
+  useXChat,
+  type SSEFields,
+  type XModelMessage,
+  type XModelParams,
+  type XRequestOptions,
+} from '@ant-design/x-sdk';
+import { Check, Copy, Eraser, LoaderCircle, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Markdown from 'react-markdown';
 import { useNavigate } from 'react-router';
+import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import { useAntdTheme } from '@/lib/antd-theme';
 import {
-  askLocalLlm,
+  LOCAL_LLM_PARAMS,
+  buildLocalLlmMessages,
   getLlmModelStatus,
+  localLlmFetch,
   prewarmLocalLlm,
   subscribeLlmModelChange,
 } from '@/lib/llm-engine';
 import { cn } from '@/lib/utils';
-
-type ChatEntry = {
-  id: number;
-  role: 'user' | 'assistant';
-  content: string;
-  /** 请求失败时的错误信息（展示在气泡里） */
-  error?: string;
-  /** 用户点了停止生成 */
-  stopped?: boolean;
-};
 
 const EXAMPLE_KEYS = [
   'Llm-Example-1',
@@ -39,24 +45,84 @@ const EXAMPLE_KEYS = [
   'Llm-Example-4',
 ] as const;
 
+type LlmOutput = Partial<Record<SSEFields, unknown>>;
+
+/**
+ * Ant Design X 的 OpenAI 兼容 provider，只重写请求参数转换：
+ * 历史交给 buildLocalLlmMessages 截断并补上系统提示词，避免本地 CPU 预填充过慢
+ */
+class LocalLlmChatProvider extends OpenAIChatProvider<
+  XModelMessage,
+  XModelParams,
+  LlmOutput
+> {
+  transformParams(
+    requestParams: Partial<XModelParams>,
+    options: XRequestOptions<XModelParams, LlmOutput, XModelMessage>,
+  ): XModelParams {
+    const merged = super.transformParams(requestParams, options);
+    return {
+      ...merged,
+      messages: buildLocalLlmMessages(merged.messages ?? []),
+    };
+  }
+}
+
+function createChatProvider(onError: (message: string) => void) {
+  return new LocalLlmChatProvider({
+    request: XRequest<XModelParams, LlmOutput, XModelMessage>(
+      'http://127.0.0.1/v1/chat/completions',
+      {
+        manual: true,
+        params: LOCAL_LLM_PARAMS,
+        fetch: localLlmFetch,
+        callbacks: {
+          onSuccess: () => undefined,
+          onError: (error) => {
+            if (error.name !== 'AbortError') onError(error.message);
+          },
+        },
+      },
+    ),
+  });
+}
+
+function messageText(content: XModelMessage['content']): string {
+  if (typeof content === 'string') return content;
+  return content && typeof content === 'object' && 'text' in content
+    ? String(content.text ?? '')
+    : '';
+}
+
 /**
  * 收藏夹页的本地 AI 面板（替代原来的「全部收藏」区块）：
- * 对话完全跑在本机（Qwen3.5-4B + 内置 llama-server），流式输出、可随时停止。
+ * 对话界面用 Ant Design X（Welcome / Prompts / Bubble.List / Sender + useXChat），
+ * 推理完全跑在本机（Qwen3.5-4B + 内置 llama-server），流式输出、可随时停止。
  */
 export const LocalAiPanel: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [status, setStatus] = useState<Nvmd.LlmModelStatus | null>(null);
-  const [entries, setEntries] = useState<ChatEntry[]>([]);
-  const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const antdTheme = useAntdTheme();
   const { copyValue } = useCopyToClipboard();
-  const seqRef = useRef(0);
-  const abortRef = useRef<AbortController | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = useState<Nvmd.LlmModelStatus | null>(null);
+  const [input, setInput] = useState('');
+  const [errorText, setErrorText] = useState('');
+  const [copiedId, setCopiedId] = useState<string | number | null>(null);
   const aliveRef = useRef(true);
+  const abortRef = useRef<() => void>(() => {});
+  const busyRef = useRef(false);
+
+  const [provider] = useState(() =>
+    createChatProvider((message) => setErrorText(message)),
+  );
+  const { parsedMessages, onRequest, abort, isRequesting, setMessages } =
+    useXChat<XModelMessage, XModelMessage, XModelParams, LlmOutput>({
+      provider,
+      requestPlaceholder: { role: 'assistant', content: '' },
+    });
+
+  const busy = isRequesting;
+  const installed = Boolean(status?.installed);
 
   const syncStatus = useCallback((force = false) => {
     getLlmModelStatus(force)
@@ -77,24 +143,21 @@ export const LocalAiPanel: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    abortRef.current = abort;
+    busyRef.current = busy;
+  });
+
+  useEffect(() => {
     aliveRef.current = true;
     syncStatus();
     const unsubscribe = subscribeLlmModelChange(() => syncStatus(true));
     return () => {
       aliveRef.current = false;
       unsubscribe();
-      abortRef.current?.abort();
+      // XRequest 在还没发起过请求时 abortController 尚未创建，只在请求进行中才取消
+      if (busyRef.current) abortRef.current();
     };
   }, [syncStatus]);
-
-  // 新消息 / 流式增量都贴底滚动
-  useEffect(() => {
-    const host = listRef.current;
-    if (!host) return;
-    host.scrollTop = host.scrollHeight;
-  }, [entries]);
-
-  const installed = Boolean(status?.installed);
 
   // 打开面板后延迟预热引擎并加载模型，首次提问省掉 2~4 秒启动等待
   useEffect(() => {
@@ -104,88 +167,142 @@ export const LocalAiPanel: React.FC = () => {
   }, [installed]);
 
   const stop = () => {
-    abortRef.current?.abort();
+    abort();
   };
 
-  const send = async (raw?: string) => {
+  const send = (raw?: string) => {
     const text = (raw ?? input).trim();
     if (!text || busy) return;
     if (!installed) {
       toast.error(t('Llm-Not-Installed'));
       return;
     }
-    const userEntry: ChatEntry = {
-      id: (seqRef.current += 1),
-      role: 'user',
-      content: text,
-    };
-    const assistantId = (seqRef.current += 1);
-    const history = [...entries, userEntry]
-      .filter((entry) => entry.content.trim() && !entry.error)
-      .map((entry) => ({ role: entry.role, content: entry.content }));
-
-    setEntries((prev) => [
-      ...prev,
-      userEntry,
-      { id: assistantId, role: 'assistant', content: '' },
-    ]);
     setInput('');
-    if (inputRef.current) inputRef.current.style.height = '';
-    setBusy(true);
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    const patch = (next: Partial<ChatEntry>) => {
-      if (!aliveRef.current) return;
-      setEntries((prev) =>
-        prev.map((entry) =>
-          entry.id === assistantId ? { ...entry, ...next } : entry,
-        ),
-      );
-    };
-
-    try {
-      const answer = await askLocalLlm({
-        messages: history,
-        signal: controller.signal,
-        onDelta: (full) => patch({ content: full }),
-      });
-      if (!answer.trim()) patch({ stopped: true });
-    } catch (err) {
-      const aborted =
-        controller.signal.aborted ||
-        (err instanceof Error && err.name === 'AbortError');
-      if (aborted) {
-        patch({ stopped: true });
-      } else {
-        const message = err instanceof Error ? err.message : String(err);
-        patch({ error: message });
-        toast.error(t('Llm-Error'), { description: message });
-      }
-    } finally {
-      if (aliveRef.current) setBusy(false);
-      if (abortRef.current === controller) abortRef.current = null;
-    }
+    setErrorText('');
+    onRequest({ messages: [{ role: 'user', content: text }] });
   };
 
   const clear = () => {
     if (busy) return;
-    setEntries([]);
+    setMessages([]);
+    setErrorText('');
     setCopiedId(null);
-    inputRef.current?.focus();
   };
 
-  const copyEntry = async (entry: ChatEntry) => {
-    if (!entry.content) return;
-    const ok = await copyValue(entry.content);
+  const copyEntry = async (id: string | number, text: string) => {
+    if (!text) return;
+    const ok = await copyValue(text);
     if (!ok) return;
-    setCopiedId(entry.id);
+    setCopiedId(id);
     window.setTimeout(() => {
       if (aliveRef.current) {
-        setCopiedId((current) => (current === entry.id ? null : current));
+        setCopiedId((current) => (current === id ? null : current));
       }
     }, 1600);
   };
+
+  const promptItems = useMemo<PromptsItemType[]>(
+    () => EXAMPLE_KEYS.map((key) => ({ key, label: t(key) })),
+    [t],
+  );
+
+  const roles = useMemo<NonNullable<BubbleListProps['role']>>(
+    () => ({
+      user: { placement: 'end', variant: 'filled', shape: 'corner' },
+      ai: {
+        placement: 'start',
+        variant: 'outlined',
+        shape: 'corner',
+        avatar: (
+          <span className='nvmd-ai-avatar' aria-hidden='true'>
+            <Sparkles className='size-3.5' />
+          </span>
+        ),
+        loadingRender: () => (
+          <span className='nvmd-ai-typing'>
+            <LoaderCircle
+              className='size-3.5 animate-spin motion-reduce:animate-none'
+              aria-hidden='true'
+            />
+            {t('Llm-Thinking')}
+          </span>
+        ),
+        contentRender: (
+          content: unknown,
+          info: { status?: string },
+        ): React.ReactNode => {
+          const text = typeof content === 'string' ? content : '';
+          return (
+            <>
+              {text ? (
+                <div className='nvmd-ai-md'>
+                  <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      // 应用在 WebView 里，外链只保留文字，避免把整个页面导航走
+                      a: ({ children }) => (
+                        <span className='nvmd-ai-link'>{children}</span>
+                      ),
+                    }}
+                  >
+                    {text}
+                  </Markdown>
+                </div>
+              ) : null}
+              {info.status === 'error' ? (
+                <span className='nvmd-ai-error'>
+                  {t('Llm-Error-Detail', {
+                    error: errorText || t('Llm-Error'),
+                  })}
+                </span>
+              ) : null}
+              {info.status === 'abort' ? (
+                <span className='nvmd-ai-stopped'>{t('Llm-Stopped')}</span>
+              ) : null}
+            </>
+          );
+        },
+      },
+    }),
+    [errorText, t],
+  );
+
+  const items: BubbleItemType[] = parsedMessages.map(
+    ({ id, message, status: messageStatus }) => {
+      const isUser = message.role === 'user';
+      const content = messageText(message.content);
+      const waiting =
+        !isUser &&
+        (messageStatus === 'loading' ||
+          (messageStatus === 'updating' && !content));
+      const item: BubbleItemType = {
+        key: id,
+        role: isUser ? 'user' : 'ai',
+        content,
+        status: messageStatus,
+        loading: waiting,
+        streaming: !isUser && messageStatus === 'updating' && Boolean(content),
+      };
+      if (!isUser && content) {
+        item.extra = (
+          <button
+            type='button'
+            className='nvmd-ai-copy'
+            title={t('Llm-Copy')}
+            aria-label={t('Llm-Copy')}
+            onClick={() => void copyEntry(id, content)}
+          >
+            {copiedId === id ? (
+              <Check className='size-3' aria-hidden='true' />
+            ) : (
+              <Copy className='size-3' aria-hidden='true' />
+            )}
+          </button>
+        );
+      }
+      return item;
+    },
+  );
 
   return (
     <section
@@ -217,7 +334,7 @@ export const LocalAiPanel: React.FC = () => {
         <button
           type='button'
           className='nvmd-ai-clear'
-          disabled={busy || !entries.length}
+          disabled={busy || !parsedMessages.length}
           title={t('Llm-Clear')}
           aria-label={t('Llm-Clear')}
           onClick={clear}
@@ -256,156 +373,51 @@ export const LocalAiPanel: React.FC = () => {
           </Button>
         </div>
       ) : (
-        <>
-          <div
-            ref={listRef}
-            className='nvmd-ai-list scrollbar-hidden min-h-0 flex-1'
-          >
-            {!entries.length ? (
-              <div className='nvmd-ai-empty'>
-                <span className='nvmd-ai-empty-icon'>
-                  <Sparkles className='size-5' aria-hidden='true' />
-                </span>
-                <p className='text-xs font-medium text-foreground'>
-                  {t('Llm-Empty-Title')}
-                </p>
-                <p className='max-w-md text-[11px] leading-relaxed text-muted-foreground'>
-                  {t('Llm-Empty-Hint')}
-                </p>
-                <div className='mt-1 flex max-w-lg flex-wrap items-center justify-center gap-1.5'>
-                  {EXAMPLE_KEYS.map((key) => (
-                    <button
-                      key={key}
-                      type='button'
-                      className='nvmd-ai-chip'
-                      onClick={() => void send(t(key))}
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
+        <XProvider theme={antdTheme}>
+          <div className='nvmd-ai-chat flex min-h-0 flex-1 flex-col'>
+            {!parsedMessages.length ? (
+              <div className='nvmd-ai-empty flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center'>
+                <Welcome
+                  variant='borderless'
+                  icon={
+                    <span className='nvmd-ai-empty-icon'>
+                      <Sparkles className='size-5' aria-hidden='true' />
+                    </span>
+                  }
+                  title={t('Llm-Empty-Title')}
+                  description={t('Llm-Empty-Hint')}
+                />
+                <Prompts
+                  items={promptItems}
+                  wrap
+                  fadeIn
+                  onItemClick={({ data }) => send(String(data.label ?? ''))}
+                />
               </div>
             ) : (
-              <div className='nvmd-ai-messages'>
-                {entries.map((entry, index) => {
-                  const last = index === entries.length - 1;
-                  const pending =
-                    busy &&
-                    last &&
-                    entry.role === 'assistant' &&
-                    !entry.content &&
-                    !entry.error;
-                  return (
-                    <div
-                      key={entry.id}
-                      className={cn(
-                        'nvmd-ai-msg',
-                        entry.role === 'user' ? 'is-user' : 'is-ai',
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'nvmd-ai-bubble',
-                          entry.error && 'is-error',
-                        )}
-                      >
-                        {pending ? (
-                          <span className='nvmd-ai-typing'>
-                            <LoaderCircle
-                              className='size-3.5 animate-spin motion-reduce:animate-none'
-                              aria-hidden='true'
-                            />
-                            {t('Llm-Thinking')}
-                          </span>
-                        ) : entry.error ? (
-                          <>
-                            {entry.content}
-                            <span className='nvmd-ai-error'>
-                              {t('Llm-Error-Detail', { error: entry.error })}
-                            </span>
-                          </>
-                        ) : entry.content ? (
-                          <>
-                            {entry.content}
-                            {entry.stopped && (
-                              <span className='nvmd-ai-stopped'>
-                                {t('Llm-Stopped')}
-                              </span>
-                            )}
-                          </>
-                        ) : entry.stopped ? (
-                          <span className='nvmd-ai-stopped'>
-                            {t('Llm-Stopped')}
-                          </span>
-                        ) : null}
-                      </div>
-                      {entry.role === 'assistant' && Boolean(entry.content) && (
-                        <button
-                          type='button'
-                          className='nvmd-ai-copy'
-                          title={t('Llm-Copy')}
-                          aria-label={t('Llm-Copy')}
-                          onClick={() => void copyEntry(entry)}
-                        >
-                          {copiedId === entry.id ? (
-                            <Check className='size-3' aria-hidden='true' />
-                          ) : (
-                            <Copy className='size-3' aria-hidden='true' />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+              <div className='nvmd-ai-list scrollbar-hidden min-h-0 flex-1 overflow-hidden'>
+                <Bubble.List
+                  className='nvmd-ai-bubbles'
+                  items={items}
+                  role={roles}
+                  autoScroll
+                  style={{ height: '100%' }}
+                />
               </div>
             )}
-          </div>
-
-          <div className='nvmd-ai-compose'>
-            <textarea
-              ref={inputRef}
-              rows={1}
+            <Sender
+              className='nvmd-ai-sender'
               value={input}
-              onChange={(event) => {
-                setInput(event.target.value);
-                const el = event.currentTarget;
-                el.style.height = 'auto';
-                el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
+              onChange={(value) => setInput(value)}
+              onSubmit={(message) => send(message)}
+              loading={busy}
+              onCancel={stop}
+              submitType='enter'
+              autoSize={{ minRows: 1, maxRows: 5 }}
               placeholder={t('Llm-Input-Placeholder')}
-              aria-label={t('Llm-Input-Placeholder')}
-              className='nvmd-ai-input'
-              spellCheck={false}
             />
-            <button
-              type='button'
-              className={cn('nvmd-ai-send', busy && 'is-stop')}
-              title={busy ? t('Llm-Stop') : t('Llm-Send')}
-              aria-label={busy ? t('Llm-Stop') : t('Llm-Send')}
-              disabled={busy ? false : !input.trim()}
-              onClick={() => {
-                if (busy) stop();
-                else void send();
-              }}
-            >
-              {busy ? (
-                <Square className='size-3.5' aria-hidden='true' />
-              ) : (
-                <ArrowUp className='size-4' aria-hidden='true' />
-              )}
-            </button>
           </div>
-        </>
+        </XProvider>
       )}
     </section>
   );
