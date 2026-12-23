@@ -18,6 +18,8 @@ export type TranslationSegment = {
   words: ZhEnWord[];
   /** 中英混用里的英文片段：原样保留、不翻译 */
   preserved?: boolean;
+  /** 神经引擎译出的片段译文（中英混用的中文片段） */
+  translated?: string;
 };
 
 /** 中英混用时的替换拼装片段：translate 存在表示中文片段（可替换），否则原样保留 */
@@ -27,11 +29,13 @@ export type SentencePart = {
 };
 
 export type SentenceTranslation = {
-  /** 逐词直译拼接后的整句译文 */
+  /** 整句译文（逐词直译或神经引擎译文） */
   text: string;
   segments: TranslationSegment[];
   /** 仅中英混用结果有：保留原英文 / 标点，只替换中文片段 */
   parts?: SentencePart[];
+  /** 译文来自 Bergamot 神经引擎（而非词典逐词直译） */
+  engine?: boolean;
 };
 
 export type SelectionTranslation = {
@@ -58,14 +62,16 @@ export type SelectionRequest = {
 const REQUEST_EVENT = 'nvmd:selection-translate';
 const MAX_ZH_TERM_LENGTH = 32;
 /** 划词直译的字数上限：覆盖常见长句，又不至于拖一大段文字 */
-const MAX_SELECTION_LENGTH = 120;
+export const MAX_SELECTION_LENGTH = 120;
+/** 收藏夹 / 设置翻译输入框的字数上限 */
+export const MAX_TEXT_LENGTH = 300;
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_'$-]*$/;
-/** 划词弹窗只对“像自然语言”的句子做逐词直译，避免选代码 / 路径时乱弹 */
+/** 划词弹窗只对“像自然语言”的句子做整句翻译，避免选代码 / 路径时乱弹 */
 const ZH_PROSE =
   /^[\u3400-\u9fff0-9\s，。！？、；：""''‘’《》〈〉（）()·…—\-;,.!?]+$/;
 const EN_PROSE = /^[A-Za-z][A-Za-z\s'",.!?;:'’\-–—]*$/;
 /** 中英混用：中文之外还夹着英文 / 数字 / 特殊符号；这些非中文内容一律原样保留 */
-function isMixedZhText(value: string): boolean {
+export function isMixedZhText(value: string): boolean {
   return (
     /[\u3400-\u9fff]/.test(value) &&
     /[^\u3400-\u9fff\s，。！？、；：""''‘’“”《》〈〉（）()·…—]/.test(value)
@@ -352,10 +358,23 @@ export function translateText(
   raw: string,
 ): SelectionTranslation | null {
   const text = raw.trim().replace(/\s+/g, ' ');
-  if (!text || text.length > 300) return null;
+  if (!text || text.length > MAX_TEXT_LENGTH) return null;
   return detectTranslationDirection(text) === 'zh-en'
     ? translateZh(dict, text, true)
     : translateEn(dict, text, true);
+}
+
+/**
+ * 是否适合交给神经引擎做整句翻译（划词场景）：
+ * 中文 / 中英混用只处理自然语言、非代码；英文只处理自然语言句子 / 单词。
+ */
+export function canEngineSelection(raw: string): boolean {
+  const text = raw.trim().replace(/\s+/g, ' ');
+  if (!text || text.length > MAX_SELECTION_LENGTH) return false;
+  if (/[\u3400-\u9fff]/.test(text)) {
+    return isMixedZhText(text) || ZH_PROSE.test(text);
+  }
+  return EN_PROSE.test(text);
 }
 
 /**

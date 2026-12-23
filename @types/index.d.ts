@@ -162,6 +162,32 @@ declare global {
       meta: TranslationPackMeta | null;
     }
 
+    /** Bergamot 单个翻译方向的模型文件绝对路径 */
+    interface TranslationEngineFileMap {
+      model: string;
+      lex: string;
+      srcvocab?: string | null;
+      trgvocab?: string | null;
+      vocab?: string | null;
+    }
+
+    /** Bergamot 本地神经翻译模型导入状态（设置 → 翻译） */
+    interface TranslationEngineStatus {
+      installed: boolean;
+      /** 解压后的模型目录绝对路径 */
+      dir: string;
+      /** 已解压模型文件总字节数 */
+      bytes: number;
+      /** 导入的 zip 压缩包字节数 */
+      archiveBytes: number;
+      /** 导入时间（毫秒时间戳） */
+      importedAt: number;
+      version: string;
+      builtAt: string;
+      /** 翻译方向 → 各模型文件绝对路径；未安装时为空对象 */
+      directions: Record<string, TranslationEngineFileMap>;
+    }
+
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */
     interface LauncherHit {
       name: string;

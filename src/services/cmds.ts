@@ -1390,3 +1390,26 @@ export function translationPackImport(path: string) {
 export function translationPackRemove() {
   return invoke<Nvmd.TranslationPackStatus>('translation_pack_remove');
 }
+
+/**
+ * @description: Bergamot 本地神经翻译模型当前状态
+ */
+export function translationEngineStatus() {
+  return invoke<Nvmd.TranslationEngineStatus>('translation_engine_status');
+}
+
+/**
+ * @description: 导入 Bergamot 模型压缩包（.zip），自动解压到数据目录
+ */
+export function translationEngineImport(path: string) {
+  return invoke<Nvmd.TranslationEngineStatus>('translation_engine_import', {
+    path,
+  });
+}
+
+/**
+ * @description: 移除已导入的 Bergamot 翻译模型，整句翻译退回词典直译
+ */
+export function translationEngineRemove() {
+  return invoke<Nvmd.TranslationEngineStatus>('translation_engine_remove');
+}

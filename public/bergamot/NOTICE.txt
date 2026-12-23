@@ -1,0 +1,13 @@
+Bergamot Translator (WASM build) — @browsermt/bergamot-translator 0.4.9
+Source: https://github.com/browsermt/bergamot-translator
+License: Mozilla Public License 2.0 (MPL-2.0)
+
+Files in this folder are bundled unmodified from the npm package:
+  - worker/translator-worker.js
+  - worker/bergamot-translator-worker.js
+  - worker/bergamot-translator-worker.wasm
+
+The translation models are NOT bundled here. They come from Mozilla's
+Firefox Translations models (https://github.com/mozilla/firefox-translations-models,
+MPL-2.0) and are distributed separately as an importable model archive
+(dict-packs/bergamot-zh-en-v1.zip) imported from Settings → Translation.

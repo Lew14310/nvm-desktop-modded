@@ -108,28 +108,35 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                 </button>
               )}
             </div>
-            <div className='nvmd-selpop-segs'>
-              {sentence.segments.map((segment, index) => (
-                <div
-                  key={`${segment.source}-${index}`}
-                  className='nvmd-selpop-seg'
-                >
-                  <span className='nvmd-selpop-segsrc'>{segment.source}</span>
-                  <span className='nvmd-selpop-segdef'>
-                    {segment.words.length
-                      ? result.direction === 'zh-en'
-                        ? segment.words
-                            .slice(0, 3)
-                            .map((item) => item.word)
-                            .join(' / ')
-                        : formatTranslationInline(segment.words[0].translation)
-                      : segment.preserved
-                        ? t('Sel-Trans-Kept')
-                        : t('Sel-Trans-Unknown')}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {sentence.segments.length > 0 && (
+              <div className='nvmd-selpop-segs'>
+                {sentence.segments.map((segment, index) => (
+                  <div
+                    key={`${segment.source}-${index}`}
+                    className='nvmd-selpop-seg'
+                  >
+                    <span className='nvmd-selpop-segsrc'>
+                      {segment.source}
+                    </span>
+                    <span className='nvmd-selpop-segdef'>
+                      {segment.translated ??
+                        (segment.words.length
+                          ? result.direction === 'zh-en'
+                            ? segment.words
+                                .slice(0, 3)
+                                .map((item) => item.word)
+                                .join(' / ')
+                            : formatTranslationInline(
+                                segment.words[0].translation,
+                              )
+                          : segment.preserved
+                            ? t('Sel-Trans-Kept')
+                            : t('Sel-Trans-Unknown'))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         ) : (
           result.words.map((word, index) => {

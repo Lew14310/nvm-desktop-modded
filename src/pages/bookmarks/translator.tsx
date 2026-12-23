@@ -17,12 +17,14 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import { translateTextWithEngine } from '@/lib/bergamot-engine';
 import { cn } from '@/lib/utils';
 import {
   detectTranslationDirection,
   formatTranslationInline,
   selectionCopyText,
   translateText,
+  type SelectionTranslation,
 } from '@/lib/selection-translate';
 import {
   loadZhEnDictionary,
@@ -97,10 +99,48 @@ export const BookmarkTranslator: React.FC = () => {
   }, [hasQuery, dict, failed, load]);
 
   const direction = detectTranslationDirection(query);
-  const result = useMemo(
+  const syncResult = useMemo(
     () => (dict && trimmed ? translateText(dict, trimmed) : null),
     [dict, trimmed],
   );
+  const [engineState, setEngineState] = useState<{
+    dict: ZhEnDictionary;
+    query: string;
+    result: SelectionTranslation | null;
+  } | null>(null);
+
+  // 已导入 Bergamot 模型时整句走本地神经引擎；未导入或失败自动回退词典直译
+  useEffect(() => {
+    if (!dict || !trimmed) return;
+    let cancelled = false;
+    void translateTextWithEngine(dict, trimmed)
+      .then((next) => {
+        if (!cancelled) {
+          setEngineState({ dict, query: trimmed, result: next });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEngineState({ dict, query: trimmed, result: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dict, trimmed]);
+
+  const engineSettled =
+    Boolean(dict) &&
+    engineState !== null &&
+    engineState.dict === dict &&
+    engineState.query === trimmed;
+  const result =
+    dict && trimmed
+      ? engineSettled
+        ? (engineState?.result ?? syncResult)
+        : syncResult
+      : null;
+  const enginePending = hasQuery && Boolean(dict) && !engineSettled && !result;
   const sentence = result?.sentence ?? null;
   const words = result?.words ?? [];
   const normalizedZh =
@@ -207,8 +247,11 @@ export const BookmarkTranslator: React.FC = () => {
         <div className='nvmd-zhen-bar nvmd-zhen-result-bar'>
           <span className='nvmd-zhen-source-tag' title='ECDICT · MIT'>
             {direction === 'zh-en' ? t('ZhEn-Source') : t('ZhEn-Source-EnZh')}
-            {dict?.source === 'pack' && (
+            {dict?.source === 'pack' && !sentence?.engine && (
               <span className='nvmd-zhen-pack-tag'>{t('ZhEn-Pack-Tag')}</span>
+            )}
+            {sentence?.engine && (
+              <span className='nvmd-zhen-pack-tag'>{t('ZhEn-Engine-Tag')}</span>
             )}
           </span>
           {(current || sentence) && (
@@ -299,36 +342,49 @@ export const BookmarkTranslator: React.FC = () => {
               />
               {t('ZhEn-Loading')}
             </span>
+          ) : enginePending ? (
+            <span className='nvmd-zhen-loading'>
+              <LoaderCircle
+                className='size-3.5 animate-spin motion-reduce:animate-none'
+                aria-hidden='true'
+              />
+              {t('ZhEn-Translating')}
+            </span>
           ) : sentence ? (
             <div className='nvmd-zhen-sentence'>
               <div className='nvmd-zhen-sentblock'>
                 <span className='nvmd-zhen-sentlabel'>{t('ZhEn-Gloss')}</span>
                 <p className='nvmd-zhen-senttext'>{sentence.text}</p>
               </div>
-              <div className='nvmd-zhen-segs'>
-                {sentence.segments.map((segment, index) => (
-                  <div
-                    key={`${segment.source}-${index}`}
-                    className='nvmd-zhen-seg'
-                  >
-                    <span className='nvmd-zhen-segsrc'>{segment.source}</span>
-                    <span className='nvmd-zhen-segdef'>
-                      {segment.words.length
-                        ? direction === 'zh-en'
-                          ? segment.words
-                              .slice(0, 3)
-                              .map((item) => item.word)
-                              .join(' / ')
-                          : formatTranslationInline(
-                              segment.words[0].translation,
-                            )
-                        : segment.preserved
-                          ? t('Sel-Trans-Kept')
-                          : '—'}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              {sentence.segments.length > 0 && (
+                <div className='nvmd-zhen-segs'>
+                  {sentence.segments.map((segment, index) => (
+                    <div
+                      key={`${segment.source}-${index}`}
+                      className='nvmd-zhen-seg'
+                    >
+                      <span className='nvmd-zhen-segsrc'>
+                        {segment.source}
+                      </span>
+                      <span className='nvmd-zhen-segdef'>
+                        {segment.translated ??
+                          (segment.words.length
+                            ? direction === 'zh-en'
+                              ? segment.words
+                                  .slice(0, 3)
+                                  .map((item) => item.word)
+                                  .join(' / ')
+                              : formatTranslationInline(
+                                  segment.words[0].translation,
+                                )
+                            : segment.preserved
+                              ? t('Sel-Trans-Kept')
+                              : '—')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : current ? (
             <div className='nvmd-zhen-entry'>

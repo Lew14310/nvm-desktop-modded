@@ -10,7 +10,9 @@ import { listen, type Event } from '@tauri-apps/api/event';
 import { useEffect, useRef, useState } from 'react';
 
 import { SelectionResultCard } from '@/components/selection-result-card';
+import { translateSelectionWithEngine } from '@/lib/bergamot-engine';
 import {
+  canEngineSelection,
   translateSelection,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
@@ -74,13 +76,37 @@ export const Component: React.FC = () => {
 
         const apply = (dict: ZhEnDictionary) => {
           if (!aliveRef.current || id !== activeIdRef.current) return;
-          const result = translateSelection(dict, payload.text);
-          if (!result) {
-            setPopup(null);
-            hideWindow();
+          const quick = translateSelection(dict, payload.text);
+          const setResult = (result: SelectionTranslation | null) => {
+            if (!aliveRef.current || id !== activeIdRef.current) return;
+            if (!result) {
+              setPopup(null);
+              hideWindow();
+              return;
+            }
+            setPopup({ ...result, id, x: payload.x, y: payload.y });
+          };
+          if (
+            quick?.words.length ||
+            (quick && !canEngineSelection(payload.text))
+          ) {
+            setResult(quick);
             return;
           }
-          setPopup({ ...result, id, x: payload.x, y: payload.y });
+          // 先摆出词典直译保底；神经引擎译完后原位更新成通顺整句
+          if (quick) setResult(quick);
+          void translateSelectionWithEngine(dict, payload.text)
+            .then((result) => {
+              if (!aliveRef.current || id !== activeIdRef.current) return;
+              if (result && (result.sentence?.engine || !quick)) {
+                setResult(result);
+              } else if (!result && !quick) {
+                setResult(null);
+              }
+            })
+            .catch(() => {
+              /* 引擎异常时保留词典直译结果 */
+            });
         };
 
         if (dictRef.current) {

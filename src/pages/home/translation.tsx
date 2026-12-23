@@ -1,6 +1,7 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   CheckCircle2,
+  Cpu,
   Download,
   FileArchive,
   Languages,
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Button, Input, Switch } from '@/components/ui';
+import { refreshTranslationEngine } from '@/lib/bergamot-engine';
 import {
   SEPARATOR_PRESETS,
   formatReplacement,
@@ -23,6 +25,9 @@ import {
 } from '@/lib/selection-replace';
 import { refreshZhEnDictionary } from '@/lib/zh-en-dict';
 import {
+  translationEngineImport,
+  translationEngineRemove,
+  translationEngineStatus,
   translationPackImport,
   translationPackRemove,
   translationPackStatus,
@@ -42,6 +47,13 @@ function TranslationPage() {
   const [status, setStatus] = useState<Nvmd.TranslationPackStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'import' | 'remove' | null>(null);
+  const [engine, setEngine] = useState<Nvmd.TranslationEngineStatus | null>(
+    null,
+  );
+  const [engineLoading, setEngineLoading] = useState(true);
+  const [engineBusy, setEngineBusy] = useState<'import' | 'remove' | null>(
+    null,
+  );
   const [replace, setReplace] = useState<ReplaceSettings>(() =>
     readReplaceSettings(),
   );
@@ -67,6 +79,15 @@ function TranslationPage() {
         });
       } finally {
         setLoading(false);
+      }
+      try {
+        setEngine(await translationEngineStatus());
+      } catch (err) {
+        toast.error(t('Engine-Status-Failed'), {
+          description: String(err),
+        });
+      } finally {
+        setEngineLoading(false);
       }
     })();
   }, [t]);
@@ -119,8 +140,58 @@ function TranslationPage() {
     }
   };
 
+  const handleEngineImport = async () => {
+    let selected: string | string[] | null = null;
+    try {
+      selected = await openDialog({
+        multiple: false,
+        filters: [{ name: t('Engine-File-Type'), extensions: ['zip'] }],
+      });
+    } catch (err) {
+      toast.error(t('Engine-Import-Failed'), {
+        description: String(err),
+      });
+      return;
+    }
+    if (!selected || Array.isArray(selected)) return;
+    setEngineBusy('import');
+    try {
+      const next = await translationEngineImport(selected);
+      setEngine(next);
+      refreshTranslationEngine();
+      toast.success(t('Engine-Imported'));
+    } catch (err) {
+      toast.error(t('Engine-Import-Failed'), {
+        description: String(err),
+      });
+    } finally {
+      setEngineBusy(null);
+    }
+  };
+
+  const handleEngineRemove = async () => {
+    if (!window.confirm(t('Engine-Remove-Confirm'))) return;
+    setEngineBusy('remove');
+    try {
+      const next = await translationEngineRemove();
+      setEngine(next);
+      refreshTranslationEngine();
+      toast.success(t('Engine-Removed'));
+    } catch (err) {
+      toast.error(t('Engine-Remove-Failed'), {
+        description: String(err),
+      });
+    } finally {
+      setEngineBusy(null);
+    }
+  };
+
   const installed = Boolean(status?.installed);
   const meta = status?.meta ?? null;
+  const engineInstalled = Boolean(engine?.installed);
+  const engineDirections = engine?.directions
+    ? Object.keys(engine.directions)
+    : [];
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
@@ -243,6 +314,136 @@ function TranslationPage() {
 
           <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
             {t('Translation-Pack-File-Hint')}
+          </p>
+        </section>
+
+        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+          <h3 className='flex items-center gap-2 text-xs font-semibold'>
+            <Cpu className='size-3.5 text-muted-foreground' />
+            {t('Engine-Title')}
+          </h3>
+          <p className='text-xs leading-relaxed text-muted-foreground'>
+            {t('Engine-Description')}
+          </p>
+
+          <div className='space-y-2 rounded-lg bg-inset-60 p-3'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='text-xs font-medium'>
+                {t('Translation-Pack-Status')}
+              </span>
+              <span
+                className={
+                  engineInstalled
+                    ? 'inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[0.625rem] font-medium text-primary'
+                    : 'inline-flex items-center gap-1 rounded-full bg-inset-70 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground'
+                }
+              >
+                {engineInstalled ? (
+                  <CheckCircle2 className='size-3' aria-hidden='true' />
+                ) : (
+                  <FileArchive className='size-3' aria-hidden='true' />
+                )}
+                {engineInstalled
+                  ? t('Engine-Installed')
+                  : t('Engine-Bundled')}
+              </span>
+            </div>
+            {engineLoading ? (
+              <span className='inline-flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground'>
+                <LoaderCircle
+                  className='size-3 animate-spin motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
+                {t('Translation-Pack-Checking')}
+              </span>
+            ) : engineInstalled && engine ? (
+              <div className='space-y-1 text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                <p>
+                  {t('Engine-Stats', {
+                    size: formatBytes(engine.bytes),
+                    archive: formatBytes(engine.archiveBytes),
+                  })}
+                </p>
+                {engineDirections.length > 0 && (
+                  <div className='flex flex-wrap items-center gap-1.5'>
+                    <span>{t('Engine-Directions')}</span>
+                    {engineDirections.map((key) => (
+                      <span
+                        key={key}
+                        className='rounded bg-inset-70 px-1.5 py-0.5 text-[0.625rem] text-foreground'
+                      >
+                        {key === 'enzh'
+                          ? t('Engine-Dir-EnZh')
+                          : key === 'zhen'
+                            ? t('Engine-Dir-ZhEn')
+                            : key}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {engine.version && (
+                  <p>{t('Engine-Version', { version: engine.version })}</p>
+                )}
+                {engine.importedAt > 0 && (
+                  <p>
+                    {t('Engine-Imported-At', {
+                      time: new Date(engine.importedAt).toLocaleString(),
+                    })}
+                  </p>
+                )}
+                <p className='font-mono text-[0.625rem] break-all opacity-75'>
+                  {engine.dir}
+                </p>
+              </div>
+            ) : (
+              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                {t('Engine-Bundled-Hint')}
+              </p>
+            )}
+          </div>
+
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              type='button'
+              size='sm'
+              className='h-9 gap-1.5 px-3 text-xs'
+              disabled={engineBusy !== null}
+              onClick={() => void handleEngineImport()}
+            >
+              {engineBusy === 'import' ? (
+                <LoaderCircle
+                  className='size-3.5 animate-spin motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
+              ) : (
+                <Download className='size-3.5' aria-hidden='true' />
+              )}
+              {engineInstalled ? t('Engine-Reimport') : t('Engine-Import')}
+            </Button>
+            {engineInstalled && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+                disabled={engineBusy !== null}
+                onClick={() => void handleEngineRemove()}
+              >
+                {engineBusy === 'remove' ? (
+                  <LoaderCircle
+                    className='size-3.5 animate-spin motion-reduce:animate-none'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <Trash2 className='size-3.5' aria-hidden='true' />
+                )}
+                {t('Engine-Remove')}
+              </Button>
+            )}
+          </div>
+
+          <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+            {t('Engine-File-Hint')}
           </p>
         </section>
 

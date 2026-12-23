@@ -34,6 +34,8 @@ dirs = "7.0.0"
 encoding_rs = "0.8.44"
 # 完整翻译词库压缩包（.json.gz）解压；已在依赖树里，不引入额外体积
 flate2 = "1.1.11"
+# Bergamot 翻译模型压缩包（.zip）解压；zip 9.9.0 已在 lock 中，仅启用 deflate 读取
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 dotenvy = "0.15.7"
 futures = "0.3.34"
 get-node = { path = "crates/get-node" }

@@ -286,6 +286,10 @@ pub fn run() {
             cmd::translation::translation_pack_status,
             cmd::translation::translation_pack_import,
             cmd::translation::translation_pack_remove,
+            // Bergamot 本地神经翻译模型压缩包
+            cmd::translation::translation_engine_status,
+            cmd::translation::translation_engine_import,
+            cmd::translation::translation_engine_remove,
             // netlog
             cmd::netlog::netlog_port,
             cmd::netlog::netlog_projects,

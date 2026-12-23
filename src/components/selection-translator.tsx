@@ -15,7 +15,9 @@ import { toast } from 'sonner';
 
 import { SelectionResultCard } from '@/components/selection-result-card';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import { translateSelectionWithEngine } from '@/lib/bergamot-engine';
 import {
+  canEngineSelection,
   subscribeSelectionTranslation,
   translateSelection,
   type SelectionAnchor,
@@ -76,11 +78,32 @@ export const SelectionTranslator: React.FC = () => {
     const id = ++requestIdRef.current;
     const apply = (dict: ZhEnDictionary) => {
       if (id !== requestIdRef.current) return;
-      const result = translateSelection(dict, text);
-      setPopup((prev) => {
-        if (!result) return prev ? null : prev;
-        return { ...result, anchor };
-      });
+      const quick = translateSelection(dict, text);
+      const setResult = (result: SelectionTranslation | null) => {
+        if (id !== requestIdRef.current) return;
+        setPopup((prev) => {
+          if (!result) return prev ? null : prev;
+          return { ...result, anchor };
+        });
+      };
+      if (quick?.words.length || (quick && !canEngineSelection(text))) {
+        setResult(quick);
+        return;
+      }
+      // 先展示词典直译保底，神经引擎译完（如已导入模型）再替换成通顺整句
+      if (quick) setResult(quick);
+      void translateSelectionWithEngine(dict, text)
+        .then((result) => {
+          if (id !== requestIdRef.current) return;
+          if (result && (result.sentence?.engine || !quick)) {
+            setResult(result);
+          } else if (!result && !quick) {
+            setResult(null);
+          }
+        })
+        .catch(() => {
+          /* 引擎异常时保留词典直译结果 */
+        });
     };
     const cached = dictRef.current;
     if (cached) {
