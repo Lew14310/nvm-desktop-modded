@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.3';
+export const VERSION = 'v4.0.4';
 
 export const copy = {
   zh: {
@@ -135,6 +135,22 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.4',
+          date: '2026-12-23',
+          summary:
+            '修复浏览器主页网页模式无法调用 Bergamot 神经翻译引擎的问题，网页端也能使用本地量化模型。',
+          groups: [
+            {
+              tag: '修复',
+              items: [
+                '浏览器主页（网页模式）不再被运行时检测排除，输入整句时正常调用 Bergamot 量化模型',
+                '网页端加载本机模型文件经文件桥放行 bergamot-models 下的 .bin / .spm 文件，其他二进制仍被拒绝',
+                '桌面端导入 / 移除模型后，已打开的网页自动重置引擎并刷新状态',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.3',
           date: '2026-12-23',
@@ -1102,6 +1118,22 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.4',
+          date: '2026-12-23',
+          summary:
+            'Fixes the browser home page (web mode) being unable to use the Bergamot neural translation engine, so web pages can run the local quantized model too.',
+          groups: [
+            {
+              tag: 'Fixed',
+              items: [
+                'The browser home page (web mode) is no longer excluded by the runtime check and now calls the Bergamot quantized model for full-sentence translation',
+                'Web pages can now load local model files: the file bridge allows .bin / .spm files under bergamot-models while still rejecting other binaries',
+                'After the desktop app imports or removes a model, open web pages automatically reset the engine and refresh its status',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.3',
           date: '2026-12-23',
