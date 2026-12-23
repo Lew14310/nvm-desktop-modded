@@ -2,7 +2,7 @@
  * 翻译结果卡片：应用内划词弹窗、系统级划词小窗、书签页句子结果共用样式。
  * 整句结果（逐词直译）和单词结果二选一展示；点击任一条即触发 onPick 复制。
  */
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Replace } from 'lucide-react';
 import type { CSSProperties, MouseEventHandler, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -66,7 +66,7 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
       <div className='nvmd-selpop-list'>
         {sentence ? (
           <>
-            <div className='nvmd-selpop-item'>
+            <div className='nvmd-selpop-item is-sentence'>
               <button
                 type='button'
                 className='nvmd-selpop-pick nvmd-selpop-sentbtn'
@@ -95,9 +95,13 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                   type='button'
                   className='nvmd-selpop-replace'
                   title={t('Sel-Trans-Replace-Title')}
+                  aria-label={t('Sel-Trans-Replace')}
                   onClick={() => onReplace(formatReplacement(sentence.text))}
                 >
-                  {t('Sel-Trans-Replace')}
+                  <Replace
+                    className='nvmd-selpop-replaceicon'
+                    aria-hidden='true'
+                  />
                 </button>
               )}
             </div>
@@ -161,9 +165,13 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                     type='button'
                     className='nvmd-selpop-replace'
                     title={t('Sel-Trans-Replace-Title')}
+                    aria-label={t('Sel-Trans-Replace')}
                     onClick={() => onReplace(formatReplacement(target))}
                   >
-                    {t('Sel-Trans-Replace')}
+                    <Replace
+                      className='nvmd-selpop-replaceicon'
+                      aria-hidden='true'
+                    />
                   </button>
                 )}
               </div>

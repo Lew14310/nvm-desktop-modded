@@ -4039,26 +4039,31 @@ html[data-theme='dark'] .nvmd-selpop {
   background: color-mix(in srgb, var(--nv-accent) 16%, transparent);
 }
 
-/* 复制图标后面的「替换」按钮：把译文按驼峰 / 自定义分隔符写回原选区 */
+/* 复制图标后面的「替换」图标按钮：把译文按驼峰 / 自定义分隔符写回原选区 */
 .nvmd-selpop-replace {
   display: inline-flex;
+  width: 24px;
+  height: 24px;
   flex: none;
   align-items: center;
-  margin-right: 4px;
-  padding: 3px 7px;
-  border: 1px solid color-mix(in oklab, var(--line-2) 70%, transparent);
+  justify-content: center;
+  margin-right: 3px;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--line-2) 55%, transparent);
   border-radius: 6px;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink-3);
   cursor: pointer;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.4;
-  white-space: nowrap;
   transition:
     background 0.12s ease,
     color 0.12s ease,
     border-color 0.12s ease;
+}
+
+.nvmd-selpop-replaceicon {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .nvmd-selpop-replace:hover {
@@ -4069,6 +4074,15 @@ html[data-theme='dark'] .nvmd-selpop {
 
 .nvmd-selpop-replace:active {
   background: color-mix(in srgb, var(--nv-accent) 22%, transparent);
+}
+
+/* 整句行：复制图标在顶部，替换按钮同高对齐 */
+.nvmd-selpop-item.is-sentence {
+  align-items: flex-start;
+}
+
+.nvmd-selpop-item.is-sentence .nvmd-selpop-replace {
+  margin-top: 4px;
 }
 
 .nvmd-selpop-body {
