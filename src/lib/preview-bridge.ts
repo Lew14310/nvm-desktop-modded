@@ -54,6 +54,7 @@ const RELAY_EVENTS = [
   'nvmd-clipboard-changed',
   'nvmd-netlog-changed',
   'nvmd-translation-engine-changed',
+  'nvmd-llm-changed',
 ];
 
 type BridgeTask = {

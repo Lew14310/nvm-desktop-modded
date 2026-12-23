@@ -7,6 +7,7 @@ import {
   Languages,
   LoaderCircle,
   Replace,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import { toast } from 'sonner';
 
 import { Button, Input, Switch } from '@/components/ui';
 import { refreshTranslationEngine } from '@/lib/bergamot-engine';
+import { refreshLlmModel } from '@/lib/llm-engine';
 import {
   SEPARATOR_PRESETS,
   formatReplacement,
@@ -25,6 +27,9 @@ import {
 } from '@/lib/selection-replace';
 import { refreshZhEnDictionary } from '@/lib/zh-en-dict';
 import {
+  llmModelImport,
+  llmModelRemove,
+  llmModelStatus,
   translationEngineImport,
   translationEngineRemove,
   translationEngineStatus,
@@ -54,6 +59,9 @@ function TranslationPage() {
   const [engineBusy, setEngineBusy] = useState<'import' | 'remove' | null>(
     null,
   );
+  const [llm, setLlm] = useState<Nvmd.LlmModelStatus | null>(null);
+  const [llmLoading, setLlmLoading] = useState(true);
+  const [llmBusy, setLlmBusy] = useState<'import' | 'remove' | null>(null);
   const [replace, setReplace] = useState<ReplaceSettings>(() =>
     readReplaceSettings(),
   );
@@ -88,6 +96,15 @@ function TranslationPage() {
         });
       } finally {
         setEngineLoading(false);
+      }
+      try {
+        setLlm(await llmModelStatus());
+      } catch (err) {
+        toast.error(t('Llm-Status-Failed'), {
+          description: String(err),
+        });
+      } finally {
+        setLlmLoading(false);
       }
     })();
   }, [t]);
@@ -186,9 +203,56 @@ function TranslationPage() {
     }
   };
 
+  const handleLlmImport = async () => {
+    let selected: string | string[] | null = null;
+    try {
+      selected = await openDialog({
+        multiple: false,
+        filters: [{ name: t('Llm-File-Type'), extensions: ['zip', 'gguf'] }],
+      });
+    } catch (err) {
+      toast.error(t('Llm-Import-Failed'), {
+        description: String(err),
+      });
+      return;
+    }
+    if (!selected || Array.isArray(selected)) return;
+    setLlmBusy('import');
+    try {
+      const next = await llmModelImport(selected);
+      setLlm(next);
+      refreshLlmModel();
+      toast.success(t('Llm-Imported'));
+    } catch (err) {
+      toast.error(t('Llm-Import-Failed'), {
+        description: String(err),
+      });
+    } finally {
+      setLlmBusy(null);
+    }
+  };
+
+  const handleLlmRemove = async () => {
+    if (!window.confirm(t('Llm-Remove-Confirm'))) return;
+    setLlmBusy('remove');
+    try {
+      const next = await llmModelRemove();
+      setLlm(next);
+      refreshLlmModel();
+      toast.success(t('Llm-Removed'));
+    } catch (err) {
+      toast.error(t('Llm-Remove-Failed'), {
+        description: String(err),
+      });
+    } finally {
+      setLlmBusy(null);
+    }
+  };
+
   const installed = Boolean(status?.installed);
   const meta = status?.meta ?? null;
   const engineInstalled = Boolean(engine?.installed);
+  const llmInstalled = Boolean(llm?.installed);
   const engineDirections = engine?.directions
     ? Object.keys(engine.directions)
     : [];
@@ -343,9 +407,7 @@ function TranslationPage() {
                 ) : (
                   <FileArchive className='size-3' aria-hidden='true' />
                 )}
-                {engineInstalled
-                  ? t('Engine-Installed')
-                  : t('Engine-Bundled')}
+                {engineInstalled ? t('Engine-Installed') : t('Engine-Bundled')}
               </span>
             </div>
             {engineLoading ? (
@@ -444,6 +506,112 @@ function TranslationPage() {
 
           <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
             {t('Engine-File-Hint')}
+          </p>
+        </section>
+
+        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+          <h3 className='flex items-center gap-2 text-xs font-semibold'>
+            <Sparkles className='size-3.5 text-muted-foreground' />
+            {t('Llm-Title')}
+          </h3>
+          <p className='text-xs leading-relaxed text-muted-foreground'>
+            {t('Llm-Description')}
+          </p>
+
+          <div className='space-y-2 rounded-lg bg-inset-60 p-3'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='text-xs font-medium'>{t('Llm-Status')}</span>
+              <span
+                className={
+                  llmInstalled
+                    ? 'inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[0.625rem] font-medium text-primary'
+                    : 'inline-flex items-center gap-1 rounded-full bg-inset-70 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground'
+                }
+              >
+                {llmInstalled ? (
+                  <CheckCircle2 className='size-3' aria-hidden='true' />
+                ) : (
+                  <FileArchive className='size-3' aria-hidden='true' />
+                )}
+                {llmInstalled ? t('Llm-Installed') : t('Llm-Bundled')}
+              </span>
+            </div>
+            {llmLoading ? (
+              <span className='inline-flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground'>
+                <LoaderCircle
+                  className='size-3 animate-spin motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
+                {t('Translation-Pack-Checking')}
+              </span>
+            ) : llmInstalled && llm ? (
+              <div className='space-y-1 text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                <p>
+                  {t('Llm-Stats', {
+                    name: llm.name || 'GGUF',
+                    size: formatBytes(llm.bytes),
+                  })}
+                </p>
+                {llm.importedAt > 0 && (
+                  <p>
+                    {t('Llm-Imported-At', {
+                      time: new Date(llm.importedAt).toLocaleString(),
+                    })}
+                  </p>
+                )}
+                <p className='font-mono text-[0.625rem] break-all opacity-75'>
+                  {llm.path}
+                </p>
+              </div>
+            ) : (
+              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+                {t('Llm-Bundled-Hint')}
+              </p>
+            )}
+          </div>
+
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              type='button'
+              size='sm'
+              className='h-9 gap-1.5 px-3 text-xs'
+              disabled={llmBusy !== null}
+              onClick={() => void handleLlmImport()}
+            >
+              {llmBusy === 'import' ? (
+                <LoaderCircle
+                  className='size-3.5 animate-spin motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
+              ) : (
+                <Download className='size-3.5' aria-hidden='true' />
+              )}
+              {llmInstalled ? t('Llm-Reimport') : t('Llm-Import')}
+            </Button>
+            {llmInstalled && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+                disabled={llmBusy !== null}
+                onClick={() => void handleLlmRemove()}
+              >
+                {llmBusy === 'remove' ? (
+                  <LoaderCircle
+                    className='size-3.5 animate-spin motion-reduce:animate-none'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <Trash2 className='size-3.5' aria-hidden='true' />
+                )}
+                {t('Llm-Remove')}
+              </Button>
+            )}
+          </div>
+
+          <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
+            {t('Llm-File-Hint')}
           </p>
         </section>
 

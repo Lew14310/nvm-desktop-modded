@@ -61,3 +61,6 @@ refs/
 
 # 词典构建缓存（CC-CEDICT 等，不进仓库）
 .cache-dict/
+
+# 本地大模型下载缓存（llama.cpp 运行库与 Qwen GGUF，不进仓库）
+.cache-llm/

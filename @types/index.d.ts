@@ -188,6 +188,25 @@ declare global {
       directions: Record<string, TranslationEngineFileMap>;
     }
 
+    /** 本地大模型（Qwen3.5-4B GGUF）导入状态（设置 → 翻译） */
+    interface LlmModelStatus {
+      installed: boolean;
+      /** 模型展示名（导入文件名） */
+      name: string;
+      /** 模型文件字节数 */
+      bytes: number;
+      /** 导入时间（毫秒时间戳） */
+      importedAt: number;
+      /** 模型文件绝对路径；未安装时为空 */
+      path: string;
+    }
+
+    /** 本地大模型推理服务的本地地址与访问密钥 */
+    interface LlmServerInfo {
+      port: number;
+      apiKey: string;
+    }
+
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */
     interface LauncherHit {
       name: string;

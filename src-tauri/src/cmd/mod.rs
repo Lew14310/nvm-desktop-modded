@@ -2,8 +2,8 @@ pub type CmdResult<T = ()> = Result<T, String>;
 
 // Command modules
 pub mod app;
-pub mod browser_home;
 pub mod bookmark;
+pub mod browser_home;
 pub mod clipboard;
 pub mod configuration;
 pub mod data_dir;
@@ -12,6 +12,7 @@ pub mod group;
 pub mod jdk;
 pub mod launcher;
 pub mod launcher_icon;
+pub mod llm;
 pub mod memo;
 pub mod netlog;
 pub mod node;

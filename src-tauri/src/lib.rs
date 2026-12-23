@@ -290,6 +290,12 @@ pub fn run() {
             cmd::translation::translation_engine_status,
             cmd::translation::translation_engine_import,
             cmd::translation::translation_engine_remove,
+            // 本地大模型（Qwen3.5-4B 导入包）
+            cmd::llm::llm_model_status,
+            cmd::llm::llm_model_import,
+            cmd::llm::llm_model_remove,
+            cmd::llm::llm_server_start,
+            cmd::llm::llm_server_stop,
             // netlog
             cmd::netlog::netlog_port,
             cmd::netlog::netlog_projects,
@@ -354,6 +360,7 @@ pub fn run() {
                 // 关闭窗口（含缩到托盘）前先结束终端进程与主窗口的语言服务，避免后台残留
                 cmd::pty::kill_all();
                 cmd::web_ide::web_ide_lsp_stop_for_window("main");
+                cmd::llm::stop_server();
 
                 AsyncHandler::spawn(move || async move {
                     let closer = Config::settings()
@@ -377,6 +384,9 @@ pub fn run() {
             }
             _ => {}
         },
+        tauri::RunEvent::Exit => {
+            cmd::llm::stop_server();
+        }
         _ => {}
     });
 }

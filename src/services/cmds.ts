@@ -1413,3 +1413,38 @@ export function translationEngineImport(path: string) {
 export function translationEngineRemove() {
   return invoke<Nvmd.TranslationEngineStatus>('translation_engine_remove');
 }
+
+/**
+ * @description: 本地大模型（Qwen3.5-4B GGUF）当前状态
+ */
+export function llmModelStatus() {
+  return invoke<Nvmd.LlmModelStatus>('llm_model_status');
+}
+
+/**
+ * @description: 导入本地大模型（.zip 压缩包或 .gguf 单文件），替换旧模型
+ */
+export function llmModelImport(path: string) {
+  return invoke<Nvmd.LlmModelStatus>('llm_model_import', { path });
+}
+
+/**
+ * @description: 移除已导入的本地大模型
+ */
+export function llmModelRemove() {
+  return invoke<Nvmd.LlmModelStatus>('llm_model_remove');
+}
+
+/**
+ * @description: 启动本地大模型推理服务（已启动则复用），返回本地端口与访问密钥
+ */
+export function llmServerStart() {
+  return invoke<Nvmd.LlmServerInfo>('llm_server_start');
+}
+
+/**
+ * @description: 停止本地大模型推理服务，释放模型占用的内存
+ */
+export function llmServerStop() {
+  return invoke<null>('llm_server_stop');
+}

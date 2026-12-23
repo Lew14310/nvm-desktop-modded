@@ -32,6 +32,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
@@ -65,6 +68,7 @@ import {
 import { ImportDialog } from './import-dialog';
 import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
 import { BookmarkTranslator } from './translator';
+import { LocalAiPanel } from './ai-panel';
 
 /** 收藏区的两种浏览方式；默认文件夹，用户可以切回平铺 */
 type BookmarkView = 'folder' | 'flat';
@@ -129,6 +133,9 @@ export const Component: React.FC = () => {
   const [pendingRemove, setPendingRemove] = useState<Nvmd.Bookmark | null>(
     null,
   );
+  // 收藏夹弹窗：原来的书签网格整体挪进底部「收藏夹」弹窗里，页面主区让给本地 AI
+  const [favOpen, setFavOpen] = useState(false);
+  const [favFilter, setFavFilter] = useState('');
 
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -174,20 +181,20 @@ export const Component: React.FC = () => {
   useEffect(() => saveEngineId(engineId), [engineId]);
 
   const shown = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = favFilter.trim().toLowerCase();
     if (!keyword) return items;
     return items.filter((item) =>
       `${item.title} ${item.url}`.toLowerCase().includes(keyword),
     );
-  }, [items, query]);
+  }, [items, favFilter]);
 
   const pinned = useMemo(() => items.filter((item) => item.pinned), [items]);
 
   /**
    * 导入时记下的文件夹路径直接变成一张卡片，点开才展开里面的书签。
-   * 搜索时平铺结果——这时候用户要的是「哪条匹配」，不是再点一层目录。
+   * 筛选时平铺结果——这时候用户要的是「哪条匹配」，不是再点一层目录。
    */
-  const searching = Boolean(query.trim());
+  const searching = Boolean(favFilter.trim());
 
   const folders = useMemo(() => {
     const map = new Map<string, Nvmd.Bookmark[]>();
@@ -259,6 +266,11 @@ export const Component: React.FC = () => {
       'bookmarkId',
     );
   }, [shown]);
+
+  // 收藏夹弹窗关闭后清掉位置记录，下次打开不播放跨弹窗的 FLIP 位移
+  useEffect(() => {
+    if (!favOpen) gridRects.current.clear();
+  }, [favOpen]);
 
   useLayoutEffect(() => {
     dockRects.current = playFlip(
@@ -454,6 +466,27 @@ export const Component: React.FC = () => {
       if (engineId === id) setEngineId(next[0].id);
       return next;
     });
+  };
+
+  // 收藏夹弹窗里点开编辑 / 导入 / 删除确认 / 文件夹抽屉时，弹窗外点击不收起弹窗，
+  // 等内层弹窗关掉后继续在收藏夹里操作
+  const handleFavOpenChange = (next: boolean) => {
+    if (next) {
+      setFavOpen(true);
+      return;
+    }
+    if (
+      editorOpen ||
+      importOpen ||
+      engineOpen ||
+      pendingRemove ||
+      batchConfirm ||
+      activeFolder
+    ) {
+      return;
+    }
+    setFavOpen(false);
+    setFavFilter('');
   };
 
   // 文件夹卡片里点开的那一层也用同一套磁贴，行为完全一致
@@ -682,190 +715,9 @@ export const Component: React.FC = () => {
           <BookmarkTranslator />
         </div>
 
-        {/* 卡片本身就是滚动边界：标题行钉在上面，只有下面的磁贴网格滚动 */}
+        {/* 搜索框下方：翻译卡片之下整块让给本地 AI；原来的书签网格挪进底部「收藏夹」弹窗 */}
         <div className='flex min-h-0 flex-1 flex-col pt-2.5'>
-          <div
-            data-empty={!items.length}
-            className={cn(
-              'nvmd-bookmarks-panel flex min-h-0 flex-1 flex-col p-3',
-              !items.length && 'p-0',
-            )}
-          >
-            {loading ? (
-              <div className='flex h-32 items-center justify-center gap-2 text-xs text-muted-foreground'>
-                <LoaderCircle
-                  className='size-3.5 animate-spin motion-reduce:animate-none'
-                  aria-hidden='true'
-                />
-                {t('Bookmark-Loading')}
-              </div>
-            ) : !items.length ? (
-              <div className='mx-auto mt-4 flex max-w-sm flex-col items-center gap-4 rounded-2xl border border-dashed border-border/70 bg-card/40 px-6 py-10 text-center'>
-                <span className='grid size-12 place-items-center rounded-2xl bg-muted/70 text-muted-foreground'>
-                  <Star className='size-5' aria-hidden='true' />
-                </span>
-                <div className='space-y-1.5'>
-                  <p className='text-sm font-medium text-foreground'>
-                    {t('Bookmark-Empty')}
-                  </p>
-                  <p className='text-xs leading-5 text-muted-foreground'>
-                    {t('Bookmark-Empty-Hint')}
-                  </p>
-                </div>
-                <div className='flex items-center gap-2'>
-                  <Button
-                    onClick={() => {
-                      setEditing(null);
-                      setEditorOpen(true);
-                    }}
-                  >
-                    <Plus className='size-3.5' aria-hidden='true' />
-                    {t('Bookmark-Add')}
-                  </Button>
-                  <Button variant='outline' onClick={() => setImportOpen(true)}>
-                    <Download className='size-3.5' aria-hidden='true' />
-                    {t('Bookmark-Import')}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className='nvmd-bookmarks-toolbar'>
-                  <div className='flex min-w-0 items-center gap-1.5'>
-                    <span className='truncate text-xs font-semibold text-foreground'>
-                      {t('Bookmark-All')}
-                    </span>
-                    <span className='rounded-full bg-muted px-1.5 py-px text-[10px] leading-4 text-muted-foreground'>
-                      {items.length}
-                    </span>
-                  </div>
-                  <div className='flex shrink-0 items-center gap-0.5'>
-                    {/* 文件夹 / 平铺切换 */}
-                    <div className='mr-0.5 flex items-center gap-0.5 rounded-md bg-muted/50 p-0.5'>
-                      {(
-                        [
-                          ['folder', Folder, 'Bookmark-View-Folder'],
-                          ['flat', LayoutGrid, 'Bookmark-View-Flat'],
-                        ] as const
-                      ).map(([mode, Icon, label]) => (
-                        <button
-                          key={mode}
-                          type='button'
-                          title={t(label)}
-                          aria-label={t(label)}
-                          aria-pressed={view === mode}
-                          onClick={() => setView(mode)}
-                          className={cn(
-                            'grid size-5 cursor-pointer place-items-center rounded transition-colors',
-                            view === mode
-                              ? 'bg-background text-foreground shadow-xs'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          <Icon className='size-3' aria-hidden='true' />
-                        </button>
-                      ))}
-                    </div>
-                    {/* 导入浏览器收藏：挪到工具栏，紧挨批量删除左边；选择模式下不出现 */}
-                    {!selectMode && (
-                      <Button
-                        variant='ghost'
-                        size='xs'
-                        title={t('Bookmark-Import')}
-                        aria-label={t('Bookmark-Import')}
-                        onClick={() => setImportOpen(true)}
-                      >
-                        <Download className='size-3.5' aria-hidden='true' />
-                        {t('Bookmark-Import')}
-                      </Button>
-                    )}
-                    {selectMode ? (
-                      <>
-                        <Button
-                          variant='ghost'
-                          size='xs'
-                          onClick={() =>
-                            setSelected(new Set(shown.map((item) => item.id)))
-                          }
-                        >
-                          <Check className='size-3.5' aria-hidden='true' />
-                          {t('Bookmark-Select-All')}
-                        </Button>
-                        <Button
-                          variant='destructive'
-                          size='xs'
-                          disabled={!selected.size}
-                          onClick={() => setBatchConfirm(true)}
-                        >
-                          <Trash2 className='size-3.5' aria-hidden='true' />
-                          {t('Bookmark-Delete')}
-                          {selected.size ? ` (${selected.size})` : ''}
-                        </Button>
-                        <Button
-                          variant='ghost'
-                          size='xs'
-                          onClick={leaveSelectMode}
-                        >
-                          {t('Cancel')}
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant='ghost'
-                        size='xs'
-                        onClick={() => {
-                          setSelected(new Set());
-                          setSelectMode(true);
-                        }}
-                      >
-                        <Trash2 className='size-3.5' aria-hidden='true' />
-                        {t('Bookmark-Batch-Delete')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                <div
-                  ref={gridRef}
-                  className='nvmd-bookmarks-grid scrollbar-hidden -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1'
-                >
-                  {shown.length ? (
-                    <div className='grid grid-cols-[repeat(auto-fill,4.5rem)] gap-x-2.5 gap-y-4 pt-2'>
-                      {searching || view === 'flat' ? (
-                        <>
-                          {shown.map(renderTile)}
-                          {!searching && !selectMode && addTile}
-                        </>
-                      ) : (
-                        <>
-                          {folders.map(([folder, list]) => (
-                            <FolderCard
-                              key={folder}
-                              folder={folder}
-                              items={list}
-                              onOpen={() => setOpenFolder(folder)}
-                            />
-                          ))}
-                          {loose.map(renderTile)}
-                          {!selectMode && addTile}
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div className='flex flex-col items-center gap-2 py-14 text-center'>
-                      <Search
-                        className='size-5 text-muted-foreground/60'
-                        aria-hidden='true'
-                      />
-                      <span className='text-xs text-muted-foreground'>
-                        {t('Bookmark-No-Match')}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <LocalAiPanel />
         </div>
       </div>
 
@@ -890,8 +742,244 @@ export const Component: React.FC = () => {
         )}
       >
         <div className='flex items-center gap-1 px-3 sm:px-4'>
-          <div className='shrink-0'>
+          <div className='flex shrink-0 items-center gap-1'>
             <BookmarkCalendar />
+            {/* 收藏夹入口：和日历同款浮层，点开管理全部书签 */}
+            <Popover open={favOpen} onOpenChange={handleFavOpenChange}>
+              <PopoverTrigger
+                className='nvmd-fav-trigger'
+                title={t('Bookmark-Favorites')}
+                aria-label={t('Bookmark-Favorites')}
+              >
+                <Star className='nvmd-fav-trigger-icon' aria-hidden='true' />
+                <span className='nvmd-fav-trigger-text'>
+                  <strong>{t('Bookmark-Favorites')}</strong>
+                  <small>
+                    {t('Bookmark-Favorites-Count', { count: items.length })}
+                  </small>
+                </span>
+              </PopoverTrigger>
+              <PopoverContent
+                side='top'
+                align='start'
+                sideOffset={12}
+                collisionPadding={12}
+                className='nvmd-fav-popover w-[760px] max-w-[calc(100vw_-_24px)] gap-0 rounded-2xl p-4'
+              >
+                <div className='flex min-h-0 flex-col'>
+                  {loading ? (
+                    <div className='flex h-32 items-center justify-center gap-2 text-xs text-muted-foreground'>
+                      <LoaderCircle
+                        className='size-3.5 animate-spin motion-reduce:animate-none'
+                        aria-hidden='true'
+                      />
+                      {t('Bookmark-Loading')}
+                    </div>
+                  ) : !items.length ? (
+                    <div className='mx-auto my-2 flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-dashed border-border/70 bg-card/40 px-6 py-7 text-center'>
+                      <span className='grid size-10 place-items-center rounded-2xl bg-muted/70 text-muted-foreground'>
+                        <Star className='size-4' aria-hidden='true' />
+                      </span>
+                      <div className='space-y-1'>
+                        <p className='text-sm font-medium text-foreground'>
+                          {t('Bookmark-Empty')}
+                        </p>
+                        <p className='text-xs leading-5 text-muted-foreground'>
+                          {t('Bookmark-Empty-Hint')}
+                        </p>
+                      </div>
+                      <div className='flex items-center gap-2'>
+                        <Button
+                          size='sm'
+                          className='h-8 px-3 text-xs'
+                          onClick={() => {
+                            setEditing(null);
+                            setEditorOpen(true);
+                          }}
+                        >
+                          <Plus className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Add')}
+                        </Button>
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          className='h-8 px-3 text-xs'
+                          onClick={() => setImportOpen(true)}
+                        >
+                          <Download className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Import')}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className='nvmd-bookmarks-toolbar'>
+                        <div className='flex min-w-0 flex-1 items-center gap-1.5'>
+                          <span className='shrink-0 text-xs font-semibold text-foreground'>
+                            {t('Bookmark-All')}
+                          </span>
+                          <span className='shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] leading-4 text-muted-foreground'>
+                            {items.length}
+                          </span>
+                          <div className='relative ml-1 min-w-0 max-w-44 flex-1'>
+                            <span className='pointer-events-none absolute inset-y-0 left-2 flex items-center text-muted-foreground'>
+                              <Search className='size-3' aria-hidden='true' />
+                            </span>
+                            <Input
+                              value={favFilter}
+                              onChange={(event) =>
+                                setFavFilter(event.target.value)
+                              }
+                              placeholder={t('Bookmark-Filter-Placeholder')}
+                              aria-label={t('Bookmark-Filter-Placeholder')}
+                              className='h-7 pl-6 text-[11px]'
+                            />
+                          </div>
+                        </div>
+                        <div className='flex shrink-0 items-center gap-0.5'>
+                          {/* 文件夹 / 平铺切换 */}
+                          <div className='mr-0.5 flex items-center gap-0.5 rounded-md bg-muted/50 p-0.5'>
+                            {(
+                              [
+                                ['folder', Folder, 'Bookmark-View-Folder'],
+                                ['flat', LayoutGrid, 'Bookmark-View-Flat'],
+                              ] as const
+                            ).map(([mode, Icon, label]) => (
+                              <button
+                                key={mode}
+                                type='button'
+                                title={t(label)}
+                                aria-label={t(label)}
+                                aria-pressed={view === mode}
+                                onClick={() => setView(mode)}
+                                className={cn(
+                                  'grid size-5 cursor-pointer place-items-center rounded transition-colors',
+                                  view === mode
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground',
+                                )}
+                              >
+                                <Icon className='size-3' aria-hidden='true' />
+                              </button>
+                            ))}
+                          </div>
+                          {/* 导入浏览器收藏：紧挨批量删除左边；选择模式下不出现 */}
+                          {!selectMode && (
+                            <Button
+                              variant='ghost'
+                              size='xs'
+                              title={t('Bookmark-Import')}
+                              aria-label={t('Bookmark-Import')}
+                              onClick={() => setImportOpen(true)}
+                            >
+                              <Download
+                                className='size-3.5'
+                                aria-hidden='true'
+                              />
+                              {t('Bookmark-Import')}
+                            </Button>
+                          )}
+                          {selectMode ? (
+                            <>
+                              <Button
+                                variant='ghost'
+                                size='xs'
+                                onClick={() =>
+                                  setSelected(
+                                    new Set(shown.map((item) => item.id)),
+                                  )
+                                }
+                              >
+                                <Check
+                                  className='size-3.5'
+                                  aria-hidden='true'
+                                />
+                                {t('Bookmark-Select-All')}
+                              </Button>
+                              <Button
+                                variant='destructive'
+                                size='xs'
+                                disabled={!selected.size}
+                                onClick={() => setBatchConfirm(true)}
+                              >
+                                <Trash2
+                                  className='size-3.5'
+                                  aria-hidden='true'
+                                />
+                                {t('Bookmark-Delete')}
+                                {selected.size ? ` (${selected.size})` : ''}
+                              </Button>
+                              <Button
+                                variant='ghost'
+                                size='xs'
+                                onClick={leaveSelectMode}
+                              >
+                                {t('Cancel')}
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              variant='ghost'
+                              size='xs'
+                              onClick={() => {
+                                setSelected(new Set());
+                                setSelectMode(true);
+                              }}
+                            >
+                              <Trash2 className='size-3.5' aria-hidden='true' />
+                              {t('Bookmark-Batch-Delete')}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        ref={gridRef}
+                        className='nvmd-bookmarks-grid nvmd-fav-grid scrollbar-hidden -mx-1 overflow-y-auto overscroll-contain px-1'
+                      >
+                        {shown.length ? (
+                          <div className='grid grid-cols-[repeat(auto-fill,4.5rem)] gap-x-2.5 gap-y-4 pt-2'>
+                            {searching || view === 'flat' ? (
+                              <>
+                                {shown.map(renderTile)}
+                                {!searching && !selectMode && addTile}
+                              </>
+                            ) : (
+                              <>
+                                {folders.map(([folder, list]) => (
+                                  <FolderCard
+                                    key={folder}
+                                    folder={folder}
+                                    items={list}
+                                    onOpen={() => {
+                                      setFavOpen(false);
+                                      setFavFilter('');
+                                      setOpenFolder(folder);
+                                    }}
+                                  />
+                                ))}
+                                {loose.map(renderTile)}
+                                {!selectMode && addTile}
+                              </>
+                            )}
+                          </div>
+                        ) : (
+                          <div className='flex flex-col items-center gap-2 py-10 text-center'>
+                            <Search
+                              className='size-5 text-muted-foreground/60'
+                              aria-hidden='true'
+                            />
+                            <span className='text-xs text-muted-foreground'>
+                              {t('Bookmark-No-Match')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
           <div
             ref={dockRef}
