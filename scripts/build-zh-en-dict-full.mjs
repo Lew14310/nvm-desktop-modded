@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
  * 生成「完整双解离线词库」压缩包（.json.gz）：
- *   中 → 英：ECDICT 全量中文释义反查词条（叠加内置词典与编程术语，优先展示）
- *   英 → 中：ECDICT 全量英文单词 / 短语 / 例句词条
+ *   中 → 英：ECDICT 全量中文释义反查词条 + CC-CEDICT 汉英词典 + 现代技术 / 医疗术语表
+ *   英 → 中：ECDICT 全量英文单词 / 短语 / 例句词条 + CC-CEDICT 反向补全的现代词
  *
- * 数据来源：ECDICT（MIT，https://github.com/skywind3000/ECDICT）
+ * 数据来源：
+ *   - ECDICT（MIT，https://github.com/skywind3000/ECDICT）
+ *   - CC-CEDICT（CC BY-SA 3.0，https://www.mdbg.net/chinese/dictionary?page=cc-cedict）
  *
  * 用法：
  *   node scripts/build-zh-en-dict-full.mjs --csv /path/to/ecdict.csv
- *   node scripts/build-zh-en-dict-full.mjs --csv <path> --out dict-packs/zh-en-dict-full-v2.json.gz
+ *   node scripts/build-zh-en-dict-full.mjs --csv <path> --cedict <path> --out dict-packs/zh-en-dict-full-v3.json.gz
  *
  * 产物是独立压缩包，不进入安装包；用户在「设置 → 翻译」里导入后自动解压使用。
  * 加 --plain <path> 可同时输出未压缩 JSON（调试用）。
@@ -16,7 +18,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(here, '..');
@@ -26,13 +28,21 @@ const argValue = (name, fallback) => {
   const index = argv.indexOf(name);
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback;
 };
+const DICT_VERSION = 3;
 const csvPath = resolve(
-  argValue('--csv', process.env.ECDICT_CSV || '/tmp/ecdict.csv'),
+  argValue(
+    '--csv',
+    process.env.ECDICT_CSV ||
+      'C:/Users/Administrator/AppData/Local/Temp/ecdict.csv',
+  ),
+);
+const cedictPath = resolve(
+  argValue('--cedict', resolve(projectRoot, '.cache-dict/cedict.txt.gz')),
 );
 const outPath = resolve(
   argValue(
     '--out',
-    resolve(projectRoot, 'dict-packs/zh-en-dict-full-v2.json.gz'),
+    resolve(projectRoot, 'dict-packs/zh-en-dict-full-v3.json.gz'),
   ),
 );
 const plainPath = argValue('--plain', '');
@@ -40,6 +50,7 @@ const bundledPath = resolve(
   argValue('--bundled', resolve(projectRoot, 'public/zh-en-dict.json')),
 );
 const glossaryPath = resolve(here, 'zh-en-glossary.json');
+const modernGlossaryPath = resolve(here, 'zh-en-glossary-modern.json');
 
 /** 每个中文词条最多保留的英文候选数 */
 const MAX_CANDIDATES = 10;
@@ -274,16 +285,133 @@ for (const [term, ids] of Object.entries(bundled.z || {})) {
 
 // 自建编程术语表优先
 const glossary = JSON.parse(readFileSync(glossaryPath, 'utf8'));
-for (const [term, value] of Object.entries(glossary)) {
-  const list = (Array.isArray(value) ? value : [value])
-    .map((item) => String(item).trim())
-    .filter(Boolean);
-  const ids = list.map((raw) => {
-    const existing = wordIndex.get(raw.toLowerCase());
-    if (existing !== undefined) return existing;
-    return ensureWord(raw, '', `[计] ${term}`);
-  });
-  prependZh(term, ids);
+function applyGlossary(map) {
+  for (const [term, value] of Object.entries(map || {})) {
+    const list = (Array.isArray(value) ? value : [value])
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+    const ids = list.map((raw) => {
+      const existing = wordIndex.get(raw.toLowerCase());
+      if (existing !== undefined) return existing;
+      return ensureWord(raw, '', `[计] ${term}`);
+    });
+    prependZh(term, ids);
+  }
+}
+applyGlossary(glossary);
+
+// CC-CEDICT 汉英词典：权威中文词条与英文释义（优先于 ECDICT 反查）
+function cleanCedictGloss(raw) {
+  let text = raw.trim();
+  if (!text) return '';
+  if (
+    /^(?:CL:|surname |variant of|old variant|see |see also|also |erhua variant|used in|Taiwan pr\.|Japanese variant|Korean variant|lit\.|fig\.|onom\.|mw[.:])/i.test(
+      text,
+    )
+  ) {
+    return '';
+  }
+  // 去掉括号注释（含繁体 / 说明文字），保留主体英文
+  text = text
+    .replace(/（[^）]*）|\([^)]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // "A or B" 取首个（如 "Weixin or WeChat"）
+  const orIndex = text.indexOf(' or ');
+  if (orIndex > 0 && !/\bmore or less\b/i.test(text)) {
+    const head = text.slice(0, orIndex).trim();
+    if (/^[A-Za-z][A-Za-z' -]*$/.test(head)) text = head;
+  }
+  text = text.replace(/^to\s+/i, '').replace(/^to\s+/i, '');
+  text = text.replace(/[.;,]+$/g, '').trim();
+  if (!text || text.length > 42) return '';
+  if (text.split(' ').length > 5) return '';
+  if (!/^[A-Za-z][A-Za-z0-9' .&/-]*$/.test(text)) return '';
+  return text;
+}
+
+let cedictEntries = 0;
+let cedictAddedWords = 0;
+try {
+  const file = readFileSync(cedictPath);
+  const isGzip = file[0] === 0x1f && file[1] === 0x8b;
+  const text = (isGzip ? gunzipSync(file) : file).toString('utf8');
+  const createdTerms = new Map();
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^(\S+) (\S+) \[([^\]]*)\] \/(.+)\/\s*$/);
+    if (!match) continue;
+    const [, trad, simp, , defsRaw] = match;
+    const terms = [simp];
+    if (trad !== simp) terms.push(trad);
+    if (!simp || simp.length > MAX_ZH_TERM_LENGTH) continue;
+    const ids = [];
+    for (const def of defsRaw.split('/')) {
+      const gloss = cleanCedictGloss(def);
+      if (!gloss) continue;
+      let idx = wordIndex.get(gloss.toLowerCase());
+      if (idx === undefined) {
+        idx = ensureWord(gloss, '', simp);
+        if (idx < 0) continue;
+        const list = createdTerms.get(idx);
+        if (list) {
+          if (!list.includes(simp)) list.push(simp);
+        } else {
+          createdTerms.set(idx, [simp]);
+        }
+        cedictAddedWords += 1;
+      }
+      if (!ids.includes(idx)) ids.push(idx);
+      if (ids.length >= 6) break;
+    }
+    if (!ids.length) continue;
+    cedictEntries += 1;
+    for (const term of terms) {
+      if (!/^[\u3400-\u9fff]+$/.test(term)) continue;
+      prependZh(term, ids);
+    }
+  }
+  // 新补的英文词（如 blockchain / outpatient）：用中文词条充当它的中文释义
+  for (const [index, list] of createdTerms) {
+    words[index][2] = list.slice(0, 3).join('；');
+  }
+  console.log(
+    `CC-CEDICT：${cedictEntries} 条词目，新增英文词 ${cedictAddedWords} 个`,
+  );
+} catch (err) {
+  console.warn(`未读到 CC-CEDICT（${cedictPath}），跳过：${err.message}`);
+}
+
+// 现代技术 / 医疗项目术语表：优先级最高（覆盖 ECDICT 与 CC-CEDICT）
+function applyEnglishGlossary(map) {
+  for (const [word, zh] of Object.entries(map || {})) {
+    const cleanWord = String(word).trim();
+    const cleanZh = String(zh || '').trim();
+    if (!cleanWord || !cleanZh) continue;
+    const existing = wordIndex.get(cleanWord.toLowerCase());
+    if (existing === undefined) {
+      ensureWord(cleanWord, '', cleanZh);
+      continue;
+    }
+    const current = words[existing][2];
+    if (!current.includes(cleanZh)) {
+      words[existing][2] = current ? `${current}\\n${cleanZh}` : cleanZh;
+    }
+  }
+}
+try {
+  const modern = JSON.parse(readFileSync(modernGlossaryPath, 'utf8'));
+  const { __en: englishTerms, ...zhTerms } = modern;
+  applyGlossary(zhTerms);
+  applyEnglishGlossary(englishTerms);
+  console.log(
+    `现代术语表：中文 ${Object.keys(zhTerms).length} 条，英文 ${Object.keys(englishTerms || {}).length} 条`,
+  );
+} catch (err) {
+  console.warn(
+    `未读到现代术语表（${modernGlossaryPath}），跳过：${err.message}`,
+  );
 }
 
 const zh = {};
@@ -292,12 +420,12 @@ for (const [term, ids] of finalZh) {
 }
 
 const meta = {
-  version: 2,
+  version: DICT_VERSION,
   words: words.length,
   terms: Object.keys(zh).length,
   builtAt: new Date().toISOString(),
 };
-const json = JSON.stringify({ v: 2, meta, w: words, z: zh });
+const json = JSON.stringify({ v: DICT_VERSION, meta, w: words, z: zh });
 
 if (plainPath) {
   const target = resolve(plainPath);

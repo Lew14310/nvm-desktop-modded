@@ -1743,7 +1743,7 @@
   "Translation-Pack-Import": "导入词典压缩包",
   "Translation-Pack-Reimport": "重新导入压缩包",
   "Translation-Pack-Remove": "移除完整词库",
-  "Translation-Pack-File-Hint": "请选择完整词库压缩包（如 zh-en-dict-full-v2.json.gz，约 22MB）。导入后会自动解压到数据目录，只保留一份解压文件。",
+  "Translation-Pack-File-Hint": "请选择完整词库压缩包（如 zh-en-dict-full-v3.json.gz，约 24MB）。导入后会自动解压到数据目录，只保留一份解压文件。",
   "Translation-Pack-File-Type": "翻译词库压缩包",
   "Translation-Pack-Imported": "完整词库已导入并启用",
   "Translation-Pack-Import-Failed": "导入词库失败",

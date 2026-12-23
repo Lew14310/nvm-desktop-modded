@@ -1743,7 +1743,7 @@
   "Translation-Pack-Import": "Importuj archiwum słownika",
   "Translation-Pack-Reimport": "Importuj ponownie archiwum",
   "Translation-Pack-Remove": "Usuń pełny słownik",
-  "Translation-Pack-File-Hint": "Wybierz archiwum pełnego słownika (np. zh-en-dict-full-v2.json.gz, około 22 MB). Zostanie automatycznie rozpakowane do katalogu danych jako jeden plik.",
+  "Translation-Pack-File-Hint": "Wybierz archiwum pełnego słownika (np. zh-en-dict-full-v3.json.gz, około 24 MB). Zostanie automatycznie rozpakowane do katalogu danych jako jeden plik.",
   "Translation-Pack-File-Type": "Archiwum słownika tłumaczeniowego",
   "Translation-Pack-Imported": "Pełny słownik zaimportowany i włączony",
   "Translation-Pack-Import-Failed": "Nie udało się zaimportować słownika",

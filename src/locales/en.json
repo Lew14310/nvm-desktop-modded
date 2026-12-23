@@ -1743,7 +1743,7 @@
   "Translation-Pack-Import": "Import dictionary archive",
   "Translation-Pack-Reimport": "Re-import archive",
   "Translation-Pack-Remove": "Remove full dictionary",
-  "Translation-Pack-File-Hint": "Choose the full dictionary archive (e.g. zh-en-dict-full-v2.json.gz, about 22 MB). It is extracted to the data directory automatically, keeping a single extracted file.",
+  "Translation-Pack-File-Hint": "Choose the full dictionary archive (e.g. zh-en-dict-full-v3.json.gz, about 24 MB). It is extracted to the data directory automatically, keeping a single extracted file.",
   "Translation-Pack-File-Type": "Translation dictionary archive",
   "Translation-Pack-Imported": "Full dictionary imported and enabled",
   "Translation-Pack-Import-Failed": "Failed to import dictionary",
