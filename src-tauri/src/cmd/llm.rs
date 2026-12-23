@@ -465,7 +465,7 @@ fn start_server_sync(app: &tauri::AppHandle) -> Result<LlmServerInfo, String> {
         if let Ok(response) = client.get(&health).send()
             && response.status().is_success()
         {
-            server_slot().replace(RunningServer {
+            *server_slot().lock() = Some(RunningServer {
                 child,
                 port,
                 api_key: api_key.clone(),
