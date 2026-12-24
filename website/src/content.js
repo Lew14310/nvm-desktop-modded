@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.9';
+export const VERSION = 'v4.1.0';
 
 export const copy = {
   zh: {
@@ -135,6 +135,24 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.1.0',
+          date: '2026-12-24',
+          summary:
+            '「交给我吧」回答改用 Markdown 渲染并自动滚到底部，翻译卡片入场更顺滑，收藏夹底栏更轻巧。',
+          groups: [
+            {
+              tag: '优化',
+              items: [
+                '划词翻译卡片入场动画升级：模糊放大后回弹落定，遵循系统「减少动画」设置',
+                '「交给我吧」AI 回答与多轮历史按 Markdown 渲染：标题、列表、加粗与带语言标签和复制按钮的代码块，流式输出时同样实时高亮',
+                '「交给我吧」对话区自动跟随到底部：发出追问、流式输出与报错都会滚到最新内容，不再停在最上方',
+                '去掉「交给我吧」面板底部提示条，界面更干净',
+                '收藏夹底部栏整体压扁为单行薄玻璃条：日历日期与收藏夹入口改为单行 30px，书签入口改为 28px 扁平胶囊，去掉描边、阴影与上浮动效，总高由约 70px 降到约 40px',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.9',
           date: '2026-12-24',
@@ -1235,6 +1253,24 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.1.0',
+          date: '2026-12-24',
+          summary:
+            '"Leave it to me" answers now render as Markdown and auto-scroll to the bottom, the translation card has a smoother entrance, and the bookmark dock is lighter.',
+          groups: [
+            {
+              tag: 'Improved',
+              items: [
+                'The selection translation card has a smoother entrance animation: blur and scale, then settle with a spring (respects reduced-motion settings)',
+                '"Leave it to me" AI answers and multi-turn history now render as Markdown: headings, lists, bold text and code blocks with language labels and copy buttons, live-highlighted while streaming',
+                'The "leave it to me" conversation area now auto-scrolls to the bottom on follow-ups, streaming output and errors instead of staying at the top',
+                'Removed the hint bar at the bottom of the "leave it to me" panel for a cleaner look',
+                'The bookmarks bottom dock is flattened into a slim single-row glass bar: date and favorites entries are single-row 30px, bookmark entries are flat 28px pills without outlines, shadows or hover lift — overall height drops from about 70px to about 40px',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.9',
           date: '2026-12-24',
