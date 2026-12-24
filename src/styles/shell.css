@@ -4481,7 +4481,10 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 .nvmd-ai .ant-prompts .ant-prompts-item {
+  display: flex;
   height: 26px;
+  align-items: center;
+  justify-content: center;
   padding: 0 10px;
   border: 1px solid color-mix(in oklab, var(--line-2) 62%, transparent);
   border-radius: 999px;
@@ -5182,7 +5185,70 @@ html[data-theme='dark'] .nvmd-selpop {
   padding: 8px 10px;
 }
 
-/* ---------- Sender 底部栏：深度思考开关 ---------- */
+/* ---------- 附件 chips：Sender header ---------- */
+.nvmd-ai-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px 0;
+}
+
+.nvmd-ai-attach-chip {
+  display: inline-flex;
+  max-width: 100%;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 7px;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 28%, transparent);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--nv-accent-soft) 58%, var(--card));
+  color: var(--ink-2);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.nvmd-ai-attach-chip svg {
+  flex: none;
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-attach-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ai-attach-remove {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ai-attach-remove:hover {
+  background: color-mix(in oklab, var(--nv-accent) 18%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-attach-error {
+  color: var(--nv-accent);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* ---------- Sender 底部栏：文件识别入口 ---------- */
 .nvmd-ai .ant-sender .ant-sender-footer {
   padding: 0 12px 8px;
 }
@@ -5195,7 +5261,17 @@ html[data-theme='dark'] .nvmd-selpop {
   gap: 8px;
 }
 
-.nvmd-ai-think-toggle {
+.nvmd-ai-sender-foot-left {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.nvmd-ai-file-input {
+  display: none;
+}
+
+.nvmd-ai-attach-btn {
   display: inline-flex;
   height: 22px;
   flex: none;
@@ -5215,21 +5291,15 @@ html[data-theme='dark'] .nvmd-selpop {
     color 0.14s ease;
 }
 
-.nvmd-ai-think-toggle:hover {
-  border-color: var(--line);
-  background: color-mix(in oklab, var(--card) 55%, transparent);
-  color: var(--ink);
-}
-
-.nvmd-ai-think-toggle.is-on {
+.nvmd-ai-attach-btn:hover:not(:disabled) {
   border-color: color-mix(in oklab, var(--nv-accent) 34%, transparent);
-  background: color-mix(in oklab, var(--nv-accent-soft) 66%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 62%, transparent);
   color: var(--nv-accent);
 }
 
-.nvmd-ai-think-state {
-  padding-left: 1px;
-  font-weight: 600;
+.nvmd-ai-attach-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .nvmd-ai-sender-hint {

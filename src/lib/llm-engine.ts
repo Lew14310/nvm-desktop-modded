@@ -17,6 +17,7 @@ export type LlmChatMessage = {
 /** 系统提示词尽量短：本地 CPU 上 prompt 处理也要时间，同时压短回答避免等太久 */
 const SYSTEM_PROMPT =
   '你是 nvm-desktop 的本地 AI 助手，擅长前端/后端代码报错、API 用法与参数查询。' +
+  '用户可能附带【文件：…】的代码或文本，请结合文件内容分析。' +
   '直接给结论和可执行步骤，简短列点，一般不超过 100 字、最多 150 字，代码只给最小关键片段；' +
   '中文提问用中文回答，英文提问用英文回答；不确定就直说。';
 
@@ -25,7 +26,8 @@ const SYSTEM_PROMPT =
  * 历史只带最近几轮且截断（最新提问保留更多原文），否则每轮预填充就要几十秒
  */
 const MAX_HISTORY = 4;
-const MAX_LATEST_CHARS = 1200;
+/** 最新提问可能附带代码/文本文件，放宽上限避免文件内容被截断 */
+const MAX_LATEST_CHARS = 8000;
 const MAX_HISTORY_CHARS = 300;
 const MAX_OUTPUT_TOKENS = 256;
 

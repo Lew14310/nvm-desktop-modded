@@ -29,15 +29,17 @@ import {
 } from '@ant-design/x-sdk';
 import type { MenuProps } from 'antd';
 import {
-  Brain,
   Check,
   Copy,
   Eraser,
+  FileText,
   LoaderCircle,
   MessageSquare,
+  Paperclip,
   Plus,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   forwardRef,
@@ -74,12 +76,73 @@ const EXAMPLE_KEYS = [
 
 /** 对话记录 / 深度思考偏好持久化（只存本机） */
 const STORAGE_KEY = 'nvmd-llm-conversations-v1';
-const DEEP_THINK_KEY = 'nvmd-llm-deep-think';
 const MAX_CONVERSATIONS = 40;
 const MAX_MESSAGES_PER_CONVERSATION = 80;
 const MAX_TITLE_CHARS = 26;
-/** 开启深度思考时给思考过程留足 token，否则答案会被截断 */
-const MAX_THINK_TOKENS = 768;
+
+/** 文件识别：纯文本模型只接受可读取的文本/代码文件，限制体积避免撑爆本地 CPU 预填充 */
+const MAX_ATTACH_FILES = 5;
+const MAX_ATTACH_BYTES = 256 * 1024;
+const MAX_ATTACH_TOTAL_CHARS = 6000;
+const MAX_ATTACH_FILE_CHARS = 6000;
+const TEXT_EXTENSIONS =
+  '.c,.cc,.cpp,.cs,.css,.go,.h,.htm,.html,.java,.js,.json,.jsonc,.jsx,.less,.log,.lua,.md,.py,.rb,.rs,.sass,.scss,.sh,.sql,.svg,.toml,.ts,.tsx,.txt,.vue,.xml,.yaml,.yml';
+const TEXT_EXT_RE = new RegExp(
+  `\\.(${TEXT_EXTENSIONS.slice(1).split(',').join('|')})$`,
+  'i',
+);
+
+type AttachedFile = {
+  name: string;
+  size: number;
+  content: string;
+};
+
+/** 读取用户选择的文件为文本；二进制 / 超限文件跳过并返回提示 */
+async function readAttachments(
+  files: FileList | File[],
+): Promise<{ accepted: AttachedFile[]; rejected: string[] }> {
+  const accepted: AttachedFile[] = [];
+  const rejected: string[] = [];
+  let totalChars = 0;
+  for (const file of Array.from(files).slice(0, MAX_ATTACH_FILES)) {
+    if (
+      file.size > MAX_ATTACH_BYTES ||
+      (file.name && !TEXT_EXT_RE.test(file.name))
+    ) {
+      rejected.push(file.name);
+      continue;
+    }
+    try {
+      const raw = await file.text();
+      if (raw.includes('\0')) {
+        rejected.push(file.name);
+        continue;
+      }
+      const remaining = Math.min(
+        MAX_ATTACH_FILE_CHARS,
+        MAX_ATTACH_TOTAL_CHARS - totalChars,
+      );
+      if (remaining <= 0) {
+        rejected.push(file.name);
+        continue;
+      }
+      const content = raw.slice(0, remaining);
+      totalChars += content.length;
+      accepted.push({ name: file.name, size: file.size, content });
+    } catch {
+      rejected.push(file.name);
+    }
+  }
+  return { accepted, rejected };
+}
+
+/** 把附件格式化为可直接送进本地模型的上下文片段 */
+function formatAttachments(files: AttachedFile[]): string {
+  return files
+    .map((file) => `【文件：${file.name}】\n\`\`\`\n${file.content}\n\`\`\``)
+    .join('\n\n');
+}
 
 type LlmOutput = Partial<Record<SSEFields, unknown>>;
 type LocalLlmMessage = XModelMessage & { reasoning?: string };
@@ -483,29 +546,23 @@ export type AiChatSessionHandle = {
 type AiChatSessionProps = {
   conversationId: string;
   initialMessages: StoredLlmMessage[];
-  deepThink: boolean;
-  onDeepThinkChange: (next: boolean) => void;
   onPersist: (id: string, messages: StoredLlmMessage[]) => void;
   onBusyChange: (busy: boolean) => void;
 };
 
 const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
   function AiChatSession(
-    {
-      conversationId,
-      initialMessages,
-      deepThink,
-      onDeepThinkChange,
-      onPersist,
-      onBusyChange,
-    },
+    { conversationId, initialMessages, onPersist, onBusyChange },
     ref,
   ) {
     const { t } = useTranslation();
     const { copyValue } = useCopyToClipboard();
     const [input, setInput] = useState('');
+    const [attachments, setAttachments] = useState<AttachedFile[]>([]);
+    const [attachError, setAttachError] = useState('');
     const [errorText, setErrorText] = useState('');
     const [copiedId, setCopiedId] = useState<string | number | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const aliveRef = useRef(true);
     const abortRef = useRef<() => void>(() => {});
     const busyRef = useRef(false);
@@ -610,20 +667,34 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       abort();
     };
 
+    const handleFiles = async (files: FileList | File[] | null) => {
+      if (!files || !files.length) return;
+      const { accepted, rejected } = await readAttachments(files);
+      if (!aliveRef.current) return;
+      if (accepted.length) {
+        setAttachments((prev) =>
+          [...prev, ...accepted].slice(0, MAX_ATTACH_FILES),
+        );
+        setAttachError('');
+      }
+      if (rejected.length) {
+        setAttachError(t('Llm-Attach-Rejected', { count: rejected.length }));
+      }
+    };
+
     const send = (raw?: string) => {
       const text = (raw ?? input).trim();
-      if (!text || busyRef.current) return;
+      if ((!text && !attachments.length) || busyRef.current) return;
+      const parts: string[] = [];
+      if (attachments.length) parts.push(formatAttachments(attachments));
+      if (text) parts.push(text);
       setInput('');
+      setAttachments([]);
+      setAttachError('');
       setErrorText('');
       busyRef.current = true;
       onRequest({
-        messages: [{ role: 'user', content: text }],
-        ...(deepThink
-          ? {
-              max_tokens: MAX_THINK_TOKENS,
-              chat_template_kwargs: { enable_thinking: true },
-            }
-          : {}),
+        messages: [{ role: 'user', content: parts.join('\n\n') }],
       });
     };
 
@@ -754,7 +825,20 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     );
 
     return (
-      <div className='nvmd-ai-chat flex min-h-0 min-w-0 flex-1 flex-col'>
+      <div
+        className='nvmd-ai-chat flex min-h-0 min-w-0 flex-1 flex-col'
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes('Files')) {
+            event.preventDefault();
+          }
+        }}
+        onDrop={(event) => {
+          if (event.dataTransfer.files.length) {
+            event.preventDefault();
+            void handleFiles(event.dataTransfer.files);
+          }
+        }}
+      >
         {!parsedMessages.length ? (
           <div className='nvmd-ai-empty flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center'>
             <Welcome
@@ -795,23 +879,63 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
           submitType='enter'
           autoSize={{ minRows: 1, maxRows: 5 }}
           placeholder={t('Llm-Input-Placeholder')}
+          header={
+            attachments.length || attachError ? (
+              <div className='nvmd-ai-attachments'>
+                {attachments.map((file, index) => (
+                  <span
+                    key={`${file.name}-${index}`}
+                    className='nvmd-ai-attach-chip'
+                    title={file.name}
+                  >
+                    <FileText className='size-3' aria-hidden='true' />
+                    <span className='nvmd-ai-attach-name'>{file.name}</span>
+                    <button
+                      type='button'
+                      className='nvmd-ai-attach-remove'
+                      title={t('Llm-Attach-Remove')}
+                      aria-label={t('Llm-Attach-Remove')}
+                      onClick={() =>
+                        setAttachments((prev) =>
+                          prev.filter((_, i) => i !== index),
+                        )
+                      }
+                    >
+                      <X className='size-3' aria-hidden='true' />
+                    </button>
+                  </span>
+                ))}
+                {attachError ? (
+                  <span className='nvmd-ai-attach-error'>{attachError}</span>
+                ) : null}
+              </div>
+            ) : null
+          }
           footer={
             <div className='nvmd-ai-sender-foot'>
-              <button
-                type='button'
-                className={`nvmd-ai-think-toggle${deepThink ? ' is-on' : ''}`}
-                aria-pressed={deepThink}
-                title={t('Llm-DeepThink-Hint')}
-                onClick={() => onDeepThinkChange(!deepThink)}
-              >
-                <Brain className='size-3.5' aria-hidden='true' />
-                <span>{t('Llm-DeepThink')}</span>
-                {deepThink ? (
-                  <span className='nvmd-ai-think-state'>
-                    {t('Llm-DeepThink-On')}
-                  </span>
-                ) : null}
-              </button>
+              <div className='nvmd-ai-sender-foot-left'>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  className='nvmd-ai-file-input'
+                  multiple
+                  accept={TEXT_EXTENSIONS}
+                  onChange={(event) => {
+                    void handleFiles(event.currentTarget.files);
+                    event.currentTarget.value = '';
+                  }}
+                />
+                <button
+                  type='button'
+                  className='nvmd-ai-attach-btn'
+                  title={t('Llm-Attach-Hint')}
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Paperclip className='size-3.5' aria-hidden='true' />
+                  <span>{t('Llm-Attach')}</span>
+                </button>
+              </div>
               <span className='nvmd-ai-sender-hint'>
                 {t('Llm-Sender-Hint')}
               </span>
@@ -838,14 +962,6 @@ export const LocalAiPanel: FC = () => {
   const [status, setStatus] = useState<Nvmd.LlmModelStatus | null>(null);
   const [store, setStore] = useState<ConversationStore>(loadConversationStore);
   const [busy, setBusy] = useState(false);
-  const [deepThink, setDeepThink] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem(DEEP_THINK_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   const aliveRef = useRef(true);
   const sessionRef = useRef<AiChatSessionHandle>(null);
 
@@ -897,14 +1013,6 @@ export const LocalAiPanel: FC = () => {
       // 存储不可用 / 写满时忽略，不影响本次会话
     }
   }, [store]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(DEEP_THINK_KEY, deepThink ? '1' : '0');
-    } catch {
-      // 忽略存储异常
-    }
-  }, [deepThink]);
 
   const persistMessages = useCallback(
     (id: string, messages: StoredLlmMessage[]) => {
@@ -1101,8 +1209,6 @@ export const LocalAiPanel: FC = () => {
               ref={sessionRef}
               conversationId={activeConversation.id}
               initialMessages={activeConversation.messages}
-              deepThink={deepThink}
-              onDeepThinkChange={setDeepThink}
               onPersist={persistMessages}
               onBusyChange={setBusy}
             />
