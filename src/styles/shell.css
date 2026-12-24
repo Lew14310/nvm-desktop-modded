@@ -5308,6 +5308,86 @@ html[data-theme='dark'] .nvmd-selpop {
   white-space: nowrap;
 }
 
+/* ---------- 用户气泡里的文件卡片 ---------- */
+.nvmd-ai-user-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nvmd-ai-user-text {
+  white-space: pre-wrap;
+}
+
+.nvmd-ai-file-card {
+  width: 100%;
+  max-width: 260px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 22%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+}
+
+.nvmd-ai-file-card-head {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-ai-file-card-head:hover {
+  background: color-mix(in oklab, var(--nv-accent-soft) 45%, transparent);
+}
+
+.nvmd-ai-file-card-head > svg:first-child {
+  flex: none;
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-file-card-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ai-file-card-arrow {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 0.16s ease;
+}
+
+.nvmd-ai-file-card.is-open .nvmd-ai-file-card-arrow {
+  transform: rotate(180deg);
+}
+
+.nvmd-ai-file-card-body {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-top: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+  background: color-mix(in oklab, var(--muted) 35%, var(--card));
+  color: var(--ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 760px) {
   .nvmd-ai-side {
     width: 138px;

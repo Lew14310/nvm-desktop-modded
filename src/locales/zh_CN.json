@@ -1839,6 +1839,8 @@
   "Llm-Attach-Hint": "选择文本或代码文件（最多 5 个，单个 ≤256KB），也可直接拖入对话区",
   "Llm-Attach-Remove": "移除附件",
   "Llm-Attach-Rejected": "有 {{count}} 个文件无法读取，仅支持文本/代码文件且单个 ≤256KB",
+  "Llm-File-Expand": "展开内容",
+  "Llm-File-Collapse": "收起内容",
   "Llm-Thinking-Process": "正在思考…",
   "Llm-Thought-Process": "思考过程",
   "Llm-Sender-Hint": "Enter 发送 · Shift+Enter 换行",

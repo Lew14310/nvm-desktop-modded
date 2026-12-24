@@ -1839,6 +1839,8 @@
   "Llm-Attach-Hint": "Pick text or code files (up to 5, ≤256KB each), or drop them into the chat",
   "Llm-Attach-Remove": "Remove attachment",
   "Llm-Attach-Rejected": "{{count}} file(s) could not be read; only text/code files ≤256KB are supported",
+  "Llm-File-Expand": "Show content",
+  "Llm-File-Collapse": "Hide content",
   "Llm-Thinking-Process": "Thinking…",
   "Llm-Thought-Process": "Thinking process",
   "Llm-Sender-Hint": "Enter to send · Shift+Enter for a new line",

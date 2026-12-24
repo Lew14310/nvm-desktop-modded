@@ -30,6 +30,7 @@ import {
 import type { MenuProps } from 'antd';
 import {
   Check,
+  ChevronDown,
   Copy,
   Eraser,
   FileText,
@@ -137,11 +138,83 @@ async function readAttachments(
   return { accepted, rejected };
 }
 
-/** 把附件格式化为可直接送进本地模型的上下文片段 */
+/**
+ * 把附件格式化为可直接送进本地模型的上下文片段。
+ * 用长度前缀而非代码围栏，避免文件内容自身含 ``` 时把展示层解析截断。
+ */
 function formatAttachments(files: AttachedFile[]): string {
   return files
-    .map((file) => `【文件：${file.name}】\n\`\`\`\n${file.content}\n\`\`\``)
+    .map(
+      (file) =>
+        `【文件：${file.name}|${file.content.length}】\n${file.content}`,
+    )
     .join('\n\n');
+}
+
+type DisplayFile = { name: string; content: string };
+
+/** 从用户消息 content 开头顺序拆出附件块，供气泡以文件卡片展示、正文只留用户输入 */
+function splitUserContent(content: string): {
+  files: DisplayFile[];
+  text: string;
+} {
+  const files: DisplayFile[] = [];
+  const head = /^【文件：([^】|\n]+)\|(\d+)】\n/;
+  let pos = 0;
+  while (pos < content.length) {
+    const match = head.exec(content.slice(pos));
+    if (!match) break;
+    const len = Number(match[2]);
+    const bodyStart = pos + match[0].length;
+    if (!Number.isFinite(len) || len < 0 || bodyStart + len > content.length) {
+      break;
+    }
+    files.push({
+      name: match[1],
+      content: content.slice(bodyStart, bodyStart + len),
+    });
+    pos = bodyStart + len;
+    if (content.startsWith('\n\n', pos)) pos += 2;
+    else break;
+  }
+  if (files.length) return { files, text: content.slice(pos).trim() };
+
+  // 兼容历史围栏格式「【文件：name】\n```\n…\n```」
+  const legacy = content.replace(
+    /【文件：([^】\n]+)】\n```\n([\s\S]*?)\n```/g,
+    (_, name: string, body: string) => {
+      files.push({ name, content: body });
+      return '';
+    },
+  );
+  return { files, text: legacy.trim() };
+}
+
+/** 用户气泡里的文件卡片：默认折叠，点击展开查看内容 */
+function UserFileCard({ file }: { file: DisplayFile }) {
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation();
+  return (
+    <div className={`nvmd-ai-file-card${open ? ' is-open' : ''}`}>
+      <button
+        type='button'
+        className='nvmd-ai-file-card-head'
+        aria-expanded={open}
+        title={open ? t('Llm-File-Collapse') : t('Llm-File-Expand')}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <FileText className='size-4' aria-hidden='true' />
+        <span className='nvmd-ai-file-card-name'>{file.name}</span>
+        <ChevronDown
+          className='size-3.5 nvmd-ai-file-card-arrow'
+          aria-hidden='true'
+        />
+      </button>
+      {open ? (
+        <pre className='nvmd-ai-file-card-body'>{file.content}</pre>
+      ) : null}
+    </div>
+  );
 }
 
 type LlmOutput = Partial<Record<SSEFields, unknown>>;
@@ -488,10 +561,12 @@ function deriveConversationTitle(messages: StoredLlmMessage[]): string {
     (message) => message.role === 'user' && message.content.trim(),
   );
   if (!first) return '';
-  const text = first.content.replace(/\s+/g, ' ').trim();
-  return text.length > MAX_TITLE_CHARS
-    ? `${text.slice(0, MAX_TITLE_CHARS)}…`
-    : text;
+  const { files, text } = splitUserContent(first.content);
+  const raw = text || files[0]?.name || '';
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  return clean.length > MAX_TITLE_CHARS
+    ? `${clean.slice(0, MAX_TITLE_CHARS)}…`
+    : clean;
 }
 
 function sameStoredMessages(
@@ -760,7 +835,22 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
           streaming:
             !isUser && messageStatus === 'updating' && Boolean(content),
         };
-        if (!isUser) {
+        if (isUser) {
+          const { files, text } = splitUserContent(content);
+          if (files.length) {
+            item.content = text;
+            item.contentRender = () => (
+              <div className='nvmd-ai-user-body'>
+                {files.map((file, index) => (
+                  <UserFileCard key={`${file.name}-${index}`} file={file} />
+                ))}
+                {text ? (
+                  <span className='nvmd-ai-user-text'>{text}</span>
+                ) : null}
+              </div>
+            );
+          }
+        } else {
           const thinking = messageStatus === 'updating' && !content;
           item.contentRender = () => (
             <>
