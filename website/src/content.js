@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.7';
+export const VERSION = 'v4.0.8';
 
 export const copy = {
   zh: {
@@ -135,6 +135,23 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.8',
+          date: '2026-12-24',
+          summary:
+            '修复浏览器预览与桌面端本地 AI 技能（含开关状态）与对话记录不同步的问题。',
+          groups: [
+            {
+              tag: '修复',
+              items: [
+                '浏览器预览与桌面端本地 AI 的技能列表（含开启 / 关闭状态）和对话记录双向实时同步',
+                '浏览器端在桌面端就绪前的写入（导入技能、切换开关、聊天）不再被丢弃，就绪后自动补发',
+                '桌面端首次打开 AI 面板时不再用空会话覆盖另一端已有对话',
+                '浏览器本地已有的技能 / 对话会在连接后自动补推送到桌面端；技能列表按 id 取并集合并，不会互相冲掉',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.7',
           date: '2026-12-24',
@@ -1192,6 +1209,23 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.8',
+          date: '2026-12-24',
+          summary:
+            'Fixes local AI skills (including enable state) and conversations not syncing between the browser preview and the desktop app.',
+          groups: [
+            {
+              tag: 'Fixed',
+              items: [
+                'Local AI skills (with enable state) and conversations now sync bidirectionally between the browser preview and the desktop app',
+                'Writes made in the browser before the desktop is ready (importing skills, toggling, chatting) are queued and flushed instead of dropped',
+                'Opening the AI panel for the first time on the desktop no longer overwrites the other side with an empty conversation',
+                'Skills and conversations already stored in the browser are backfilled to the desktop on connect; skill lists merge by id so neither side wipes the other',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.7',
           date: '2026-12-24',
