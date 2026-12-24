@@ -24,6 +24,7 @@ import {
 } from '@/lib/llm-engine';
 import {
   canEngineSelection,
+  MAX_SELECTION_LENGTH,
   translateSelection,
   type SelectionTranslation,
 } from '@/lib/selection-translate';
@@ -152,6 +153,7 @@ export const Component: React.FC = () => {
   const cardRef = useRef<HTMLDivElement>(null);
   const aliveRef = useRef(true);
   const activeIdRef = useRef(0);
+  const pinnedRef = useRef(false);
   const aiAbortRef = useRef<AbortController | null>(null);
   const hideTimerRef = useRef<number | null>(null);
 
@@ -187,7 +189,11 @@ export const Component: React.FC = () => {
         const payload = event.payload;
         if (!payload || typeof payload.text !== 'string') return;
         if (!aliveRef.current) return;
+        // 固定态（AI 面板展开）期间新的选区不替换、不收起，只能 Esc / × 关闭
+        if (pinnedRef.current) return;
         const id = Number(payload.id) || 0;
+        const tooLongForDict =
+          Array.from(payload.text).length > MAX_SELECTION_LENGTH;
         activeIdRef.current = id;
         clearHideTimer();
         setCopied(null);
@@ -205,9 +211,11 @@ export const Component: React.FC = () => {
           y: payload.y,
           text: payload.text,
           result: null,
-          translating: true,
+          translating: !tooLongForDict,
           pinned: false,
         });
+        // 多行 / 长选区不走词典翻译（≤120 字才查词），直接弹卡片交给 AI
+        if (tooLongForDict) return;
 
         const apply = (dict: ZhEnDictionary) => {
           if (!aliveRef.current || id !== activeIdRef.current) return;
@@ -252,6 +260,7 @@ export const Component: React.FC = () => {
 
     const offClose = listen(POPUP_CLOSE_EVENT, () => {
       if (!aliveRef.current) return;
+      pinnedRef.current = false;
       activeIdRef.current = 0;
       abortAi();
       setPopup(null);
@@ -261,6 +270,7 @@ export const Component: React.FC = () => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       clearHideTimer();
+      pinnedRef.current = false;
       activeIdRef.current = 0;
       abortAi();
       setPopup(null);
@@ -272,6 +282,7 @@ export const Component: React.FC = () => {
 
     return () => {
       aliveRef.current = false;
+      pinnedRef.current = false;
       clearHideTimer();
       aiAbortRef.current?.abort();
       aiAbortRef.current = null;
@@ -350,6 +361,7 @@ export const Component: React.FC = () => {
       hideTimerRef.current = null;
     }
     const text = popup.text;
+    pinnedRef.current = true;
     aiAbortRef.current?.abort();
     const controller = new AbortController();
     aiAbortRef.current = controller;
@@ -385,6 +397,7 @@ export const Component: React.FC = () => {
   };
 
   const handleCloseAi = () => {
+    pinnedRef.current = false;
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
     activeIdRef.current = 0;

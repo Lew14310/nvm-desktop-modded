@@ -153,7 +153,9 @@ export const copy = {
               items: [
                 '划词翻译跳过微信 / WeChat / QQ 等聊天客户端，不再影响其截屏与复制',
                 '恢复剪贴板前校验序号，仅当仍为本次划词结果时才恢复，不再覆盖新复制的内容',
-                '多行代码选区同样支持弹出划词卡片与 AI 问答',
+                '多行 / 长选区（≤1000 字）也能弹出划词卡片并使用「交给我吧」：超过 120 字跳过词典翻译直接交给 AI，Shift+点击扩选同样触发',
+                '浏览器预览页选中文字不再同时弹页内卡片和系统小窗（重复两个窗口），统一只用系统级划词小窗',
+                '「交给我吧」AI 面板展开后重新划选其他内容不再替换当前面板，固定态只有 Esc 或点 × 才关闭',
               ],
             },
           ],
@@ -1250,7 +1252,9 @@ export const copy = {
               items: [
                 'Selection translation now skips chat clients such as WeChat and QQ, so their screenshots and copy are no longer affected',
                 'Clipboard contents are restored only when the clipboard sequence still matches this selection, so newly copied content is not overwritten',
-                'Multi-line code selections also show the card and support AI Q&A',
+                'Multi-line / long selections (up to 1,000 chars) now show the card and support "leave it to me"; beyond 120 chars translation is skipped and the text goes straight to AI, and Shift+click extensions also trigger it',
+                'Selecting text in the browser preview no longer opens both the in-page card and the system popup; the preview uses only the system-level popup',
+                'Once the "leave it to me" AI panel is open, selecting other text no longer replaces it — it closes only via Esc or ×',
               ],
             },
           ],

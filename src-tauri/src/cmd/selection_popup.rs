@@ -15,8 +15,8 @@ const POPUP_LABEL: &str = "selection-popup";
 const SELECTION_EVENT: &str = "nvmd-selection-text";
 /// 固定（钉住）状态下按 Esc 关闭小窗时通知前端中止 AI 回答
 const POPUP_CLOSE_EVENT: &str = "nvmd-selection-popup-close";
-/// 选中文本上限：覆盖常见长句，又不至于一拖就是整段文字
-const MAX_SELECTION_CHARS: usize = 120;
+/// 选中文本上限：多行段落 / 代码也要能整段交给 AI，翻译侧仍按 120 字走词典
+const MAX_SELECTION_CHARS: usize = 1000;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,7 +140,7 @@ mod win {
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_C, VK_CONTROL, VK_ESCAPE, VK_MENU,
-        VK_V, keybd_event,
+        VK_SHIFT, VK_V, keybd_event,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow,
@@ -517,7 +517,11 @@ mod win {
             }
             return;
         }
-        if POPUP_VISIBLE.load(Ordering::Relaxed) && !POPUP_PINNED.load(Ordering::Relaxed) {
+        // 固定态（「交给我吧」AI 面板）：点外面不收起、也不开启新的划词任务
+        if POPUP_PINNED.load(Ordering::Relaxed) {
+            return;
+        }
+        if POPUP_VISIBLE.load(Ordering::Relaxed) {
             hide();
         }
         TASK_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -560,6 +564,10 @@ mod win {
         if DRAG_ACTIVE.swap(false, Ordering::Relaxed) {
             return;
         }
+        // 固定态：重新划选别的内容也不替换、不收起当前 AI 面板（只有 Esc / × 关闭）
+        if POPUP_PINNED.load(Ordering::Relaxed) {
+            return;
+        }
         let Ok(mut state) = MOUSE_STATE.lock() else {
             return;
         };
@@ -575,8 +583,10 @@ mod win {
         state.double_click = false;
         state.last_up = Some((now, point.x, point.y));
         drop(state);
+        // Shift+点击扩选（常见于跨行选中）也算一次选区，不只看拖拽 / 双击
+        let shift = (unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } as u16 & 0x8000) != 0;
 
-        if is_inside_popup(point) || !(dragged || is_double) {
+        if is_inside_popup(point) || !(dragged || is_double || shift) {
             return;
         }
         // 本应用窗口内的选区由前端弹窗处理，不走全局通道，避免重复弹两个。
@@ -683,15 +693,21 @@ mod win {
             if task.seq != TASK_SEQ.load(Ordering::Relaxed) {
                 continue;
             }
+            // 软换行 / 分页符（Word、表格等复制出来的多行）统一成换行
+            let text = text.trim().replace(['\u{0b}', '\u{0c}'], "\n");
             let text = text.trim();
             let char_count = text.chars().count();
-            // 换行 / 制表符是正常选区（多行代码可以交给 AI 解释），只挡其余控制字符
+            // 换行 / 制表符是正常选区（多行可交给 AI 解释），只挡其余控制字符
             if text.is_empty()
                 || char_count > MAX_SELECTION_CHARS
                 || text
                     .chars()
                     .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
             {
+                continue;
+            }
+            // 固定态（AI 面板展开）期间不接受新选区，避免把正在回答的面板替换掉
+            if POPUP_PINNED.load(Ordering::Relaxed) {
                 continue;
             }
             let payload = SelectionPayload {

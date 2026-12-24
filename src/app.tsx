@@ -22,6 +22,9 @@ export default function App({
 }) {
   // 托盘 / 快捷键唤起时的进出场动画
   usePanelMotion();
+  // 浏览器预览页同时受系统级划词小窗接管，页内弹窗会让一次选中弹两个窗口
+  const isBrowserPreview =
+    document.documentElement.dataset.nvmdPreview === 'true';
 
   /// Disable right-click context menu
   useEffect(() => {
@@ -48,8 +51,8 @@ export default function App({
           </TerminalDockProvider>
         </InstallTasksProvider>
       </TooltipProvider>
-      {/* 选中词翻译：任何页面选中中文词 / 英文单词后弹出结果，点击复制 */}
-      <SelectionTranslator />
+      {/* 选中词翻译：任何页面选中中文词 / 英文单词后弹出结果，点击复制（浏览器预览交给系统级小窗） */}
+      {isBrowserPreview ? null : <SelectionTranslator />}
       {/* 提示：底部居中胶囊，1.8 秒自动消失（见设计稿 .toast） */}
       <Toaster
         position='bottom-center'
