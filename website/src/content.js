@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.5';
+export const VERSION = 'v4.0.6';
 
 export const copy = {
   zh: {
@@ -135,6 +135,34 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.6',
+          date: '2026-12-24',
+          summary:
+            '增强收藏夹页本地 AI：支持文件识别与可展开文件卡片、输入排队（可插队 / 修改 / 删除），并修复复制与附件读取问题。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '本地 AI 支持附加文本 / 代码文件（点击「附加文件」或直接拖入），作为上下文交由 Qwen3.5-4B 分析；用户消息以可展开的文件卡片展示，不再平铺全文',
+                '输入排队：生成中仍可继续发送，输入框上方显示排队列表，支持插队、修改、单条删除与一键清空，前一条完成后自动派发',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '移除「深度思考」开关，固定直接输出答案，回复更快',
+                '修复 AI 回复与代码块复制按钮失效，增加剪贴板兼容兜底',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复附件扩展名正则误判导致文本文件无法读取，以及输入框右侧溢出贴边的问题',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.5',
           date: '2026-12-23',
@@ -1142,6 +1170,34 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.6',
+          date: '2026-12-24',
+          summary:
+            'Enhances the Bookmarks local AI: file recognition with expandable file cards, an editable message queue, and fixes for copy and attachment reading.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Attach text / code files to the local AI (via the attach button or drag-and-drop) for Qwen3.5-4B to analyze; user messages show an expandable file card instead of dumping raw text',
+                'Input queue: keep sending while a reply is generating, with a visible queue above the input that supports reordering, editing, removing and clearing, auto-dispatching the next item',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Removed the deep-thinking toggle for faster direct answers',
+                'Fixed reply and code-block copy buttons with a clipboard fallback',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed the attachment extension regex rejecting all text files, and the input box right-edge overflow',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.5',
           date: '2026-12-23',
