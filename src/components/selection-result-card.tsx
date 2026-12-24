@@ -1,9 +1,10 @@
 /**
  * 翻译结果卡片：应用内划词弹窗、系统级划词小窗、书签页句子结果共用样式。
  * 整句结果（逐词直译）和单词结果二选一展示；点击任一条即触发 onPick 复制。
+ * 没有翻译结果时仍渲染卡片外壳（可带 placeholder 与 footer，承载「交给我吧」AI 入口）。
  */
 import { Check, Copy, Replace } from 'lucide-react';
-import type { CSSProperties, MouseEventHandler, Ref } from 'react';
+import type { CSSProperties, MouseEventHandler, ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -17,7 +18,13 @@ import {
 } from '@/lib/selection-replace';
 
 type SelectionResultCardProps = {
-  result: SelectionTranslation;
+  result: SelectionTranslation | null;
+  /** 无翻译结果时显示在标题栏的原文 */
+  sourceText?: string;
+  /** 无翻译结果时的占位文案 */
+  placeholder?: string;
+  /** 卡片底部附加区（如「交给我吧」AI 问答入口） */
+  footer?: ReactNode;
   /** 刚复制的文本，与某条结果一致时把复制图标换成对勾 */
   copied?: string | null;
   className?: string;
@@ -31,6 +38,9 @@ type SelectionResultCardProps = {
 
 export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
   result,
+  sourceText,
+  placeholder,
+  footer,
   copied,
   className,
   cardRef,
@@ -40,34 +50,42 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
   onMouseDown,
 }) => {
   const { t } = useTranslation();
-  const sentence = result.sentence;
+  const sentence = result?.sentence;
+  const source = result?.source ?? sourceText ?? '';
   const classes = ['nvmd-selpop'];
   if (sentence) classes.push('has-sentence');
+  if (!result) classes.push('is-empty');
   if (className) classes.push(className);
 
   return (
     <div
       ref={cardRef}
       className={classes.join(' ')}
-      data-direction={result.direction}
+      data-direction={result?.direction}
       role='dialog'
       aria-label={t('Sel-Trans-Label')}
       style={style}
       onMouseDown={onMouseDown}
     >
       <div className='nvmd-selpop-head'>
-        <span className='nvmd-selpop-dir'>
-          {result.direction === 'zh-en'
-            ? t('Sel-Trans-ZhEn')
-            : t('Sel-Trans-EnZh')}
+        {result ? (
+          <span className='nvmd-selpop-dir'>
+            {result.direction === 'zh-en'
+              ? t('Sel-Trans-ZhEn')
+              : t('Sel-Trans-EnZh')}
+          </span>
+        ) : null}
+        <span className='nvmd-selpop-source' title={source}>
+          {source}
         </span>
-        <span className='nvmd-selpop-source' title={result.source}>
-          {result.source}
-        </span>
-        <span className='nvmd-selpop-hint'>{t('Sel-Trans-Copy')}</span>
+        {result ? (
+          <span className='nvmd-selpop-hint'>{t('Sel-Trans-Copy')}</span>
+        ) : null}
       </div>
       <div className='nvmd-selpop-list'>
-        {sentence ? (
+        {!result ? (
+          <div className='nvmd-selpop-empty'>{placeholder}</div>
+        ) : sentence ? (
           <>
             <div className='nvmd-selpop-item is-sentence'>
               <button
@@ -115,9 +133,7 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
                     key={`${segment.source}-${index}`}
                     className='nvmd-selpop-seg'
                   >
-                    <span className='nvmd-selpop-segsrc'>
-                      {segment.source}
-                    </span>
+                    <span className='nvmd-selpop-segsrc'>{segment.source}</span>
                     <span className='nvmd-selpop-segdef'>
                       {segment.translated ??
                         (segment.words.length
@@ -191,6 +207,7 @@ export const SelectionResultCard: React.FC<SelectionResultCardProps> = ({
           })
         )}
       </div>
+      {footer}
     </div>
   );
 };

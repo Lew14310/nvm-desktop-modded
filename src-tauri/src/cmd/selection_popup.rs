@@ -13,6 +13,8 @@ use super::CmdResult;
 
 const POPUP_LABEL: &str = "selection-popup";
 const SELECTION_EVENT: &str = "nvmd-selection-text";
+/// 固定（钉住）状态下按 Esc 关闭小窗时通知前端中止 AI 回答
+const POPUP_CLOSE_EVENT: &str = "nvmd-selection-popup-close";
 /// 选中文本上限：覆盖常见长句，又不至于一拖就是整段文字
 const MAX_SELECTION_CHARS: usize = 120;
 
@@ -45,14 +47,30 @@ pub fn selection_popup_present(
     y: f64,
     width: f64,
     height: f64,
+    pinned: bool,
 ) -> CmdResult<()> {
     #[cfg(target_os = "windows")]
     {
-        return win::present(&app, id, x, y, width, height);
+        return win::present(&app, id, x, y, width, height, pinned);
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, id, x, y, width, height);
+        let _ = (app, id, x, y, width, height, pinned);
+        Ok(())
+    }
+}
+
+/// 「交给我吧」后固定小窗：前端在可拖动区域禁用 / 启用鼠标拖动（按住标题移动窗口）
+#[tauri::command]
+pub fn selection_popup_drag_arm(armed: bool) -> CmdResult<()> {
+    #[cfg(target_os = "windows")]
+    {
+        win::set_drag_armed(armed);
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = armed;
         Ok(())
     }
 }
@@ -121,8 +139,8 @@ mod win {
         UIA_TextPatternId,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_C, VK_CONTROL, VK_MENU, VK_V,
-        keybd_event,
+        GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_C, VK_CONTROL, VK_ESCAPE, VK_MENU,
+        VK_V, keybd_event,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow,
@@ -130,17 +148,26 @@ mod win {
         KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, SW_HIDE, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW,
         ShowWindowAsync, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL,
-        WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_SYSKEYDOWN, WS_EX_NOACTIVATE,
+        WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_SYSKEYDOWN, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW,
     };
     use windows::core::PWSTR;
 
     use super::super::CmdResult;
-    use super::{MAX_SELECTION_CHARS, POPUP_LABEL, SELECTION_EVENT, SelectionPayload};
+    use super::{
+        MAX_SELECTION_CHARS, POPUP_CLOSE_EVENT, POPUP_LABEL, SELECTION_EVENT, SelectionPayload,
+    };
 
     /// 小窗句柄（隐藏窗口常驻，显示/隐藏只切原生可见性，不销毁 WebView）
     static POPUP_HWND: AtomicIsize = AtomicIsize::new(0);
     static POPUP_VISIBLE: AtomicBool = AtomicBool::new(false);
+    /// 点「交给我吧」后钉在某处：忽略外部点击 / 按键，只按 Esc 关闭；可拖动
+    static POPUP_PINNED: AtomicBool = AtomicBool::new(false);
+    /// 鼠标当前停在可拖动区域（前端鼠标进入标题栏时置位），按下左键即可拖动窗口
+    static DRAG_ARMED: AtomicBool = AtomicBool::new(false);
+    static DRAG_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static DRAG_LAST: Mutex<(i32, i32)> = Mutex::new((0, 0));
+    static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
     /// 小窗当前屏幕矩形（物理像素），钩子用来判断点击是否落在小窗里
     static POPUP_RECT: LazyLock<Mutex<Option<(i32, i32, i32, i32)>>> =
         LazyLock::new(|| Mutex::new(None));
@@ -182,6 +209,7 @@ mod win {
     }
 
     pub(super) fn start(app: AppHandle) {
+        let _ = APP_HANDLE.set(app.clone());
         if let Err(err) = ensure_window(&app) {
             crate::logging!(
                 error,
@@ -224,7 +252,8 @@ mod win {
         Ok(())
     }
 
-    /// 无焦点显示小窗：不是当前窗口、不抢输入焦点，位置夹在当前屏幕工作区内
+    /// 无焦点显示小窗：不是当前窗口、不抢输入焦点，位置夹在当前屏幕工作区内。
+    /// `pinned`（「交给我吧」固定态）时保持当前窗口位置，只按新尺寸调整并夹回工作区。
     pub(super) fn present(
         app: &AppHandle,
         id: u64,
@@ -232,8 +261,9 @@ mod win {
         y: f64,
         width: f64,
         height: f64,
+        pinned: bool,
     ) -> CmdResult<()> {
-        if id != TASK_SEQ.load(Ordering::Relaxed) {
+        if id != TASK_SEQ.load(Ordering::Relaxed) && !pinned {
             return Ok(());
         }
         let width = width.round().clamp(160.0, 640.0) as i32;
@@ -251,7 +281,15 @@ mod win {
                 x: x.round() as i32,
                 y: y.round() as i32,
             };
-            let (left, top) = origin_for(point, width, height);
+            let previous = if pinned && POPUP_VISIBLE.load(Ordering::Relaxed) {
+                POPUP_RECT.lock().ok().and_then(|rect| *rect)
+            } else {
+                None
+            };
+            let (left, top) = match previous {
+                Some((left, top, _, _)) => clamp_to_work_area(left, top, width, height),
+                None => origin_for(point, width, height),
+            };
             unsafe {
                 let _ = SetWindowPos(
                     hwnd,
@@ -266,14 +304,26 @@ mod win {
             if let Ok(mut rect) = POPUP_RECT.lock() {
                 *rect = Some((left, top, width, height));
             }
+            POPUP_PINNED.store(pinned, Ordering::Relaxed);
+            if !pinned {
+                DRAG_ACTIVE.store(false, Ordering::Relaxed);
+            }
             POPUP_VISIBLE.store(true, Ordering::Relaxed);
         })
         .map_err(|err| err.to_string())
     }
 
+    /// 前端进入 / 离开可拖动区域（标题栏）时切换，按下后由低级鼠标钩子直接移动窗口
+    pub(super) fn set_drag_armed(armed: bool) {
+        DRAG_ARMED.store(armed, Ordering::Relaxed);
+    }
+
     pub(super) fn hide() {
         let raw = POPUP_HWND.load(Ordering::Relaxed);
         POPUP_VISIBLE.store(false, Ordering::Relaxed);
+        POPUP_PINNED.store(false, Ordering::Relaxed);
+        DRAG_ACTIVE.store(false, Ordering::Relaxed);
+        DRAG_ARMED.store(false, Ordering::Relaxed);
         if raw != 0 {
             unsafe {
                 let _ = ShowWindowAsync(HWND(raw as *mut core::ffi::c_void), SW_HIDE);
@@ -281,14 +331,44 @@ mod win {
         }
     }
 
-    fn origin_for(point: POINT, width: i32, height: i32) -> (i32, i32) {
+    /// 按物理像素增量移动小窗并同步矩形（拖动路径：鼠标钩子线程直接调用）
+    fn move_by(dx: i32, dy: i32) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        let Ok(mut rect) = POPUP_RECT.lock() else {
+            return;
+        };
+        let Some((left, top, width, height)) = *rect else {
+            return;
+        };
+        let left = left + dx;
+        let top = top + dy;
+        let raw = POPUP_HWND.load(Ordering::Relaxed);
+        if raw != 0 {
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(raw as *mut core::ffi::c_void),
+                    Some(HWND_TOPMOST),
+                    left,
+                    top,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+        }
+        *rect = Some((left, top, width, height));
+    }
+
+    fn work_area_for(point: POINT) -> RECT {
         unsafe {
             let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
             let mut info = MONITORINFO {
                 cbSize: std::mem::size_of::<MONITORINFO>() as u32,
                 ..Default::default()
             };
-            let work = if GetMonitorInfoW(monitor, &mut info).as_bool() {
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
                 info.rcWork
             } else {
                 RECT {
@@ -297,24 +377,42 @@ mod win {
                     right: 1920,
                     bottom: 1080,
                 }
-            };
-            let gap = 14;
-            let mut left = point.x + gap;
-            let mut top = point.y + gap + 6;
-            if left + width > work.right - 6 {
-                left = point.x - width - gap;
             }
-            if left < work.left + 6 {
-                left = work.left + 6;
-            }
-            if top + height > work.bottom - 6 {
-                top = point.y - height - gap;
-            }
-            if top < work.top + 6 {
-                top = work.top + 6;
-            }
-            (left, top)
         }
+    }
+
+    /// 固定态改尺寸（翻译卡 → AI 面板）时保持原位置，只把窗口夹回所在屏幕工作区
+    fn clamp_to_work_area(left: i32, top: i32, width: i32, height: i32) -> (i32, i32) {
+        let work = work_area_for(POINT {
+            x: left + width / 2,
+            y: top + height / 2,
+        });
+        let max_left = (work.right - width - 6).max(work.left + 6);
+        let max_top = (work.bottom - height - 6).max(work.top + 6);
+        (
+            left.clamp(work.left + 6, max_left),
+            top.clamp(work.top + 6, max_top),
+        )
+    }
+
+    fn origin_for(point: POINT, width: i32, height: i32) -> (i32, i32) {
+        let work = work_area_for(point);
+        let gap = 14;
+        let mut left = point.x + gap;
+        let mut top = point.y + gap + 6;
+        if left + width > work.right - 6 {
+            left = point.x - width - gap;
+        }
+        if left < work.left + 6 {
+            left = work.left + 6;
+        }
+        if top + height > work.bottom - 6 {
+            top = point.y - height - gap;
+        }
+        if top < work.top + 6 {
+            top = work.top + 6;
+        }
+        (left, top)
     }
 
     fn is_inside_popup(point: POINT) -> bool {
@@ -361,12 +459,14 @@ mod win {
     unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code >= 0 {
             let message = wparam.0 as u32;
-            if message == WM_LBUTTONDOWN || message == WM_LBUTTONUP {
+            if message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_MOUSEMOVE {
                 let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
                 if message == WM_LBUTTONDOWN {
                     on_mouse_down(info.pt);
-                } else {
+                } else if message == WM_LBUTTONUP {
                     on_mouse_up(info.pt);
+                } else {
+                    on_mouse_move(info.pt);
                 }
             }
         }
@@ -380,10 +480,24 @@ mod win {
                 let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
                 // 自己用 keybd_event 模拟的 Ctrl+C 不算用户输入，否则会把刚读到的结果作废
                 if !info.flags.contains(LLKHF_INJECTED) {
-                    // 用户开始敲键盘（含 Esc / 继续输入）：收起小窗并作废尚未弹出的结果
-                    TASK_SEQ.fetch_add(1, Ordering::Relaxed);
-                    if POPUP_VISIBLE.load(Ordering::Relaxed) {
-                        hide();
+                    if POPUP_PINNED.load(Ordering::Relaxed) {
+                        // 固定态：用户继续在别处打字不收起，只有 Esc 关闭
+                        if POPUP_VISIBLE.load(Ordering::Relaxed)
+                            && info.vkCode == VK_ESCAPE.0 as u32
+                        {
+                            hide();
+                            if let Some(app) = APP_HANDLE.get() {
+                                if let Some(window) = app.get_webview_window(POPUP_LABEL) {
+                                    let _ = window.emit(POPUP_CLOSE_EVENT, ());
+                                }
+                            }
+                        }
+                    } else {
+                        // 用户开始敲键盘（含 Esc / 继续输入）：收起小窗并作废尚未弹出的结果
+                        TASK_SEQ.fetch_add(1, Ordering::Relaxed);
+                        if POPUP_VISIBLE.load(Ordering::Relaxed) {
+                            hide();
+                        }
                     }
                 }
             }
@@ -392,11 +506,18 @@ mod win {
     }
 
     fn on_mouse_down(point: POINT) {
-        // 点在小窗内部（例如点复制按钮）：保持小窗、不当作新的划选手势
+        // 点在小窗内部（例如点复制按钮）：保持小窗、不当作新的划选手势；
+        // 固定态下点在标题栏（前端 arm 的可拖动区域）则开始拖动窗口
         if is_inside_popup(point) {
+            if POPUP_PINNED.load(Ordering::Relaxed) && DRAG_ARMED.load(Ordering::Relaxed) {
+                if let Ok(mut last) = DRAG_LAST.lock() {
+                    *last = (point.x, point.y);
+                }
+                DRAG_ACTIVE.store(true, Ordering::Relaxed);
+            }
             return;
         }
-        if POPUP_VISIBLE.load(Ordering::Relaxed) {
+        if POPUP_VISIBLE.load(Ordering::Relaxed) && !POPUP_PINNED.load(Ordering::Relaxed) {
             hide();
         }
         TASK_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -418,7 +539,27 @@ mod win {
         state.double_click = double;
     }
 
+    fn on_mouse_move(point: POINT) {
+        if !DRAG_ACTIVE.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(mut last) = DRAG_LAST.lock() else {
+            return;
+        };
+        let dx = point.x - last.0;
+        let dy = point.y - last.1;
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        *last = (point.x, point.y);
+        drop(last);
+        move_by(dx, dy);
+    }
+
     fn on_mouse_up(point: POINT) {
+        if DRAG_ACTIVE.swap(false, Ordering::Relaxed) {
+            return;
+        }
         let Ok(mut state) = MOUSE_STATE.lock() else {
             return;
         };
@@ -544,9 +685,12 @@ mod win {
             }
             let text = text.trim();
             let char_count = text.chars().count();
+            // 换行 / 制表符是正常选区（多行代码可以交给 AI 解释），只挡其余控制字符
             if text.is_empty()
                 || char_count > MAX_SELECTION_CHARS
-                || text.chars().any(|c| c.is_control())
+                || text
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
             {
                 continue;
             }

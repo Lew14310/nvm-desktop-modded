@@ -4185,6 +4185,250 @@ html[data-theme='dark'] .nvmd-selpop {
   margin: 0;
 }
 
+/* 无翻译结果时的占位（仍然保留底部「交给我吧」AI 入口） */
+.nvmd-selpop-empty {
+  padding: 8px 6px 7px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.nvmd-selpop-foot {
+  display: flex;
+  flex: none;
+  padding: 5px 6px 6px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+}
+
+.nvmd-selpop-ai-btn {
+  display: inline-flex;
+  width: 100%;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--nv-accent) 28%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nv-accent) 9%, transparent);
+  color: var(--nv-accent);
+  font-size: 11.5px;
+  font-weight: 620;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.nvmd-selpop-ai-btn:hover {
+  border-color: color-mix(in srgb, var(--nv-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--nv-accent) 16%, transparent);
+}
+
+.nvmd-selpop-ai-btn:active {
+  background: color-mix(in srgb, var(--nv-accent) 22%, transparent);
+}
+
+.nvmd-selpop-ai-btnicon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* 「交给我吧」固定态：AI 问答面板（窗口由 Rust 定位，标题栏按住可拖动） */
+.nvmd-selpop-ai {
+  width: 320px;
+  height: 356px;
+  max-height: none;
+}
+
+.nvmd-selpop-ai-head {
+  display: flex;
+  min-height: 32px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 65%, transparent);
+}
+
+.nvmd-selpop-ai-drag {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  gap: 6px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.nvmd-selpop-ai-drag:active {
+  cursor: grabbing;
+}
+
+.nvmd-selpop-ai-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--nv-accent);
+}
+
+.nvmd-selpop-ai-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-selpop-ai-grip {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  opacity: 0.7;
+}
+
+.nvmd-selpop-ai-close {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.nvmd-selpop-ai-close:hover {
+  background: color-mix(in srgb, var(--nv-accent) 12%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-selpop-ai-closeicon {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-selpop-ai-question {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px 7px;
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 50%, transparent);
+  background: color-mix(in srgb, var(--nv-accent) 6%, transparent);
+}
+
+.nvmd-selpop-ai-qlabel {
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.nvmd-selpop-ai-qtext {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.nvmd-selpop-ai-answer {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.nvmd-selpop-ai-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.nvmd-selpop-ai-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.nvmd-selpop-ai-spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  animation: nvmd-selpop-spin 0.9s linear infinite;
+}
+
+.nvmd-selpop-ai-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 2px;
+  border-radius: 1px;
+  background: var(--nv-accent);
+  vertical-align: -2px;
+  animation: nvmd-selpop-blink 0.9s steps(2, start) infinite;
+}
+
+.nvmd-selpop-ai-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.nvmd-selpop-ai-foot {
+  flex: none;
+  padding: 5px 10px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 50%, transparent);
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+@keyframes nvmd-selpop-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nvmd-selpop-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvmd-selpop-ai-spin,
+  .nvmd-selpop-ai-cursor {
+    animation: none;
+  }
+}
+
 .nvmd-selpop-copy.is-done {
   color: var(--ok);
   opacity: 1;
