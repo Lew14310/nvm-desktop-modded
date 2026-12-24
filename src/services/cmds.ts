@@ -594,7 +594,7 @@ export function jdkDownload(url: string, filename: string, total: number) {
 }
 
 /**
- * @description: Markdown memos on the shelf, newest first.
+ * @description: Memos and imported code files on the shelf, newest first.
  * @return {Promise<Nvmd.MemoItem[]>}
  */
 export function memoList() {
@@ -602,8 +602,8 @@ export function memoList() {
 }
 
 /**
- * @description: Read one memo's markdown body.
- * @param {string} name memo file stem
+ * @description: Read one memo's body.
+ * @param {string} name full file name including extension
  * @return {Promise<string>}
  */
 export function memoRead(name: string) {
@@ -611,9 +611,9 @@ export function memoRead(name: string) {
 }
 
 /**
- * @description: Write a memo body; returns the stored file stem.
- * @param {string} name memo title / file stem
- * @param {string} content markdown body
+ * @description: Write a memo body; returns the stored full file name.
+ * @param {string} name memo title / file name
+ * @param {string} content markdown or code body
  * @return {Promise<string>}
  */
 export function memoSave(name: string, content: string) {
@@ -622,7 +622,7 @@ export function memoSave(name: string, content: string) {
 
 /**
  * @description: Delete one memo file.
- * @param {string} name memo file stem
+ * @param {string} name full file name including extension
  * @return {Promise<void>}
  */
 export function memoDelete(name: string) {
@@ -630,7 +630,7 @@ export function memoDelete(name: string) {
 }
 
 /**
- * @description: Import picked .md files by absolute path; returns the shelf.
+ * @description: Import picked memo / code files by absolute path; returns the shelf.
  * @param {string[]} paths absolute file paths from the dialog plugin
  * @return {Promise<Nvmd.MemoItem[]>}
  */
@@ -639,9 +639,9 @@ export function memoImport(paths: string[]) {
 }
 
 /**
- * @description: Rename a memo file on disk; returns the stored file stem.
- * @param {string} name current memo file stem
- * @param {string} newName requested new stem (`.md` is added if missing)
+ * @description: Rename a memo file on disk; returns the stored full file name.
+ * @param {string} name current full file name
+ * @param {string} newName requested new name (keeps the current extension if omitted)
  * @return {Promise<string>}
  */
 export function memoRename(name: string, newName: string) {

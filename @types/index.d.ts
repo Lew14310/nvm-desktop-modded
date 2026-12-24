@@ -355,7 +355,7 @@ declare global {
       percent: number;
     }
 
-    /** one markdown memo in the memos shelf */
+    /** 备忘录 / 代码文件，name 含后缀（如 `Manager.vue`） */
     interface MemoItem {
       name: string;
       updated: number;

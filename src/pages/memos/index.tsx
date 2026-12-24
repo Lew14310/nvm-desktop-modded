@@ -53,6 +53,58 @@ function formatTime(seconds: number) {
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** 与后端 memo.rs 白名单一致，导入对话框一次列出全部可导入后缀 */
+const MEMO_EXTENSIONS = [
+  'md',
+  'markdown',
+  'tsx',
+  'ts',
+  'jsx',
+  'js',
+  'css',
+  'html',
+  'vue',
+  'json',
+  'yaml',
+  'yml',
+];
+
+/** 非 Markdown 后缀一律按代码模式展示（语法高亮 + 语言标签 + 复制） */
+const CODE_EXTENSIONS = new Set(
+  MEMO_EXTENSIONS.filter((ext) => ext !== 'md' && ext !== 'markdown'),
+);
+
+/** 拆出主名与后缀；后缀作为独立不收缩项，长文件名也不会被折叠掉 */
+function splitMemoName(name: string | null): [string, string] {
+  if (!name) return ['', ''];
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+}
+
+function memoLang(name: string | null): string | null {
+  const [, ext] = splitMemoName(name);
+  const lang = ext.slice(1).toLowerCase();
+  return CODE_EXTENSIONS.has(lang) ? lang : null;
+}
+
+/** 用比正文内最长反引号串更长一格的围栏包住源码，避免代码里的 ``` 提前闭合 */
+function wrapCode(content: string, lang: string): string {
+  const runs = content.match(/`+/g) ?? [];
+  const longest = runs.reduce((max, run) => Math.max(max, run.length), 0);
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `${fence}${lang}\n${content}\n${fence}`;
+}
+
+function MemoName({ name }: { name: string | null }) {
+  const [stem, ext] = splitMemoName(name);
+  return (
+    <span className='flex w-full min-w-0 items-baseline'>
+      <span className='min-w-0 truncate'>{stem}</span>
+      {ext && <span className='shrink-0 text-muted-foreground'>{ext}</span>}
+    </span>
+  );
+}
+
 /** 只有 http(s)/mailto 交给系统浏览器。javascript:、相对路径这类不往外开，
  *  但点击依然要拦下——webview 里放行默认行为会把整个应用导航走。 */
 const EXTERNAL_LINK = /^(https?:\/\/|mailto:)/i;
@@ -297,7 +349,7 @@ export const Component: React.FC = () => {
       await refreshList();
       activeRef.current = stored;
       setActive(stored);
-      const draft = `# ${stored}\n\n`;
+      const draft = `# ${name}\n\n`;
       setContent(draft);
       // 新建就是来写字的，直接进编辑态
       setBrowse(false);
@@ -312,7 +364,8 @@ export const Component: React.FC = () => {
     const name = activeRef.current;
     if (!name) return;
     renameCancelledRef.current = false;
-    setDraftName(name);
+    // 后缀固定显示在输入框右侧，只编辑主名，不会误改后缀
+    setDraftName(splitMemoName(name)[0]);
     setRenaming(true);
   }, []);
 
@@ -338,7 +391,7 @@ export const Component: React.FC = () => {
     const picked = await openDialog({
       title: t('Memo-Import-Dialog'),
       multiple: true,
-      filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+      filters: [{ name: t('Memo-Import-Filter'), extensions: MEMO_EXTENSIONS }],
     });
     if (!picked) return;
     await saveNow();
@@ -361,11 +414,12 @@ export const Component: React.FC = () => {
   const exportMemo = useCallback(() => {
     const name = activeRef.current;
     if (!name) return;
-    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    // name 已带后缀（.md / .vue / .tsx ...），导出时直接沿用，不再拼 .md
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${name}.md`;
+    anchor.download = name;
     anchor.click();
     URL.revokeObjectURL(url);
   }, [content]);
@@ -395,6 +449,11 @@ export const Component: React.FC = () => {
       setPendingRemove(null);
     }
   }, [loadMemo, pendingRemove, refreshList, setBrowse, t]);
+
+  /** 代码文件按代码块高亮展示，普通 md 走 XMarkdown 富文本预览 */
+  const codeLang = memoLang(active);
+  const [, activeExt] = splitMemoName(active);
+  const previewContent = codeLang ? wrapCode(content, codeLang) : content;
 
   // 搜索只在前端过滤：备忘录是本地文件，条数有限，没必要为此往返后端
   const keyword = query.trim().toLowerCase();
@@ -527,9 +586,7 @@ export const Component: React.FC = () => {
                   : 'nvmd-node-card',
               )}
             >
-              <span className='w-full truncate text-xs font-medium'>
-                {memo.name}
-              </span>
+              <MemoName name={memo.name} />
               {memo.excerpt && (
                 <span className='line-clamp-2 text-[10px] leading-3.5 text-muted-foreground'>
                   {memo.excerpt}
@@ -572,32 +629,39 @@ export const Component: React.FC = () => {
       <section className='nvmd-panel-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
         <div className='flex h-10 shrink-0 items-center gap-1 px-2'>
           {renaming ? (
-            <input
-              autoFocus
-              value={draftName}
-              aria-label={t('Memo-Name-Label')}
-              onChange={(event) => setDraftName(event.currentTarget.value)}
-              onFocus={(event) => event.currentTarget.select()}
-              onBlur={() => {
-                if (renameCancelledRef.current) {
-                  renameCancelledRef.current = false;
-                  setRenaming(false);
-                  return;
-                }
-                void commitRename();
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  event.currentTarget.blur();
-                } else if (event.key === 'Escape') {
-                  event.preventDefault();
-                  renameCancelledRef.current = true;
-                  event.currentTarget.blur();
-                }
-              }}
-              className='h-7 min-w-0 flex-1 rounded border border-border/70 bg-background/70 px-1.5 text-xs outline-none focus:border-primary/60'
-            />
+            <div className='flex min-w-0 flex-1 items-center gap-1'>
+              <input
+                autoFocus
+                value={draftName}
+                aria-label={t('Memo-Name-Label')}
+                onChange={(event) => setDraftName(event.currentTarget.value)}
+                onFocus={(event) => event.currentTarget.select()}
+                onBlur={() => {
+                  if (renameCancelledRef.current) {
+                    renameCancelledRef.current = false;
+                    setRenaming(false);
+                    return;
+                  }
+                  void commitRename();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    renameCancelledRef.current = true;
+                    event.currentTarget.blur();
+                  }
+                }}
+                className='h-7 min-w-0 flex-1 rounded border border-border/70 bg-background/70 px-1.5 text-xs outline-none focus:border-primary/60'
+              />
+              {activeExt && (
+                <span className='shrink-0 text-xs text-muted-foreground'>
+                  {activeExt}
+                </span>
+              )}
+            </div>
           ) : (
             <button
               type='button'
@@ -606,7 +670,7 @@ export const Component: React.FC = () => {
               onClick={startRename}
               className='group -ml-0.5 flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium transition-colors hover:bg-muted/60 disabled:cursor-default disabled:hover:bg-transparent'
             >
-              <span className='truncate'>{active ?? t('Memo-None')}</span>
+              <MemoName name={active ?? t('Memo-None')} />
               {active && (
                 <Pencil
                   className='size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100'
@@ -650,25 +714,26 @@ export const Component: React.FC = () => {
           </span>
         </div>
 
-        {/* 编辑态的快捷格式工具栏 */}
+        {/* 编辑态的快捷格式工具栏（代码模式不插入 Markdown 语法，只保留提示） */}
         {editing && active ? (
           <div className='memos-tools flex h-8 shrink-0 items-center gap-0.5 px-2'>
-            {formatTools.map(
-              ({ key, icon: Icon, label, before, after, placeholder }) => (
-                <button
-                  key={key}
-                  type='button'
-                  className='memos-tool-btn'
-                  title={t(label)}
-                  aria-label={t(label)}
-                  onClick={() => insertFormat(before, after, placeholder)}
-                >
-                  <Icon className='size-3.5' aria-hidden='true' />
-                </button>
-              ),
-            )}
+            {!codeLang &&
+              formatTools.map(
+                ({ key, icon: Icon, label, before, after, placeholder }) => (
+                  <button
+                    key={key}
+                    type='button'
+                    className='memos-tool-btn'
+                    title={t(label)}
+                    aria-label={t(label)}
+                    onClick={() => insertFormat(before, after, placeholder)}
+                  >
+                    <Icon className='size-3.5' aria-hidden='true' />
+                  </button>
+                ),
+              )}
             <span className='memos-tools-hint ml-auto'>
-              {t('Memo-Live-Preview')}
+              {t(codeLang ? 'Memo-Code-Preview' : 'Memo-Live-Preview')}
             </span>
           </div>
         ) : null}
@@ -692,7 +757,8 @@ export const Component: React.FC = () => {
               className='memos-source min-h-0 min-w-0 flex-1 resize-none bg-transparent p-4 font-mono text-[13px] leading-relaxed outline-none'
             />
           ) : null}
-          {/* 查看态全宽、编辑态右半实时预览：都走 XMarkdown + CodeHighlighter */}
+          {/* 查看态全宽、编辑态右半实时预览：都走 XMarkdown + CodeHighlighter；
+              代码文件包成单个围栏代码块，直接走语法高亮与复制 */}
           <div
             ref={previewRef}
             className={cn(
@@ -702,7 +768,7 @@ export const Component: React.FC = () => {
           >
             {content ? (
               <MarkdownView
-                content={content}
+                content={previewContent}
                 className='nvmd-ai-md memos-md'
                 components={MEMO_MARKDOWN_COMPONENTS}
               />
