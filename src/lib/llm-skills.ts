@@ -5,7 +5,9 @@
  * - 技能只存本机 localStorage，桌面与网页模式通用；内置 2 个示例可直接体验
  */
 
-const STORAGE_KEY = 'nvmd-llm-skills-v1';
+import { SKILLS_KEY } from './appearance-prefs';
+
+const STORAGE_KEY = SKILLS_KEY;
 const MAX_SKILLS = 20;
 const MAX_SKILL_BYTES = 64 * 1024;
 /** 本地 CPU 预填充较慢，限制单个技能与总体注入长度 */

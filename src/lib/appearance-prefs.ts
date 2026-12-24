@@ -12,6 +12,15 @@ export const APPEARANCE_EVENT = '__nvmd_prefs__';
 export const HISTORY_KEY = 'nvmd-bookmark-history';
 export const HISTORY_CHANGE_EVENT = 'nvmd-bookmark-history-change';
 
+/** 本地 AI 技能（含启用/关闭状态）与对话也走这条通道，浏览器与软件实时同步 */
+export const SKILLS_KEY = 'nvmd-llm-skills-v1';
+export const SKILLS_CHANGE_EVENT = 'nvmd-llm-skills-change';
+export const CONVERSATIONS_KEY = 'nvmd-llm-conversations-v1';
+export const CONVERSATIONS_CHANGE_EVENT = 'nvmd-llm-conversations-change';
+
+/** 用户数据键：不能用对端的空快照清空本地已有内容 */
+const DATA_KEYS = new Set<string>([SKILLS_KEY, CONVERSATIONS_KEY]);
+
 const APPEARANCE_KEYS = [
   'nvmd-ui-theme',
   'nvmd.ui.updatedAt',
@@ -26,6 +35,8 @@ const APPEARANCE_KEYS = [
   'nvmd.snow.tone',
   'nvmd.snow.drift',
   HISTORY_KEY,
+  SKILLS_KEY,
+  CONVERSATIONS_KEY,
 ] as const;
 
 const KEY_SET = new Set<string>(APPEARANCE_KEYS);
@@ -57,6 +68,8 @@ export function applyAppearance(values: AppearanceValues) {
       const next = values[key];
       const prev = storageGet.call(localStorage, key);
       if (next === null) {
+        // 技能 / 对话是用户数据，对端没有该键时不能据此清空本端已有内容
+        if (DATA_KEYS.has(key)) continue;
         if (prev !== null) {
           storageRemove.call(localStorage, key);
           changed.push(key);
@@ -81,6 +94,12 @@ export function applyAppearance(values: AppearanceValues) {
   }
   if (changed.includes(HISTORY_KEY)) {
     window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
+  }
+  if (changed.includes(SKILLS_KEY)) {
+    window.dispatchEvent(new Event(SKILLS_CHANGE_EVENT));
+  }
+  if (changed.includes(CONVERSATIONS_KEY)) {
+    window.dispatchEvent(new Event(CONVERSATIONS_CHANGE_EVENT));
   }
 }
 

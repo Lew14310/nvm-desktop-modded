@@ -58,6 +58,12 @@ import { useNavigate } from 'react-router';
 import { MarkdownView } from '@/components/markdown-view';
 import { Button } from '@/components/ui';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import {
+  CONVERSATIONS_CHANGE_EVENT,
+  CONVERSATIONS_KEY,
+  SKILLS_CHANGE_EVENT,
+  SKILLS_KEY,
+} from '@/lib/appearance-prefs';
 import { useAntdTheme } from '@/lib/antd-theme';
 import {
   LOCAL_LLM_PARAMS,
@@ -83,8 +89,8 @@ const EXAMPLE_KEYS = [
   'Llm-Example-4',
 ] as const;
 
-/** 对话记录 / 深度思考偏好持久化（只存本机） */
-const STORAGE_KEY = 'nvmd-llm-conversations-v1';
+/** 对话记录持久化（与浏览器预览同步通道共用同一键） */
+const STORAGE_KEY = CONVERSATIONS_KEY;
 const MAX_CONVERSATIONS = 40;
 const MAX_MESSAGES_PER_CONVERSATION = 80;
 const MAX_TITLE_CHARS = 26;
@@ -1433,11 +1439,36 @@ export const LocalAiPanel: FC = () => {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      const raw = JSON.stringify(store);
+      // 远端同步落盘后内容相同就别再写回，避免经同步通道来回推送
+      if (window.localStorage.getItem(STORAGE_KEY) === raw) return;
+      window.localStorage.setItem(STORAGE_KEY, raw);
     } catch {
       // 存储不可用 / 写满时忽略，不影响本次会话
     }
   }, [store]);
+
+  // 浏览器预览与桌面端是不同 origin，各自 localStorage 隔离；
+  // 经同步通道收到对端写入后刷新技能（含开关）与对话，不用重开面板
+  useEffect(() => {
+    const reloadSkills = () => setSkills(loadSkills());
+    const reloadConversations = () => setStore(loadConversationStore());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SKILLS_KEY) reloadSkills();
+      else if (event.key === STORAGE_KEY) reloadConversations();
+    };
+    window.addEventListener(SKILLS_CHANGE_EVENT, reloadSkills);
+    window.addEventListener(CONVERSATIONS_CHANGE_EVENT, reloadConversations);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(SKILLS_CHANGE_EVENT, reloadSkills);
+      window.removeEventListener(
+        CONVERSATIONS_CHANGE_EVENT,
+        reloadConversations,
+      );
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const persistMessages = useCallback(
     (id: string, messages: StoredLlmMessage[]) => {

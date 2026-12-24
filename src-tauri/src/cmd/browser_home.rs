@@ -217,25 +217,29 @@ fn broadcast(event: &str, payload: Value) {
     sse.retain(|tx| tx.unbounded_send(SseFrame::Json(frame.clone())).is_ok());
 }
 
-/// 与 src/lib/appearance-prefs.ts 同一套键白名单：只同步外观相关配置
+/// 与 src/lib/appearance-prefs.ts 同一套键白名单：同步外观 / 技能 / 对话
 fn sanitize_appearance(values: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     let Some(obj) = values.as_object() else {
         return out;
     };
     for (key, value) in obj {
+        let is_data = key == "nvmd-llm-skills-v1" || key == "nvmd-llm-conversations-v1";
         let allowed = key == "nvmd-ui-theme"
             || key == "nvmd.ui.updatedAt"
             || key == "nvmd-bookmark-history"
+            || is_data
             || key.starts_with("nvmd.background.")
             || key.starts_with("nvmd.snow.");
         if !allowed {
             continue;
         }
+        // 技能与对话是完整 JSON，可能远超外观配置的长度，单独放宽
+        let max_len = if is_data { 4 * 1024 * 1024 } else { 8192 };
         if value.is_null() {
             out.insert(key.clone(), Value::Null);
         } else if let Some(text) = value.as_str() {
-            if text.chars().count() <= 8192 {
+            if text.chars().count() <= max_len {
                 out.insert(key.clone(), Value::String(text.to_string()));
             }
         }

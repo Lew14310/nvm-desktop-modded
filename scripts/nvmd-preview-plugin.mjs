@@ -37,22 +37,26 @@ const REPO_ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 /** 与 src/lib/appearance-prefs.ts 的 APPEARANCE_EVENT 一致 */
 const APPEARANCE_EVENT = '__nvmd_prefs__';
 
+const DATA_KEYS = new Set(['nvmd-llm-skills-v1', 'nvmd-llm-conversations-v1']);
 const isAppearanceKey = (key) =>
   key === 'nvmd-ui-theme' ||
   key === 'nvmd.ui.updatedAt' ||
   key === 'nvmd-bookmark-history' ||
+  DATA_KEYS.has(key) ||
   key.startsWith('nvmd.background.') ||
   key.startsWith('nvmd.snow.');
 
-/** 只允许外观相关的键，值一律字符串或 null（null 表示删掉这个键） */
+/** 只允许外观 / 技能 / 对话相关的键，值一律字符串或 null（null 表示删掉这个键） */
 const sanitizeAppearance = (input) => {
   if (!input || typeof input !== 'object') return {};
   const values = {};
   for (const [key, value] of Object.entries(input)) {
     if (!isAppearanceKey(key)) continue;
+    // 技能与对话是完整 JSON，可能远超外观配置的长度，单独放宽
+    const maxLen = DATA_KEYS.has(key) ? 4 * 1024 * 1024 : 8192;
     if (value === null) {
       values[key] = null;
-    } else if (typeof value === 'string' && value.length <= 8192) {
+    } else if (typeof value === 'string' && value.length <= maxLen) {
       values[key] = value;
     }
   }
