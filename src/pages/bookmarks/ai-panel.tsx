@@ -324,7 +324,7 @@ function MarkdownPre({ children }: XMarkdownComponentProps) {
 /** 代码块：交给 Ant Design X 的 CodeHighlighter 语法高亮，并保留复制按钮 */
 function MarkdownCode({ block, lang, children }: XMarkdownComponentProps) {
   const { t } = useTranslation();
-  const { copyValue } = useCopyToClipboard();
+  const [, copyValue] = useCopyToClipboard();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -556,7 +556,7 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     ref,
   ) {
     const { t } = useTranslation();
-    const { copyValue } = useCopyToClipboard();
+    const [, copyValue] = useCopyToClipboard();
     const [input, setInput] = useState('');
     const [attachments, setAttachments] = useState<AttachedFile[]>([]);
     const [attachError, setAttachError] = useState('');
