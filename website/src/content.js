@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.6';
+export const VERSION = 'v4.0.7';
 
 export const copy = {
   zh: {
@@ -135,6 +135,28 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.7',
+          date: '2026-12-24',
+          summary:
+            '备忘录改用 Ant Design X 源码编辑与实时高亮预览，支持导入代码文件并常显后缀。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '备忘录支持导入代码文件（.tsx / .ts / .jsx / .js / .css / .html / .vue / .json / .yaml / .yml 及原有 Markdown），导入后默认按代码模式高亮展示，带语言标签与一键复制',
+                '每个文件显示完整文件名与后缀，长文件名下后缀始终常显不被折叠；重命名与导出均保留原后缀',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '备忘录查看与编辑改用 Ant Design X（XMarkdown + CodeHighlighter），移除 Vditor；编辑态左源码 + 右实时预览，与本地 AI 对话共用高亮体验',
+                '代码模式自动隐藏 Markdown 快捷工具栏，避免误插入 Markdown 语法',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.6',
           date: '2026-12-24',
@@ -1170,6 +1192,28 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.7',
+          date: '2026-12-24',
+          summary:
+            'Moves memos to Ant Design X source editing with live highlighted preview, adds code-file import and always-visible extensions.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'Import code files into memos (.tsx / .ts / .jsx / .js / .css / .html / .vue / .json / .yaml / .yml plus Markdown); they open in code mode with syntax highlighting, a language label and one-click copy',
+                'Every memo shows its full file name and extension; the suffix stays visible even for long names, and rename / export preserve it',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Memos now use Ant Design X (XMarkdown + CodeHighlighter) for viewing and editing, dropping Vditor; edit mode shows source on the left and live preview on the right, sharing the local AI highlighting',
+                'Code mode hides the Markdown formatting toolbar to avoid inserting Markdown syntax into source',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.6',
           date: '2026-12-24',
