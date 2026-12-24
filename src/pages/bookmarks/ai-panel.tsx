@@ -44,6 +44,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import {
@@ -71,6 +72,13 @@ import {
   prewarmLocalLlm,
   subscribeLlmModelChange,
 } from '@/lib/llm-engine';
+import {
+  buildSkillPrompt,
+  loadSkills,
+  readSkillFiles,
+  saveSkills,
+  type LlmSkill,
+} from '@/lib/llm-skills';
 
 const EXAMPLE_KEYS = [
   'Llm-Example-1',
@@ -255,6 +263,9 @@ class LocalLlmChatProvider extends OpenAIChatProvider<
   XModelParams,
   LlmOutput
 > {
+  /** 每次请求前读取最新的已启用技能提示（技能开关变化不重建 provider） */
+  getSkillPrompt: () => string = () => '';
+
   transformParams(
     requestParams: Partial<XModelParams>,
     options: XRequestOptions<XModelParams, LlmOutput, LocalLlmMessage>,
@@ -262,7 +273,10 @@ class LocalLlmChatProvider extends OpenAIChatProvider<
     const merged = super.transformParams(requestParams, options);
     return {
       ...merged,
-      messages: buildLocalLlmMessages(merged.messages ?? []),
+      messages: buildLocalLlmMessages(
+        merged.messages ?? [],
+        this.getSkillPrompt(),
+      ),
     };
   }
 
@@ -309,8 +323,11 @@ class LocalLlmChatProvider extends OpenAIChatProvider<
   }
 }
 
-function createChatProvider(onError: (message: string) => void) {
-  return new LocalLlmChatProvider({
+function createChatProvider(
+  onError: (message: string) => void,
+  getSkillPrompt: () => string,
+) {
+  const provider = new LocalLlmChatProvider({
     request: XRequest<XModelParams, LlmOutput, LocalLlmMessage>(
       'http://127.0.0.1/v1/chat/completions',
       {
@@ -326,6 +343,8 @@ function createChatProvider(onError: (message: string) => void) {
       },
     ),
   });
+  provider.getSkillPrompt = getSkillPrompt;
+  return provider;
 }
 
 // ---------------------------- XMarkdown + CodeHighlighter ----------------------------
@@ -636,11 +655,18 @@ type AiChatSessionProps = {
   initialMessages: StoredLlmMessage[];
   onPersist: (id: string, messages: StoredLlmMessage[]) => void;
   onBusyChange: (busy: boolean) => void;
+  getSkillPrompt: () => string;
 };
 
 const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
   function AiChatSession(
-    { conversationId, initialMessages, onPersist, onBusyChange },
+    {
+      conversationId,
+      initialMessages,
+      onPersist,
+      onBusyChange,
+      getSkillPrompt,
+    },
     ref,
   ) {
     const { t } = useTranslation();
@@ -672,7 +698,7 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     };
 
     const [provider] = useState(() =>
-      createChatProvider((message) => setErrorText(message)),
+      createChatProvider((message) => setErrorText(message), getSkillPrompt),
     );
 
     const [defaultMessages] = useState(() =>
@@ -1251,6 +1277,216 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
   },
 );
 
+// ---------------------------- 技能管理覆盖层 ----------------------------
+
+type SkillsOverlayProps = {
+  skills: LlmSkill[];
+  error: string;
+  onError: (message: string) => void;
+  onChange: (updater: (prev: LlmSkill[]) => LlmSkill[]) => void;
+  onClose: () => void;
+};
+
+const SkillsOverlay: FC<SkillsOverlayProps> = ({
+  skills,
+  error,
+  onError,
+  onChange,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const enabledCount = skills.filter((skill) => skill.enabled).length;
+
+  const handleFiles = (files: FileList | null) => {
+    if (!files?.length) return;
+    void readSkillFiles(files, skills.length).then(
+      ({ accepted, rejected, full }) => {
+        if (accepted.length) {
+          onChange((prev) => [...prev, ...accepted]);
+          onError('');
+        }
+        if (full) {
+          onError(t('Llm-Skills-Full'));
+        } else if (rejected.length) {
+          onError(t('Llm-Skills-Reject', { count: rejected.length }));
+        }
+      },
+    );
+  };
+
+  const toggleSkill = (id: string) => {
+    onChange((prev) =>
+      prev.map((skill) =>
+        skill.id === id ? { ...skill, enabled: !skill.enabled } : skill,
+      ),
+    );
+  };
+
+  const removeSkill = (id: string) => {
+    onChange((prev) => prev.filter((skill) => skill.id !== id));
+    if (expandedId === id) setExpandedId(null);
+  };
+
+  return (
+    <div
+      className='nvmd-ai-skills'
+      role='dialog'
+      aria-label={t('Llm-Skills-Title')}
+    >
+      <div className='nvmd-ai-skills-head'>
+        <div className='min-w-0'>
+          <div className='flex items-center gap-1.5'>
+            <WandSparkles className='size-3.5' aria-hidden='true' />
+            <span className='nvmd-ai-skills-title'>
+              {t('Llm-Skills-Title')}
+            </span>
+            <span className='nvmd-ai-skills-active'>
+              {t('Llm-Skills-Active', { count: enabledCount })}
+            </span>
+          </div>
+          <p className='nvmd-ai-skills-hint'>{t('Llm-Skills-Hint')}</p>
+        </div>
+        <button
+          type='button'
+          className='nvmd-ai-skills-close'
+          title={t('Llm-Skills-Close')}
+          aria-label={t('Llm-Skills-Close')}
+          onClick={onClose}
+        >
+          <X className='size-3.5' aria-hidden='true' />
+        </button>
+      </div>
+
+      <div className='nvmd-ai-skills-upload'>
+        <input
+          ref={fileRef}
+          type='file'
+          className='nvmd-ai-file-input'
+          multiple
+          accept='.md,.markdown,.txt'
+          onChange={(event) => {
+            handleFiles(event.currentTarget.files);
+            event.currentTarget.value = '';
+          }}
+        />
+        <button
+          type='button'
+          className='nvmd-ai-skills-upload-btn'
+          onClick={() => fileRef.current?.click()}
+        >
+          <Plus className='size-3.5' aria-hidden='true' />
+          <span>{t('Llm-Skills-Upload')}</span>
+        </button>
+        <span className='nvmd-ai-skills-format'>{t('Llm-Skills-Format')}</span>
+      </div>
+
+      {error ? <div className='nvmd-ai-skills-error'>{error}</div> : null}
+
+      <div className='nvmd-ai-skills-list'>
+        {!skills.length ? (
+          <div className='nvmd-ai-skills-empty'>{t('Llm-Skills-Empty')}</div>
+        ) : (
+          skills.map((skill) => {
+            const expanded = expandedId === skill.id;
+            const hasDetail = Boolean(skill.usage || skill.examples);
+            return (
+              <div
+                key={skill.id}
+                className={`nvmd-ai-skill-card${skill.enabled ? ' is-on' : ''}`}
+              >
+                <div className='nvmd-ai-skill-card-head'>
+                  <div className='flex min-w-0 items-center gap-1.5'>
+                    <span className='nvmd-ai-skill-name' title={skill.name}>
+                      {skill.name}
+                    </span>
+                    {skill.builtin ? (
+                      <span className='nvmd-ai-skill-builtin'>
+                        {t('Llm-Skills-Builtin')}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className='flex flex-none items-center gap-1'>
+                    <button
+                      type='button'
+                      className='nvmd-ai-skill-switch'
+                      role='switch'
+                      aria-checked={skill.enabled}
+                      title={
+                        skill.enabled
+                          ? t('Llm-Skills-Disable')
+                          : t('Llm-Skills-Enable')
+                      }
+                      onClick={() => toggleSkill(skill.id)}
+                    >
+                      <span className='nvmd-ai-skill-switch-thumb' />
+                    </button>
+                    <button
+                      type='button'
+                      className='nvmd-ai-skill-del'
+                      title={t('Llm-Skills-Delete')}
+                      aria-label={t('Llm-Skills-Delete')}
+                      onClick={() => removeSkill(skill.id)}
+                    >
+                      <Trash2 className='size-3' aria-hidden='true' />
+                    </button>
+                  </div>
+                </div>
+                {skill.description ? (
+                  <p className='nvmd-ai-skill-desc'>{skill.description}</p>
+                ) : null}
+                {hasDetail ? (
+                  <>
+                    <button
+                      type='button'
+                      className='nvmd-ai-skill-expand'
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedId(expanded ? null : skill.id)}
+                    >
+                      <ChevronDown
+                        className={`size-3${expanded ? ' is-open' : ''}`}
+                        aria-hidden='true'
+                      />
+                      <span>
+                        {t(
+                          expanded
+                            ? 'Llm-Skills-Collapse'
+                            : 'Llm-Skills-Expand',
+                        )}
+                      </span>
+                    </button>
+                    {expanded ? (
+                      <div className='nvmd-ai-skill-detail'>
+                        {skill.usage ? (
+                          <div className='nvmd-ai-skill-block'>
+                            <span className='nvmd-ai-skill-block-label'>
+                              {t('Llm-Skills-Usage')}
+                            </span>
+                            <pre>{skill.usage}</pre>
+                          </div>
+                        ) : null}
+                        {skill.examples ? (
+                          <div className='nvmd-ai-skill-block'>
+                            <span className='nvmd-ai-skill-block-label'>
+                              {t('Llm-Skills-Examples')}
+                            </span>
+                            <pre>{skill.examples}</pre>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
+
 // ---------------------------- 收藏夹页 AI 面板 ----------------------------
 
 /**
@@ -1266,8 +1502,31 @@ export const LocalAiPanel: FC = () => {
   const [status, setStatus] = useState<Nvmd.LlmModelStatus | null>(null);
   const [store, setStore] = useState<ConversationStore>(loadConversationStore);
   const [busy, setBusy] = useState(false);
+  const [skills, setSkills] = useState<LlmSkill[]>(loadSkills);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [skillError, setSkillError] = useState('');
+  const skillsRef = useRef(skills);
+  skillsRef.current = skills;
   const aliveRef = useRef(true);
   const sessionRef = useRef<AiChatSessionHandle>(null);
+
+  /** 每次请求前按最新已启用技能拼系统提示词（技能开关变化不重建 provider） */
+  const getSkillPrompt = useCallback(
+    () => buildSkillPrompt(skillsRef.current),
+    [],
+  );
+  const updateSkills = useCallback(
+    (updater: (prev: LlmSkill[]) => LlmSkill[]) => {
+      setSkills((prev) => {
+        const next = updater(prev);
+        skillsRef.current = next;
+        saveSkills(next);
+        return next;
+      });
+    },
+    [],
+  );
+  const enabledSkillCount = skills.filter((skill) => skill.enabled).length;
 
   const installed = Boolean(status?.installed);
   const { conversations, activeKey } = store;
@@ -1442,17 +1701,35 @@ export const LocalAiPanel: FC = () => {
             </span>
           </span>
         </div>
-        <button
-          type='button'
-          className='nvmd-ai-clear'
-          disabled={!installed || busy}
-          title={t('Llm-Clear')}
-          aria-label={t('Llm-Clear')}
-          onClick={() => sessionRef.current?.clear()}
-        >
-          <Eraser className='size-3.5' aria-hidden='true' />
-          <span>{t('Llm-Clear')}</span>
-        </button>
+        <div className='flex items-center gap-1'>
+          <button
+            type='button'
+            className={`nvmd-ai-skill-entry${skillsOpen ? ' is-open' : ''}`}
+            disabled={!installed}
+            title={t('Llm-Skills-Title')}
+            onClick={() => {
+              setSkillsOpen((value) => !value);
+              setSkillError('');
+            }}
+          >
+            <WandSparkles className='size-3.5' aria-hidden='true' />
+            <span>{t('Llm-Skills')}</span>
+            {enabledSkillCount ? (
+              <span className='nvmd-ai-skill-count'>{enabledSkillCount}</span>
+            ) : null}
+          </button>
+          <button
+            type='button'
+            className='nvmd-ai-clear'
+            disabled={!installed || busy}
+            title={t('Llm-Clear')}
+            aria-label={t('Llm-Clear')}
+            onClick={() => sessionRef.current?.clear()}
+          >
+            <Eraser className='size-3.5' aria-hidden='true' />
+            <span>{t('Llm-Clear')}</span>
+          </button>
+        </div>
       </header>
 
       {status === null ? (
@@ -1515,9 +1792,20 @@ export const LocalAiPanel: FC = () => {
               initialMessages={activeConversation.messages}
               onPersist={persistMessages}
               onBusyChange={setBusy}
+              getSkillPrompt={getSkillPrompt}
             />
           </div>
         </XProvider>
+      ) : null}
+
+      {skillsOpen && installed ? (
+        <SkillsOverlay
+          skills={skills}
+          error={skillError}
+          onError={setSkillError}
+          onChange={updateSkills}
+          onClose={() => setSkillsOpen(false)}
+        />
       ) : null}
     </section>
   );

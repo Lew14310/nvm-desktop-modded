@@ -45,6 +45,7 @@ export const LOCAL_LLM_PARAMS = {
 /** 截断历史并拼上系统提示词（最后一条是刚发出的提问，保留更多原文） */
 export function buildLocalLlmMessages(
   messages: ReadonlyArray<{ role: string; content: unknown }>,
+  skillPrompt = '',
 ): LlmChatMessage[] {
   const usable = messages.filter(
     (
@@ -66,7 +67,10 @@ export function buildLocalLlmMessages(
       index === recent.length - 1 ? MAX_LATEST_CHARS : MAX_HISTORY_CHARS,
     ),
   }));
-  return [{ role: 'system', content: SYSTEM_PROMPT }, ...history];
+  return [
+    { role: 'system', content: `${SYSTEM_PROMPT}${skillPrompt}` },
+    ...history,
+  ];
 }
 
 function emptyStatus(): Nvmd.LlmModelStatus {
