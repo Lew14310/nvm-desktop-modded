@@ -16,8 +16,13 @@ import { Closer, NavPosition, SystemTheme, Themes } from '@/types';
 import { APP_VERSION } from './app-version';
 import {
   APPEARANCE_EVENT,
+  CONVERSATIONS_KEY,
+  SKILLS_KEY,
   applyAppearance,
+  flushAppearanceSync,
   installAppearanceSync,
+  isBlankConversationStore,
+  readAppearance,
   type AppearanceValues,
 } from './appearance-prefs';
 import { createSharedEventStream } from './shared-event-stream';
@@ -305,6 +310,37 @@ export async function installBrowserPreview() {
   // 主题/面板效果/飘雪等外观配置存在 webview 的 localStorage 里，浏览器这边独立一份；
   // 渲染前先取桌面端快照落盘，主题页选中的配置才和软件里一致
   let prefsReady = false;
+  /** 中间件当前存着的快照，用于判断哪些本端存量数据还需要补推 */
+  let remoteValues: AppearanceValues = {};
+  const sendPrefs = (values: AppearanceValues) => {
+    void fetch('/__nvmd__/prefs/set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values }),
+    }).catch(() => {});
+  };
+  /** 浏览器本地已有的技能 / 对话（旧版本导入或聊过的）对端还没有时补推一次 */
+  const backfillDataKeys = () => {
+    if (!prefsReady) return;
+    const local = readAppearance();
+    const missing: AppearanceValues = {};
+    const skills = local[SKILLS_KEY];
+    if (typeof skills === 'string' && skills && !remoteValues[SKILLS_KEY]) {
+      missing[SKILLS_KEY] = skills;
+    }
+    const conversations = local[CONVERSATIONS_KEY];
+    if (
+      typeof conversations === 'string' &&
+      !isBlankConversationStore(conversations) &&
+      (!remoteValues[CONVERSATIONS_KEY] ||
+        isBlankConversationStore(remoteValues[CONVERSATIONS_KEY]))
+    ) {
+      missing[CONVERSATIONS_KEY] = conversations;
+    }
+    if (!Object.keys(missing).length) return;
+    remoteValues = { ...remoteValues, ...missing };
+    sendPrefs(missing);
+  };
   try {
     const response = await fetchWithTimeout(
       '/__nvmd__/prefs',
@@ -317,6 +353,7 @@ export async function installBrowserPreview() {
         values?: AppearanceValues;
       };
       if (body.ready && body.values) {
+        remoteValues = body.values;
         applyAppearance(body.values);
         prefsReady = true;
       }
@@ -325,15 +362,12 @@ export async function installBrowserPreview() {
     // 静态预览没有 dev 中间件，保持本地默认值
   }
   installAppearanceSync({
-    send: (values) => {
-      void fetch('/__nvmd__/prefs/set', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values }),
-      }).catch(() => {});
-    },
+    send: sendPrefs,
     canSend: () => prefsReady,
   });
+  // 对端没就绪期间本地写入会先攒着，就绪后立刻补发（导入技能 / 开关 / 聊天不会丢）
+  flushAppearanceSync();
+  backfillDataKeys();
 
   mockWindows('main');
   mockConvertFileSrc(
@@ -376,8 +410,11 @@ export async function installBrowserPreview() {
               data.payload as { values?: AppearanceValues } | null
             )?.values;
             if (values) {
+              remoteValues = { ...remoteValues, ...values };
               prefsReady = true;
               applyAppearance(values);
+              flushAppearanceSync();
+              backfillDataKeys();
             }
             return;
           }

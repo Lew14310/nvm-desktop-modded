@@ -217,6 +217,10 @@ fn broadcast(event: &str, payload: Value) {
     sse.retain(|tx| tx.unbounded_send(SseFrame::Json(frame.clone())).is_ok());
 }
 
+/// 技能与对话是用户数据，完整 JSON 可能远超外观配置的长度，单独放宽长度限制
+const DATA_KEYS: [&str; 2] = ["nvmd-llm-skills-v1", "nvmd-llm-conversations-v1"];
+const DATA_MAX_LEN: usize = 4 * 1024 * 1024;
+
 /// 与 src/lib/appearance-prefs.ts 同一套键白名单：同步外观 / 技能 / 对话
 fn sanitize_appearance(values: &Value) -> Map<String, Value> {
     let mut out = Map::new();
@@ -224,7 +228,7 @@ fn sanitize_appearance(values: &Value) -> Map<String, Value> {
         return out;
     };
     for (key, value) in obj {
-        let is_data = key == "nvmd-llm-skills-v1" || key == "nvmd-llm-conversations-v1";
+        let is_data = DATA_KEYS.contains(&key.as_str());
         let allowed = key == "nvmd-ui-theme"
             || key == "nvmd.ui.updatedAt"
             || key == "nvmd-bookmark-history"
@@ -234,8 +238,7 @@ fn sanitize_appearance(values: &Value) -> Map<String, Value> {
         if !allowed {
             continue;
         }
-        // 技能与对话是完整 JSON，可能远超外观配置的长度，单独放宽
-        let max_len = if is_data { 4 * 1024 * 1024 } else { 8192 };
+        let max_len = if is_data { DATA_MAX_LEN } else { 8192 };
         if value.is_null() {
             out.insert(key.clone(), Value::Null);
         } else if let Some(text) = value.as_str() {
@@ -265,13 +268,23 @@ async fn handle_prefs_seed(
     if !origin_allowed(origin.as_deref()) {
         return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
     }
-    let values = sanitize_appearance(body.get("values").unwrap_or(&Value::Null));
-    {
+    let mut values = sanitize_appearance(body.get("values").unwrap_or(&Value::Null));
+    let snapshot = {
         let mut prefs = STATE.prefs.lock();
-        prefs.values = values.clone();
+        // 技能 / 对话是用户数据：中间件里已经存着对端推来的值就别被桌面端启动快照盖掉
+        for key in DATA_KEYS {
+            if let Some(existing) = prefs.values.get(key).filter(|value| value.is_string()) {
+                values.insert(key.to_string(), existing.clone());
+            }
+        }
+        prefs.values = values;
         prefs.ready = true;
-    }
-    broadcast(APPEARANCE_EVENT, json!({ "values": Value::Object(values) }));
+        prefs.values.clone()
+    };
+    broadcast(
+        APPEARANCE_EVENT,
+        json!({ "values": Value::Object(snapshot) }),
+    );
     Ok(json_resp(200, &json!({ "ok": true })))
 }
 

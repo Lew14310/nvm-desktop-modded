@@ -57,10 +57,64 @@ export function readAppearance(): AppearanceValues {
 }
 
 let applyingRemote = false;
+/** 本地已写入、等待推给对端的改动（浏览器端在对端就绪前会先攒着，不能直接丢） */
+const pending: AppearanceValues = {};
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 对话 store 里一条消息都没有（桌面端初次打开面板的占位会话），不能拿它覆盖本端已有对话 */
+export function isBlankConversationStore(
+  raw: string | null | undefined,
+): boolean {
+  if (!raw) return true;
+  try {
+    const data = JSON.parse(raw) as { conversations?: unknown };
+    if (!Array.isArray(data.conversations)) return false;
+    return data.conversations.every((item) => {
+      const messages = (item as { messages?: unknown } | null)?.messages;
+      return !Array.isArray(messages) || messages.length === 0;
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** 技能列表按 id 取并集：同 id 用远端字段，本端独有的技能保留，先操作的一端不会冲掉另端导入的技能 */
+function mergeSkillLists(prev: string, next: string): string {
+  try {
+    const local = JSON.parse(prev) as unknown;
+    const remote = JSON.parse(next) as unknown;
+    if (!Array.isArray(local) || !Array.isArray(remote)) return next;
+    const idOf = (item: unknown) =>
+      item &&
+      typeof item === 'object' &&
+      typeof (item as { id?: unknown }).id === 'string'
+        ? (item as { id: string }).id
+        : null;
+    const seen = new Set<string>();
+    const merged: unknown[] = [...remote];
+    for (const item of remote) {
+      const id = idOf(item);
+      if (id) seen.add(id);
+    }
+    let added = false;
+    for (const item of local) {
+      const id = idOf(item);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      merged.push(item);
+      added = true;
+    }
+    return added ? JSON.stringify(merged) : next;
+  } catch {
+    return next;
+  }
+}
 
 /** 应用另一端推来的配置，并按改动范围通知界面刷新 */
 export function applyAppearance(values: AppearanceValues) {
   const changed: string[] = [];
+  /** 技能并集合并后多出本端独有项，需要回推给对端让两边最终一致 */
+  const echoBack: Array<[string, string]> = [];
   applyingRemote = true;
   try {
     for (const key of APPEARANCE_KEYS) {
@@ -75,13 +129,29 @@ export function applyAppearance(values: AppearanceValues) {
           changed.push(key);
         }
       } else if (prev !== next) {
-        storageSet.call(localStorage, key, next);
+        // 本端还有尚未送出的更新时，不让对端的旧值覆盖刚写入的内容
+        if (DATA_KEYS.has(key) && key in pending) continue;
+        let value = next;
+        if (prev !== null && key === SKILLS_KEY) {
+          value = mergeSkillLists(prev, next);
+          if (value !== next) echoBack.push([key, value]);
+        } else if (
+          prev !== null &&
+          key === CONVERSATIONS_KEY &&
+          isBlankConversationStore(next)
+        ) {
+          // 对端只推来一个没有任何消息的占位对话，别把本端已有对话冲掉
+          continue;
+        }
+        if (value === prev) continue;
+        storageSet.call(localStorage, key, value);
         changed.push(key);
       }
     }
   } finally {
     applyingRemote = false;
   }
+  for (const [key, value] of echoBack) queueChange(key, value);
   if (!changed.length) return;
   if (changed.includes('nvmd-ui-theme')) {
     window.dispatchEvent(new Event('nvmd-color-change'));
@@ -113,23 +183,27 @@ type SyncOptions = {
 let patched = false;
 let sendValues: SyncOptions['send'] = () => {};
 let canSendNow: SyncOptions['canSend'] = () => false;
-const pending: AppearanceValues = {};
-let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 const queueChange = (key: string, value: string | null) => {
-  if (applyingRemote || !KEY_SET.has(key) || !canSendNow()) return;
+  if (applyingRemote || !KEY_SET.has(key)) return;
   pending[key] = value;
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = undefined;
-    const batch: AppearanceValues = {};
-    for (const [name, val] of Object.entries(pending)) {
-      batch[name] = val;
-      delete pending[name];
-    }
-    if (Object.keys(batch).length) sendValues(batch);
+    flushAppearanceSync();
   }, 30);
 };
+
+/** 把攒着的本地改动推给对端；浏览器端等到对端就绪（收到广播）后调用一次即可补发 */
+export function flushAppearanceSync() {
+  if (!canSendNow()) return;
+  const batch: AppearanceValues = {};
+  for (const [name, val] of Object.entries(pending)) {
+    batch[name] = val;
+    delete pending[name];
+  }
+  if (Object.keys(batch).length) sendValues(batch);
+}
 
 /** 监听本地 localStorage 的外观写入并推给另一端 */
 export function installAppearanceSync(options: SyncOptions) {

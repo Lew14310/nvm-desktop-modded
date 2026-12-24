@@ -2850,7 +2850,14 @@ export default function nvmdPreviewPlugin() {
             }
             if (rest === 'prefs/seed' && req.method === 'POST') {
               const body = await readJsonBody(req);
-              prefs.values = sanitizeAppearance(body.values);
+              const values = sanitizeAppearance(body.values);
+              // 技能 / 对话是用户数据：中间件里已经存着对端推来的值就别被桌面端启动快照盖掉
+              for (const key of DATA_KEYS) {
+                if (typeof prefs.values[key] === 'string') {
+                  values[key] = prefs.values[key];
+                }
+              }
+              prefs.values = values;
               prefs.ready = true;
               broadcast({
                 event: APPEARANCE_EVENT,

@@ -1437,7 +1437,14 @@ export const LocalAiPanel: FC = () => {
     return () => window.clearTimeout(timer);
   }, [installed]);
 
+  const persistedRef = useRef(false);
   useEffect(() => {
+    // 首次挂载不写回：初始空会话 store 一旦写进 localStorage，会被同步通道推给对端，
+    // 把浏览器里已有的对话整份覆盖成空
+    if (!persistedRef.current) {
+      persistedRef.current = true;
+      return;
+    }
     try {
       const raw = JSON.stringify(store);
       // 远端同步落盘后内容相同就别再写回，避免经同步通道来回推送
