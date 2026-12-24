@@ -1,63 +1,72 @@
-/* vditor 默认工具栏又高又带分隔线，窄面板里会换行把编辑区挤到只剩一半。
-   这里压成紧凑单行：无分隔线、图标按钮、hover 圆角。
-   分隔线去掉是有意的——上方标题栏也没有下边框，两行合成一块「编辑器头部」。 */
-.memos-editor .vditor {
-  --toolbar-height: 34px;
-  height: 100%;
+/* 备忘录：源码编辑 + 实时 XMarkdown 预览。排版与代码块高亮复用 .nvmd-ai-md 体系 */
+
+.memos-tools {
+  border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+}
+
+.memos-tool-btn {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
   border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
 }
 
-.memos-editor .vditor-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1px;
-  padding: 0 8px;
-  border-bottom: 0;
+.memos-tool-btn:hover {
+  background: color-mix(in oklab, var(--nv-accent-soft) 70%, transparent);
+  color: var(--nv-accent);
 }
 
-.memos-editor .vditor-toolbar__item {
-  display: flex;
-  float: none;
+.memos-tools-hint {
+  color: var(--ink-3);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
-.memos-editor .vditor-toolbar__item .vditor-tooltipped {
-  width: 24px;
-  padding: 10px 0;
-  border-radius: 4px;
+.memos-body {
+  border-top: 1px solid color-mix(in oklab, var(--line) 45%, transparent);
 }
 
-/* 正文留白向笔记类应用靠：左右多给一点，行宽更舒服 */
-.memos-editor .vditor-reset {
-  padding: 16px 22px 40px;
+.memos-source {
+  color: var(--ink);
+  caret-color: var(--nv-accent);
+  tab-size: 2;
 }
 
-/* vditor 把正文根节点画成不透明白底，盖住了卡片本身的玻璃质感；
-   浏览态下它还会给根节点套 contenteditable=false 那条 0.3 透明度规则
-   （那条本来只该管代码块预览），整篇字会发灰。两处都在这里掰回来。 */
-.memos-editor .vditor-wysiwyg > pre.vditor-reset {
-  background-color: transparent;
-  opacity: 1;
+.memos-source::placeholder {
+  color: var(--ink-3);
 }
 
-/* 查看层：markdown 静态渲染出来的普通 HTML。留白跟编辑器对齐，滚动在这层上 */
 .memos-preview {
-  padding: 0;
+  padding: 14px 20px 44px;
 }
 
-.memos-preview.vditor-reset {
-  padding: 16px 26px 48px;
-  font-size: 15px;
+.memos-preview-split {
+  border-inline-start: 1px solid
+    color-mix(in oklab, var(--line) 55%, transparent);
+}
+
+/* 备忘录是长文阅读，字号与行距比 AI 回答略舒展 */
+.memos-md {
+  font-size: 14px;
   line-height: 1.75;
+  color: var(--ink);
 }
 
-/* 查看层里的代码块：hljs 主题自带纯白/纯黑底，在玻璃卡上像贴了张纸，
-   压成跟正文同底、只留一点点色差 */
-.memos-preview .hljs {
-  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+.memos-md h1,
+.memos-md h2,
+.memos-md h3,
+.memos-md h4,
+.memos-md h5,
+.memos-md h6 {
+  font-size: 1.15em;
 }
 
-/* 正文只读：光标保持文档态，只有链接给手型（点击由 handleContentClick 接管） */
 .memos-preview a {
   cursor: pointer;
 }

@@ -5102,14 +5102,14 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 /* ---------- XMarkdown + CodeHighlighter 代码块 ---------- */
-.nvmd-ai .nvmd-ai-md.x-markdown {
+.nvmd-ai-md.x-markdown {
   width: 100%;
   font-size: 12px;
   line-height: 1.6;
   color: inherit;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code {
+.nvmd-ai-md .nvmd-ai-code {
   margin: 0.5em 0;
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
@@ -5117,7 +5117,7 @@ html[data-theme='dark'] .nvmd-selpop {
   background: #fbfaf6;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code-head {
+.nvmd-ai-md .nvmd-ai-code-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5130,13 +5130,13 @@ html[data-theme='dark'] .nvmd-selpop {
   line-height: 1.4;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code-lang {
+.nvmd-ai-md .nvmd-ai-code-lang {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
   text-transform: lowercase;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code-copy {
+.nvmd-ai-md .nvmd-ai-code-copy {
   display: inline-flex;
   height: 20px;
   align-items: center;
@@ -5154,20 +5154,20 @@ html[data-theme='dark'] .nvmd-selpop {
     color 0.14s ease;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code-copy:hover {
+.nvmd-ai-md .nvmd-ai-code-copy:hover {
   background: rgba(18, 20, 28, 0.06);
   color: #222;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code {
+.nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code {
   overflow-x: auto;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code pre,
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code code {
+.nvmd-ai-md .nvmd-ai-code pre,
+.nvmd-ai-md .nvmd-ai-code code {
   margin: 0;
   padding: 0;
   border: 0;
@@ -5180,8 +5180,8 @@ html[data-theme='dark'] .nvmd-selpop {
   white-space: pre !important;
 }
 
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code > pre,
-.nvmd-ai .nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code pre {
+.nvmd-ai-md .nvmd-ai-code > pre,
+.nvmd-ai-md .nvmd-ai-code .ant-codeHighlighter-code pre {
   overflow-x: auto;
   padding: 8px 10px;
 }

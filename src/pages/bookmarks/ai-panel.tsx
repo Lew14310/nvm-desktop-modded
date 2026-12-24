@@ -1,6 +1,5 @@
 import {
   Bubble,
-  CodeHighlighter,
   Conversations,
   Prompts,
   Sender,
@@ -12,11 +11,6 @@ import {
   type ConversationItemType,
   type PromptsItemType,
 } from '@ant-design/x';
-import XMarkdown, {
-  type ComponentProps as XMarkdownComponentProps,
-  type StreamingOption,
-  type XMarkdownProps,
-} from '@ant-design/x-markdown';
 import {
   OpenAIChatProvider,
   XRequest,
@@ -57,11 +51,11 @@ import {
   useRef,
   useState,
   type FC,
-  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { MarkdownView } from '@/components/markdown-view';
 import { Button } from '@/components/ui';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useAntdTheme } from '@/lib/antd-theme';
@@ -348,156 +342,6 @@ function createChatProvider(
   provider.getSkillPrompt = getSkillPrompt;
   return provider;
 }
-
-// ---------------------------- XMarkdown + CodeHighlighter ----------------------------
-
-const STREAMING_OPTIONS: StreamingOption = {
-  hasNextChunk: true,
-  incompleteMarkdown: 'complete',
-  enableAnimation: true,
-  animationConfig: { splitBy: 'sentence', maxSentenceChars: 100 },
-};
-
-const LANG_ALIASES: Record<string, string> = {
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  jsx: 'jsx',
-  ts: 'typescript',
-  tsx: 'tsx',
-  py: 'python',
-  py3: 'python',
-  sh: 'bash',
-  shell: 'bash',
-  zsh: 'bash',
-  yml: 'yaml',
-  md: 'markdown',
-  html: 'markup',
-  xml: 'markup',
-  svg: 'markup',
-  vue: 'markup',
-  jsonc: 'json',
-  cxx: 'cpp',
-  'c++': 'cpp',
-  cs: 'csharp',
-  rs: 'rust',
-  rb: 'ruby',
-  kt: 'kotlin',
-  golang: 'go',
-  dockerfile: 'docker',
-  db: 'sql',
-};
-
-function normalizeLang(lang?: string): string {
-  const first = (lang ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (!first) return '';
-  return LANG_ALIASES[first] ?? first;
-}
-
-function nodeToText(children: ReactNode): string {
-  if (typeof children === 'string') return children;
-  if (typeof children === 'number') return String(children);
-  if (Array.isArray(children)) return children.map(nodeToText).join('');
-  if (children && typeof children === 'object' && 'props' in children) {
-    const props = (children as { props?: { children?: ReactNode } }).props;
-    return nodeToText(props?.children);
-  }
-  return '';
-}
-
-function MarkdownLink(props: XMarkdownComponentProps) {
-  const href = (props as { href?: unknown }).href;
-  return (
-    <span
-      className='nvmd-ai-link'
-      title={typeof href === 'string' ? href : undefined}
-    >
-      {props.children}
-    </span>
-  );
-}
-
-function MarkdownPre({ children }: XMarkdownComponentProps) {
-  return <>{children}</>;
-}
-
-/** 代码块：交给 Ant Design X 的 CodeHighlighter 语法高亮，并保留复制按钮 */
-function MarkdownCode({ block, lang, children }: XMarkdownComponentProps) {
-  const { t } = useTranslation();
-  const [, copyValue] = useCopyToClipboard();
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  const text = nodeToText(children);
-  if (!block) {
-    return <code className='nvmd-ai-inline-code'>{children}</code>;
-  }
-
-  const language = normalizeLang(lang);
-  const copy = async () => {
-    if (!text) return;
-    const ok = await copyValue(text);
-    if (!ok) return;
-    setCopied(true);
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setCopied(false), 1600);
-  };
-
-  const header = (
-    <div className='nvmd-ai-code-head'>
-      <span className='nvmd-ai-code-lang'>{language || 'code'}</span>
-      <button
-        type='button'
-        className='nvmd-ai-code-copy'
-        title={t('Llm-Copy-Code')}
-        aria-label={t('Llm-Copy-Code')}
-        onClick={() => void copy()}
-      >
-        {copied ? (
-          <Check className='size-3' aria-hidden='true' />
-        ) : (
-          <Copy className='size-3' aria-hidden='true' />
-        )}
-        <span>{copied ? t('Llm-Copied') : t('Llm-Copy-Code')}</span>
-      </button>
-    </div>
-  );
-
-  if (!language) {
-    return (
-      <div className='nvmd-ai-code nvmd-ai-code-plain'>
-        {header}
-        <pre>
-          <code>{text}</code>
-        </pre>
-      </div>
-    );
-  }
-
-  return (
-    <CodeHighlighter
-      className='nvmd-ai-code'
-      lang={language}
-      header={header}
-      prismLightMode={false}
-    >
-      {text}
-    </CodeHighlighter>
-  );
-}
-
-const MARKDOWN_COMPONENTS: NonNullable<XMarkdownProps['components']> = {
-  pre: MarkdownPre,
-  code: MarkdownCode,
-  a: MarkdownLink,
-};
 
 // ---------------------------- 本地对话持久化 ----------------------------
 
@@ -999,14 +843,21 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
                 </Think>
               ) : null}
               {content ? (
-                <XMarkdown
-                  className='nvmd-ai-md'
+                <MarkdownView
                   content={content}
                   streaming={
-                    messageStatus === 'updating' ? STREAMING_OPTIONS : false
+                    messageStatus === 'updating'
+                      ? {
+                          hasNextChunk: true,
+                          incompleteMarkdown: 'complete',
+                          enableAnimation: true,
+                          animationConfig: {
+                            splitBy: 'sentence',
+                            maxSentenceChars: 100,
+                          },
+                        }
+                      : false
                   }
-                  components={MARKDOWN_COMPONENTS}
-                  disableDefaultStyles
                 />
               ) : null}
               {messageStatus === 'error' ? (
