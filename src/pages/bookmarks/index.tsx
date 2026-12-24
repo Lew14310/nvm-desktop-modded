@@ -983,7 +983,7 @@ export const Component: React.FC = () => {
           </div>
           <div
             ref={dockRef}
-            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 pt-3 pb-3'
+            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-10 flex-1 items-center justify-center gap-1 overflow-x-auto px-2 py-1.5'
           >
             {pinned.length ? (
               pinned.map((item) => (
@@ -1003,16 +1003,15 @@ export const Component: React.FC = () => {
                     void dropOnDockItem(item.id);
                   }}
                   className={cn(
-                    'flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2',
-                    'bg-card ring-1 ring-border/50 shadow-xs transition-transform hover:-translate-y-0.5',
-                    'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+                    'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2',
+                    'bg-card/55 text-muted-foreground transition-colors hover:bg-card hover:text-foreground',
                     dragId === item.id && 'opacity-40',
                   )}
                 >
-                  <span className='grid size-5 shrink-0 place-items-center overflow-hidden rounded-md'>
+                  <span className='grid size-4 shrink-0 place-items-center overflow-hidden rounded'>
                     <BookmarkGlyph item={item} />
                   </span>
-                  <span className='max-w-[84px] truncate text-[11px] leading-none text-foreground/85'>
+                  <span className='max-w-[84px] truncate text-[11px] leading-none'>
                     {item.title || hostOf(item.url)}
                   </span>
                 </button>
