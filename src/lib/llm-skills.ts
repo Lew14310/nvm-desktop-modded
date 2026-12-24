@@ -244,6 +244,45 @@ export async function readSkillFiles(
   return { accepted, rejected, full };
 }
 
+/** 把技能还原成 SKILL.md 文本（与 parseSkillMarkdown 往返一致，便于下载后再上传） */
+export function serializeSkillMarkdown(skill: LlmSkill): string {
+  const lines = ['---'];
+  lines.push(`name: ${skill.name.replace(/[\r\n]+/g, ' ').trim()}`);
+  if (skill.description) {
+    lines.push(
+      `description: ${skill.description.replace(/[\r\n]+/g, ' ').trim()}`,
+    );
+  }
+  lines.push('---', '');
+  if (skill.usage) lines.push('## 怎么用', '', skill.usage.trim(), '');
+  if (skill.examples) lines.push('## 示例', '', skill.examples.trim(), '');
+  return `${lines.join('\n').trim()}\n`;
+}
+
+/** 下载技能为 .md 文件（纯前端 Blob，桌面与网页模式通用） */
+export function downloadSkill(skill: LlmSkill): void {
+  const rawName = skill.fileName || `${skill.name}.md`;
+  const safeName =
+    Array.from(rawName)
+      .map((ch) =>
+        /[\\/:*?"<>|]/.test(ch) || ch.charCodeAt(0) < 32 ? '_' : ch,
+      )
+      .join('')
+      .trim() || 'skill.md';
+  const fileName = SKILL_EXT_RE.test(safeName) ? safeName : `${safeName}.md`;
+  const blob = new Blob([serializeSkillMarkdown(skill)], {
+    type: 'text/markdown;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** 把已启用技能拼成系统提示词追加段（返回空串表示没有启用技能） */
 export function buildSkillPrompt(skills: ReadonlyArray<LlmSkill>): string {
   const enabled = skills

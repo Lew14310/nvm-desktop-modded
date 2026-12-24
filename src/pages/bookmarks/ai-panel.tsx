@@ -34,6 +34,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   Eraser,
   FileText,
   LoaderCircle,
@@ -74,6 +75,7 @@ import {
 } from '@/lib/llm-engine';
 import {
   buildSkillPrompt,
+  downloadSkill,
   loadSkills,
   readSkillFiles,
   saveSkills,
@@ -1421,6 +1423,15 @@ const SkillsOverlay: FC<SkillsOverlayProps> = ({
                       onClick={() => toggleSkill(skill.id)}
                     >
                       <span className='nvmd-ai-skill-switch-thumb' />
+                    </button>
+                    <button
+                      type='button'
+                      className='nvmd-ai-skill-dl'
+                      title={t('Llm-Skills-Download')}
+                      aria-label={t('Llm-Skills-Download')}
+                      onClick={() => downloadSkill(skill)}
+                    >
+                      <Download className='size-3' aria-hidden='true' />
                     </button>
                     <button
                       type='button'

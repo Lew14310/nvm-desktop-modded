@@ -5811,7 +5811,8 @@ html[data-theme='dark'] .nvmd-selpop {
   transform: translateX(12px);
 }
 
-.nvmd-ai-skill-del {
+.nvmd-ai-skill-del,
+.nvmd-ai-skill-dl {
   display: grid;
   width: 22px;
   height: 22px;
@@ -5827,6 +5828,11 @@ html[data-theme='dark'] .nvmd-selpop {
 .nvmd-ai-skill-del:hover {
   background: color-mix(in oklab, var(--nv-accent-soft) 80%, transparent);
   color: var(--nv-accent);
+}
+
+.nvmd-ai-skill-dl:hover {
+  background: color-mix(in oklab, var(--card) 55%, transparent);
+  color: var(--ink);
 }
 
 .nvmd-ai-skill-desc {
