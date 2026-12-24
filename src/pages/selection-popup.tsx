@@ -509,147 +509,162 @@ export const Component: React.FC = () => {
     <div className='nvmd-popup-root'>
       {popup &&
         (popup.pinned ? (
-          <div
-            ref={cardRef}
-            className='nvmd-selpop nvmd-selpop-standalone nvmd-selpop-ai'
-            role='dialog'
-            aria-label={t('Sel-Ai-Title')}
-          >
-            <div className='nvmd-selpop-ai-head'>
+          <div ref={cardRef} className='nvmd-selpop-lanyard'>
+            <div className='nvmd-selpop-lanyard-strap' aria-hidden='true'>
+              <span className='nvmd-selpop-lanyard-band is-left' />
+              <span className='nvmd-selpop-lanyard-band is-right' />
+            </div>
+            <div className='nvmd-selpop-lanyard-swing'>
+              <span className='nvmd-selpop-lanyard-clip' aria-hidden='true' />
               <div
-                className='nvmd-selpop-ai-drag'
-                title={t('Sel-Ai-Drag')}
-                onPointerEnter={() => armDrag(true)}
-                onPointerLeave={() => armDrag(false)}
-                onPointerDown={() => armDrag(true)}
-                onPointerUp={() => armDrag(false)}
-                onPointerCancel={() => armDrag(false)}
+                className='nvmd-selpop nvmd-selpop-ai nvmd-selpop-lanyard-card'
+                role='dialog'
+                aria-label={t('Sel-Ai-Title')}
               >
-                <Sparkles className='nvmd-selpop-ai-icon' aria-hidden='true' />
-                <span className='nvmd-selpop-ai-title'>{t('Sel-Ai-Ask')}</span>
-                <GripHorizontal
-                  className='nvmd-selpop-ai-grip'
-                  aria-hidden='true'
-                />
-              </div>
-              <button
-                type='button'
-                className='nvmd-selpop-ai-close'
-                title={t('Sel-Ai-Close')}
-                aria-label={t('Sel-Ai-Close')}
-                onClick={handleCloseAi}
-              >
-                <X className='nvmd-selpop-ai-closeicon' aria-hidden='true' />
-              </button>
-            </div>
-            <div className='nvmd-selpop-ai-question'>
-              <span className='nvmd-selpop-ai-qlabel'>
-                {t('Sel-Ai-Selected')}
-              </span>
-              <span className='nvmd-selpop-ai-qtext' title={popup.text}>
-                {popup.text}
-              </span>
-            </div>
-            <div ref={answerRef} className='nvmd-selpop-ai-answer'>
-              {ai.unavailable ? (
-                <div className='nvmd-selpop-ai-error'>
-                  <strong>{t('Llm-Not-Installed')}</strong>
-                  <span>{t('Llm-Not-Installed-Hint')}</span>
+                <div className='nvmd-selpop-ai-head'>
+                  <div
+                    className='nvmd-selpop-ai-drag'
+                    title={t('Sel-Ai-Drag')}
+                    onPointerEnter={() => armDrag(true)}
+                    onPointerLeave={() => armDrag(false)}
+                    onPointerDown={() => armDrag(true)}
+                    onPointerUp={() => armDrag(false)}
+                    onPointerCancel={() => armDrag(false)}
+                  >
+                    <Sparkles
+                      className='nvmd-selpop-ai-icon'
+                      aria-hidden='true'
+                    />
+                    <span className='nvmd-selpop-ai-title'>
+                      {t('Sel-Ai-Ask')}
+                    </span>
+                    <GripHorizontal
+                      className='nvmd-selpop-ai-grip'
+                      aria-hidden='true'
+                    />
+                  </div>
+                  <button
+                    type='button'
+                    className='nvmd-selpop-ai-close'
+                    title={t('Sel-Ai-Close')}
+                    aria-label={t('Sel-Ai-Close')}
+                    onClick={handleCloseAi}
+                  >
+                    <X
+                      className='nvmd-selpop-ai-closeicon'
+                      aria-hidden='true'
+                    />
+                  </button>
                 </div>
-              ) : (
-                <>
-                  {ai.thread.map((turn, index) => (
-                    <div
-                      key={`${turn.role}-${index}`}
-                      className={`nvmd-selpop-ai-turn is-${turn.role}`}
-                    >
-                      {turn.role === 'assistant' ? (
-                        <MarkdownView
-                          content={turn.content}
-                          className='nvmd-ai-md'
-                        />
-                      ) : (
-                        turn.content
-                      )}
-                    </div>
-                  ))}
-                  {ai.phase === 'error' ? (
+                <div className='nvmd-selpop-ai-question'>
+                  <span className='nvmd-selpop-ai-qlabel'>
+                    {t('Sel-Ai-Selected')}
+                  </span>
+                  <span className='nvmd-selpop-ai-qtext' title={popup.text}>
+                    {popup.text}
+                  </span>
+                </div>
+                <div ref={answerRef} className='nvmd-selpop-ai-answer'>
+                  {ai.unavailable ? (
                     <div className='nvmd-selpop-ai-error'>
-                      {t('Llm-Error-Detail', {
-                        error: ai.error || t('Llm-Error'),
-                      })}
+                      <strong>{t('Llm-Not-Installed')}</strong>
+                      <span>{t('Llm-Not-Installed-Hint')}</span>
                     </div>
-                  ) : null}
-                  {ai.answer ? (
-                    <div className='nvmd-selpop-ai-turn is-assistant'>
-                      <MarkdownView
-                        content={ai.answer}
-                        className='nvmd-ai-md'
-                        streaming={
-                          aiBusy
-                            ? {
-                                hasNextChunk: true,
-                                incompleteMarkdown: 'complete',
-                                enableAnimation: false,
-                              }
-                            : false
-                        }
-                      />
-                      {aiBusy ? (
-                        <span
-                          className='nvmd-selpop-ai-cursor'
-                          aria-hidden='true'
-                        />
+                  ) : (
+                    <>
+                      {ai.thread.map((turn, index) => (
+                        <div
+                          key={`${turn.role}-${index}`}
+                          className={`nvmd-selpop-ai-turn is-${turn.role}`}
+                        >
+                          {turn.role === 'assistant' ? (
+                            <MarkdownView
+                              content={turn.content}
+                              className='nvmd-ai-md'
+                            />
+                          ) : (
+                            turn.content
+                          )}
+                        </div>
+                      ))}
+                      {ai.phase === 'error' ? (
+                        <div className='nvmd-selpop-ai-error'>
+                          {t('Llm-Error-Detail', {
+                            error: ai.error || t('Llm-Error'),
+                          })}
+                        </div>
                       ) : null}
-                    </div>
-                  ) : aiBusy ? (
-                    <span className='nvmd-selpop-ai-loading'>
-                      <LoaderCircle
-                        className='nvmd-selpop-ai-spin'
+                      {ai.answer ? (
+                        <div className='nvmd-selpop-ai-turn is-assistant'>
+                          <MarkdownView
+                            content={ai.answer}
+                            className='nvmd-ai-md'
+                            streaming={
+                              aiBusy
+                                ? {
+                                    hasNextChunk: true,
+                                    incompleteMarkdown: 'complete',
+                                    enableAnimation: false,
+                                  }
+                                : false
+                            }
+                          />
+                          {aiBusy ? (
+                            <span
+                              className='nvmd-selpop-ai-cursor'
+                              aria-hidden='true'
+                            />
+                          ) : null}
+                        </div>
+                      ) : aiBusy ? (
+                        <span className='nvmd-selpop-ai-loading'>
+                          <LoaderCircle
+                            className='nvmd-selpop-ai-spin'
+                            aria-hidden='true'
+                          />
+                          {t('Sel-Ai-Loading')}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+                {!ai.unavailable && (
+                  <form
+                    className='nvmd-selpop-ai-compose'
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      sendFollowUp();
+                    }}
+                  >
+                    <input
+                      ref={inputRef}
+                      className='nvmd-selpop-ai-input'
+                      value={followUp}
+                      placeholder={t('Sel-Ai-Follow-Placeholder')}
+                      aria-label={t('Sel-Ai-Follow-Placeholder')}
+                      autoComplete='off'
+                      spellCheck={false}
+                      disabled={aiBusy}
+                      onChange={(event) => setFollowUp(event.target.value)}
+                      onPointerDown={focusComposer}
+                      onFocus={focusComposer}
+                    />
+                    <button
+                      type='submit'
+                      className='nvmd-selpop-ai-send'
+                      title={t('Sel-Ai-Send')}
+                      aria-label={t('Sel-Ai-Send')}
+                      disabled={aiBusy || !followUp.trim()}
+                    >
+                      <ArrowUp
+                        className='nvmd-selpop-ai-sendicon'
                         aria-hidden='true'
                       />
-                      {t('Sel-Ai-Loading')}
-                    </span>
-                  ) : null}
-                </>
-              )}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
-            {!ai.unavailable && (
-              <form
-                className='nvmd-selpop-ai-compose'
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  sendFollowUp();
-                }}
-              >
-                <input
-                  ref={inputRef}
-                  className='nvmd-selpop-ai-input'
-                  value={followUp}
-                  placeholder={t('Sel-Ai-Follow-Placeholder')}
-                  aria-label={t('Sel-Ai-Follow-Placeholder')}
-                  autoComplete='off'
-                  spellCheck={false}
-                  disabled={aiBusy}
-                  onChange={(event) => setFollowUp(event.target.value)}
-                  onPointerDown={focusComposer}
-                  onFocus={focusComposer}
-                />
-                <button
-                  type='submit'
-                  className='nvmd-selpop-ai-send'
-                  title={t('Sel-Ai-Send')}
-                  aria-label={t('Sel-Ai-Send')}
-                  disabled={aiBusy || !followUp.trim()}
-                >
-                  <ArrowUp
-                    className='nvmd-selpop-ai-sendicon'
-                    aria-hidden='true'
-                  />
-                </button>
-              </form>
-            )}
-            <div className='nvmd-selpop-ai-foot'>{t('Sel-Ai-Foot')}</div>
           </div>
         ) : (
           <SelectionResultCard

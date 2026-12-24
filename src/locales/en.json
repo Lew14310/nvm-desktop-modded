@@ -777,7 +777,6 @@
   "Sel-Ai-Selected": "Selected text",
   "Sel-Ai-No-Result": "No dictionary match — ask AI to explain",
   "Sel-Ai-Drag": "Drag the header to move",
-  "Sel-Ai-Foot": "Drag header to move · Esc to close",
   "Sel-Ai-Close": "Close",
   "Sel-Ai-Empty": "Local AI returned nothing",
   "Sel-Ai-Follow-Placeholder": "Ask a follow-up, Enter to send",

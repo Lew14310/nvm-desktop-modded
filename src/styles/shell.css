@@ -3924,7 +3924,7 @@ html[data-theme='dark'] .nvmd-node-chip {
   backdrop-filter: blur(20px) saturate(1.25);
   -webkit-backdrop-filter: blur(20px) saturate(1.25);
   color: var(--ink);
-  animation: nvmd-selpop-in 0.12s ease-out;
+  animation: nvmd-selpop-in 0.28s cubic-bezier(0.22, 1.08, 0.36, 1) both;
 }
 
 html.dark .nvmd-selpop,
@@ -4141,18 +4141,26 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 @keyframes nvmd-selpop-in {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(3px);
+    filter: blur(6px);
+    transform: translateY(10px) scale(0.92);
   }
-  to {
+  58% {
     opacity: 1;
-    transform: translateY(0);
+    filter: blur(0);
+    transform: translateY(-2px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nvmd-selpop {
+  .nvmd-selpop,
+  .nvmd-selpop-lanyard-swing {
     animation: none;
   }
 }
@@ -4226,6 +4234,147 @@ html[data-theme='dark'] .nvmd-selpop {
   width: 320px;
   height: 356px;
   max-height: none;
+}
+
+/* 挂绳工牌：点完「交给我吧」后卡牌从窗口顶部被拉下来，落定后轻轻摆动 */
+.nvmd-selpop-lanyard {
+  position: relative;
+  width: 320px;
+  padding-top: 42px;
+}
+
+.nvmd-selpop-lanyard-strap {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  pointer-events: none;
+}
+
+.nvmd-selpop-lanyard-band {
+  position: absolute;
+  top: -6px;
+  width: 10px;
+  height: 52px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    180deg,
+    var(--nv-accent) 0 4px,
+    color-mix(in srgb, var(--nv-accent) 62%, #ffffff) 4px 8px
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 1px 3px rgba(15, 18, 28, 0.18);
+  transform-origin: 50% 0;
+}
+
+.nvmd-selpop-lanyard-band.is-left {
+  left: 50%;
+  margin-left: -23px;
+  transform: rotate(23deg);
+}
+
+.nvmd-selpop-lanyard-band.is-right {
+  left: 50%;
+  margin-left: 13px;
+  transform: rotate(-23deg);
+}
+
+.nvmd-selpop-lanyard-swing {
+  position: relative;
+  padding-top: 12px;
+  transform-origin: 50% 4px;
+  animation:
+    nvmd-lanyard-drop 0.72s cubic-bezier(0.2, 0.92, 0.28, 1.06) both,
+    nvmd-lanyard-sway 5.6s ease-in-out 0.74s infinite;
+}
+
+.nvmd-selpop-lanyard-clip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: 36px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    180deg,
+    #f7f9fc 0%,
+    #d5dbe4 46%,
+    #b3bcc9 54%,
+    #e8edf3 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 18, 28, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 2px 4px rgba(15, 18, 28, 0.24);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.nvmd-selpop-lanyard-clip::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 16px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nv-accent) 62%, #202430);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35);
+  transform: translateX(-50%);
+}
+
+.nvmd-selpop-lanyard-card {
+  position: relative;
+  z-index: 1;
+  width: 320px;
+  height: 356px;
+  border-radius: 14px;
+  box-shadow:
+    0 22px 42px -20px rgba(15, 18, 28, 0.5),
+    0 6px 14px -8px rgba(15, 18, 28, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  animation: none;
+}
+
+@keyframes nvmd-lanyard-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-145%) rotate(-6deg);
+  }
+  40% {
+    opacity: 1;
+  }
+  58% {
+    transform: translateY(3.5%) rotate(3deg);
+  }
+  78% {
+    transform: translateY(-1.2%) rotate(-1.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes nvmd-lanyard-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(1.3deg);
+  }
+  75% {
+    transform: rotate(-1.3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvmd-selpop-lanyard-swing,
+  .nvmd-selpop-lanyard-card {
+    animation: none;
+  }
 }
 
 .nvmd-selpop-ai-head {
@@ -4504,14 +4653,6 @@ html[data-theme='dark'] .nvmd-selpop {
   font-size: 11.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.nvmd-selpop-ai-foot {
-  flex: none;
-  padding: 5px 10px;
-  border-top: 1px solid color-mix(in oklab, var(--line) 50%, transparent);
-  color: var(--ink-3);
-  font-size: 10px;
 }
 
 @keyframes nvmd-selpop-spin {
