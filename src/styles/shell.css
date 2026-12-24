@@ -4366,6 +4366,107 @@ html[data-theme='dark'] .nvmd-selpop {
   white-space: pre-wrap;
 }
 
+/* 多轮对话气泡：追问靠右浅红底，AI 回答左对齐正文 */
+.nvmd-selpop-ai-turn {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.nvmd-selpop-ai-turn:last-child {
+  margin-bottom: 0;
+}
+
+.nvmd-selpop-ai-turn.is-user {
+  width: fit-content;
+  max-width: 88%;
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 8px 8px 2px 8px;
+  background: color-mix(in srgb, var(--nv-accent) 12%, transparent);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.nvmd-selpop-ai-turn.is-assistant {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 追问输入框：点一下临时激活小窗（Rust selection_popup_focus）再打字 */
+.nvmd-selpop-ai-compose {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+}
+
+.nvmd-selpop-ai-input {
+  min-width: 0;
+  height: 28px;
+  flex: 1 1 auto;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  color: var(--ink);
+  font-size: 11.5px;
+  outline: none;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.nvmd-selpop-ai-input::placeholder {
+  color: var(--ink-3);
+}
+
+.nvmd-selpop-ai-input:focus {
+  border-color: color-mix(in srgb, var(--nv-accent) 55%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nv-accent) 16%, transparent);
+}
+
+.nvmd-selpop-ai-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nvmd-selpop-ai-send {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--nv-accent) 28%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--nv-accent) 9%, transparent);
+  color: var(--nv-accent);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.nvmd-selpop-ai-send:hover {
+  background: color-mix(in srgb, var(--nv-accent) 16%, transparent);
+}
+
+.nvmd-selpop-ai-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.nvmd-selpop-ai-sendicon {
+  width: 14px;
+  height: 14px;
+}
+
 .nvmd-selpop-ai-loading {
   display: inline-flex;
   align-items: center;

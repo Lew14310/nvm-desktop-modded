@@ -780,6 +780,8 @@
   "Sel-Ai-Foot": "拖动顶部可移动 · Esc 关闭",
   "Sel-Ai-Close": "关闭",
   "Sel-Ai-Empty": "本地 AI 没有返回内容",
+  "Sel-Ai-Follow-Placeholder": "继续追问，Enter 发送",
+  "Sel-Ai-Send": "发送",
   "Calendar-Open": "日历",
   "Calendar-Today": "今天",
   "Calendar-Today-Mark": "今",

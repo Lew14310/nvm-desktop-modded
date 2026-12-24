@@ -75,6 +75,20 @@ pub fn selection_popup_drag_arm(armed: bool) -> CmdResult<()> {
     }
 }
 
+/// 固定态输入框获得焦点时临时允许激活小窗，键盘输入才能进到输入框
+#[tauri::command]
+pub fn selection_popup_focus(app: tauri::AppHandle) -> CmdResult<()> {
+    #[cfg(target_os = "windows")]
+    {
+        return win::focus_pinned(&app);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
 #[tauri::command]
 pub fn selection_popup_hide(app: tauri::AppHandle) -> CmdResult<()> {
     #[cfg(target_os = "windows")]
@@ -318,6 +332,29 @@ mod win {
         DRAG_ARMED.store(armed, Ordering::Relaxed);
     }
 
+    /// 暂时去掉 WS_EX_NOACTIVATE 并激活小窗，让固定态的追问输入框能接收键盘（关闭时恢复）
+    pub(super) fn focus_pinned(app: &AppHandle) -> CmdResult<()> {
+        if !POPUP_VISIBLE.load(Ordering::Relaxed) || !POPUP_PINNED.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let handle = app.clone();
+        app.run_on_main_thread(move || {
+            let Some(window) = handle.get_webview_window(POPUP_LABEL) else {
+                return;
+            };
+            let Ok(hwnd) = window.hwnd() else {
+                return;
+            };
+            let hwnd = HWND(hwnd.0);
+            unsafe {
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as isize));
+            }
+            let _ = window.set_focus();
+        })
+        .map_err(|err| err.to_string())
+    }
+
     pub(super) fn hide() {
         let raw = POPUP_HWND.load(Ordering::Relaxed);
         POPUP_VISIBLE.store(false, Ordering::Relaxed);
@@ -326,7 +363,11 @@ mod win {
         DRAG_ARMED.store(false, Ordering::Relaxed);
         if raw != 0 {
             unsafe {
-                let _ = ShowWindowAsync(HWND(raw as *mut core::ffi::c_void), SW_HIDE);
+                let hwnd = HWND(raw as *mut core::ffi::c_void);
+                // 恢复不抢焦点样式，下次划词仍无焦点弹出
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+                let _ = ShowWindowAsync(hwnd, SW_HIDE);
             }
         }
     }

@@ -145,7 +145,8 @@ export const copy = {
               tag: '新增',
               items: [
                 '划词弹窗在翻译之外新增「交给我吧」：没有词典翻译也会弹出卡片，点击即展开本地 AI 问答面板并自动流式回答（问句按回答问题处理，其余按解释选中内容处理）',
-                '点击「交给我吧」后小窗固定原位置并可按住标题栏拖动，点击外部或打字都不收起，按 Esc 或点 × 关闭',
+                '「交给我吧」回答完成后可在底部输入框继续追问（Enter 发送），带上本轮上下文多轮问答；点击输入框临时激活小窗接收键盘',
+                '点击「交给我吧」后小窗固定原位置并可按住标题栏拖动，点击外部或打字都不收起，按 Esc 或点 × 关闭并清空本轮对话记忆',
               ],
             },
             {
@@ -1244,7 +1245,8 @@ export const copy = {
               tag: 'Added',
               items: [
                 'The selection popup now offers "leave it to me" beyond translation: the card appears even without a dictionary result, and clicking it opens a local AI Q&A panel that streams an answer (questions are answered, other text is explained)',
-                'Clicking it pins the popup in place and lets you drag it by the title bar; clicking elsewhere or typing keeps it open, while Esc or × closes it',
+                'After the answer finishes, keep asking follow-up questions from the input at the bottom (Enter to send) with full context; clicking the input temporarily activates the popup for keyboard input',
+                'Clicking it pins the popup in place and lets you drag it by the title bar; clicking elsewhere or typing keeps it open, while Esc or × closes it and clears the conversation memory',
               ],
             },
             {

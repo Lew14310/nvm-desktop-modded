@@ -10,7 +10,13 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type Event } from '@tauri-apps/api/event';
-import { GripHorizontal, LoaderCircle, Sparkles, X } from 'lucide-react';
+import {
+  ArrowUp,
+  GripHorizontal,
+  LoaderCircle,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,6 +27,7 @@ import {
   getLlmModelStatus,
   LOCAL_LLM_PARAMS,
   localLlmFetch,
+  type LlmChatMessage,
 } from '@/lib/llm-engine';
 import {
   canEngineSelection,
@@ -54,12 +61,16 @@ type PopupState = {
 
 type AiPhase = 'idle' | 'loading' | 'streaming' | 'done' | 'error';
 
+type AiTurn = { role: 'user' | 'assistant'; content: string };
+
 type AiState = {
   phase: AiPhase;
   answer: string;
   error: string;
   /** 本地大模型还没导入（不是请求出错） */
   unavailable: boolean;
+  /** 已完成的对话（首轮回答 + 追问与回复），当前流式内容仍在 answer 里 */
+  thread: AiTurn[];
 };
 
 const EMPTY_AI: AiState = {
@@ -67,6 +78,7 @@ const EMPTY_AI: AiState = {
   answer: '',
   error: '',
   unavailable: false,
+  thread: [],
 };
 
 const hideWindow = () => {
@@ -86,7 +98,7 @@ function buildSelectionPrompt(text: string): string {
 
 /** 流式读本地 llama-server 的 SSE；返回 unavailable 表示模型未导入 */
 async function streamLocalAi(
-  text: string,
+  messages: ReadonlyArray<LlmChatMessage>,
   signal: AbortSignal,
   onDelta: (answer: string) => void,
 ): Promise<'done' | 'unavailable'> {
@@ -98,9 +110,7 @@ async function streamLocalAi(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...LOCAL_LLM_PARAMS,
-      messages: buildLocalLlmMessages([
-        { role: 'user', content: buildSelectionPrompt(text) },
-      ]),
+      messages: buildLocalLlmMessages(messages),
     }),
     signal,
   });
@@ -149,13 +159,17 @@ export const Component: React.FC = () => {
   const [popup, setPopup] = useState<PopupState | null>(null);
   const [ai, setAi] = useState<AiState>(EMPTY_AI);
   const [copied, setCopied] = useState<string | null>(null);
+  const [followUp, setFollowUp] = useState('');
   const dictRef = useRef<ZhEnDictionary | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const aliveRef = useRef(true);
   const activeIdRef = useRef(0);
   const pinnedRef = useRef(false);
   const aiAbortRef = useRef<AbortController | null>(null);
+  const historyRef = useRef<LlmChatMessage[]>([]);
   const hideTimerRef = useRef<number | null>(null);
+  const aiBusy = ai.phase === 'loading' || ai.phase === 'streaming';
 
   useEffect(() => {
     aliveRef.current = true;
@@ -168,6 +182,8 @@ export const Component: React.FC = () => {
     const abortAi = () => {
       aiAbortRef.current?.abort();
       aiAbortRef.current = null;
+      historyRef.current = [];
+      setFollowUp('');
       setAi(EMPTY_AI);
     };
 
@@ -353,6 +369,71 @@ export const Component: React.FC = () => {
     void invoke('selection_popup_drag_arm', { armed }).catch(() => {});
   };
 
+  /** 发起一轮本地 AI 请求：流式更新当前回答，完成后落入会话记录 */
+  const runAi = (request: LlmChatMessage[], controller: AbortController) => {
+    setAi((prev) => ({
+      ...prev,
+      phase: 'loading',
+      answer: '',
+      error: '',
+      unavailable: false,
+    }));
+    let answer = '';
+    void streamLocalAi(request, controller.signal, (next) => {
+      answer = next;
+      if (!aliveRef.current || aiAbortRef.current !== controller) return;
+      setAi((prev) => ({ ...prev, phase: 'streaming', answer: next }));
+    })
+      .then((outcome) => {
+        if (!aliveRef.current || aiAbortRef.current !== controller) return;
+        aiAbortRef.current = null;
+        if (outcome === 'unavailable') {
+          setAi((prev) => ({
+            ...prev,
+            phase: 'error',
+            answer: '',
+            error: '',
+            unavailable: true,
+          }));
+          return;
+        }
+        if (!answer) {
+          setAi((prev) => ({
+            ...prev,
+            phase: 'error',
+            answer: '',
+            error: t('Sel-Ai-Empty'),
+          }));
+          return;
+        }
+        historyRef.current = [
+          ...request,
+          { role: 'assistant', content: answer },
+        ];
+        setAi((prev) => ({
+          ...prev,
+          phase: 'done',
+          answer: '',
+          thread: [...prev.thread, { role: 'assistant', content: answer }],
+        }));
+      })
+      .catch((err: unknown) => {
+        if (!aliveRef.current || aiAbortRef.current !== controller) return;
+        aiAbortRef.current = null;
+        if (err instanceof Error && err.name === 'AbortError') {
+          setAi((prev) => ({ ...prev, phase: 'done', answer: '' }));
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        setAi((prev) => ({
+          ...prev,
+          phase: 'error',
+          answer: '',
+          error: message,
+        }));
+      });
+  };
+
   /** 点「交给我吧」：小窗钉在原位置，展开 AI 面板并开始流式回答 */
   const handleAskAi = () => {
     if (!popup || popup.pinned) return;
@@ -365,41 +446,48 @@ export const Component: React.FC = () => {
     aiAbortRef.current?.abort();
     const controller = new AbortController();
     aiAbortRef.current = controller;
+    historyRef.current = [
+      { role: 'user', content: buildSelectionPrompt(text) },
+    ];
+    setFollowUp('');
     setPopup((prev) => (prev ? { ...prev, pinned: true } : prev));
-    setAi({ phase: 'loading', answer: '', error: '', unavailable: false });
-    void streamLocalAi(text, controller.signal, (answer) => {
-      if (!aliveRef.current || aiAbortRef.current !== controller) return;
-      setAi((prev) => ({ ...prev, phase: 'streaming', answer }));
-    })
-      .then((outcome) => {
-        if (!aliveRef.current || aiAbortRef.current !== controller) return;
-        aiAbortRef.current = null;
-        if (outcome === 'unavailable') {
-          setAi({ phase: 'error', answer: '', error: '', unavailable: true });
-          return;
-        }
-        setAi((prev) =>
-          prev.answer
-            ? { ...prev, phase: 'done' }
-            : { ...prev, phase: 'error', error: t('Sel-Ai-Empty') },
-        );
-      })
-      .catch((err: unknown) => {
-        if (!aliveRef.current || aiAbortRef.current !== controller) return;
-        aiAbortRef.current = null;
-        if (err instanceof Error && err.name === 'AbortError') {
-          setAi((prev) => ({ ...prev, phase: 'done' }));
-          return;
-        }
-        const message = err instanceof Error ? err.message : String(err);
-        setAi((prev) => ({ ...prev, phase: 'error', error: message }));
-      });
+    setAi({ ...EMPTY_AI, phase: 'loading' });
+    runAi(historyRef.current, controller);
+  };
+
+  /** 输入框获得焦点时把键盘焦点交给小窗，才能继续打字追问 */
+  const focusComposer = () => {
+    if (!pinnedRef.current) return;
+    void invoke('selection_popup_focus')
+      .then(() => inputRef.current?.focus())
+      .catch(() => {});
+  };
+
+  /** 回答说完后继续追问：带上前面完整会话作为上下文 */
+  const sendFollowUp = () => {
+    const question = followUp.trim();
+    if (!question || aiBusy || ai.unavailable || !pinnedRef.current) return;
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    const request: LlmChatMessage[] = [
+      ...historyRef.current,
+      { role: 'user', content: question },
+    ];
+    setFollowUp('');
+    setAi((prev) => ({
+      ...prev,
+      thread: [...prev.thread, { role: 'user', content: question }],
+    }));
+    runAi(request, controller);
   };
 
   const handleCloseAi = () => {
     pinnedRef.current = false;
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
+    historyRef.current = [];
+    setFollowUp('');
     activeIdRef.current = 0;
     setAi(EMPTY_AI);
     setPopup(null);
@@ -407,8 +495,6 @@ export const Component: React.FC = () => {
     armDrag(false);
     hideWindow();
   };
-
-  const aiBusy = ai.phase === 'loading' || ai.phase === 'streaming';
 
   return (
     <div className='nvmd-popup-root'>
@@ -461,32 +547,80 @@ export const Component: React.FC = () => {
                   <strong>{t('Llm-Not-Installed')}</strong>
                   <span>{t('Llm-Not-Installed-Hint')}</span>
                 </div>
-              ) : ai.phase === 'error' ? (
-                <div className='nvmd-selpop-ai-error'>
-                  {t('Llm-Error-Detail', {
-                    error: ai.error || t('Llm-Error'),
-                  })}
-                </div>
-              ) : ai.answer ? (
+              ) : (
                 <>
-                  <div className='nvmd-selpop-ai-text'>{ai.answer}</div>
-                  {aiBusy ? (
-                    <span
-                      className='nvmd-selpop-ai-cursor'
-                      aria-hidden='true'
-                    />
+                  {ai.thread.map((turn, index) => (
+                    <div
+                      key={`${turn.role}-${index}`}
+                      className={`nvmd-selpop-ai-turn is-${turn.role}`}
+                    >
+                      {turn.content}
+                    </div>
+                  ))}
+                  {ai.phase === 'error' ? (
+                    <div className='nvmd-selpop-ai-error'>
+                      {t('Llm-Error-Detail', {
+                        error: ai.error || t('Llm-Error'),
+                      })}
+                    </div>
+                  ) : null}
+                  {ai.answer ? (
+                    <div className='nvmd-selpop-ai-turn is-assistant'>
+                      {ai.answer}
+                      {aiBusy ? (
+                        <span
+                          className='nvmd-selpop-ai-cursor'
+                          aria-hidden='true'
+                        />
+                      ) : null}
+                    </div>
+                  ) : aiBusy ? (
+                    <span className='nvmd-selpop-ai-loading'>
+                      <LoaderCircle
+                        className='nvmd-selpop-ai-spin'
+                        aria-hidden='true'
+                      />
+                      {t('Sel-Ai-Loading')}
+                    </span>
                   ) : null}
                 </>
-              ) : (
-                <span className='nvmd-selpop-ai-loading'>
-                  <LoaderCircle
-                    className='nvmd-selpop-ai-spin'
-                    aria-hidden='true'
-                  />
-                  {t('Sel-Ai-Loading')}
-                </span>
               )}
             </div>
+            {!ai.unavailable && (
+              <form
+                className='nvmd-selpop-ai-compose'
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  sendFollowUp();
+                }}
+              >
+                <input
+                  ref={inputRef}
+                  className='nvmd-selpop-ai-input'
+                  value={followUp}
+                  placeholder={t('Sel-Ai-Follow-Placeholder')}
+                  aria-label={t('Sel-Ai-Follow-Placeholder')}
+                  autoComplete='off'
+                  spellCheck={false}
+                  disabled={aiBusy}
+                  onChange={(event) => setFollowUp(event.target.value)}
+                  onPointerDown={focusComposer}
+                  onFocus={focusComposer}
+                />
+                <button
+                  type='submit'
+                  className='nvmd-selpop-ai-send'
+                  title={t('Sel-Ai-Send')}
+                  aria-label={t('Sel-Ai-Send')}
+                  disabled={aiBusy || !followUp.trim()}
+                >
+                  <ArrowUp
+                    className='nvmd-selpop-ai-sendicon'
+                    aria-hidden='true'
+                  />
+                </button>
+              </form>
+            )}
             <div className='nvmd-selpop-ai-foot'>{t('Sel-Ai-Foot')}</div>
           </div>
         ) : (

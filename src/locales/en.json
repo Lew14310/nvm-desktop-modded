@@ -780,6 +780,8 @@
   "Sel-Ai-Foot": "Drag header to move · Esc to close",
   "Sel-Ai-Close": "Close",
   "Sel-Ai-Empty": "Local AI returned nothing",
+  "Sel-Ai-Follow-Placeholder": "Ask a follow-up, Enter to send",
+  "Sel-Ai-Send": "Send",
   "Calendar-Open": "Calendar",
   "Calendar-Today": "Today",
   "Calendar-Today-Mark": "Now",

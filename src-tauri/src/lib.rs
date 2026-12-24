@@ -280,6 +280,7 @@ pub fn run() {
             // 系统级划词翻译小窗
             cmd::selection_popup::selection_popup_present,
             cmd::selection_popup::selection_popup_drag_arm,
+            cmd::selection_popup::selection_popup_focus,
             cmd::selection_popup::selection_popup_hide,
             cmd::selection_popup::selection_popup_copy,
             cmd::selection_popup::selection_popup_replace,
