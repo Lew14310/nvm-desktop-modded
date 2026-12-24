@@ -5796,6 +5796,11 @@ html[data-theme='dark'] .nvmd-selpop {
   background: var(--nv-accent);
 }
 
+.nvmd-ai-skill-switch.is-locked {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .nvmd-ai-skill-switch-thumb {
   position: absolute;
   top: 2px;

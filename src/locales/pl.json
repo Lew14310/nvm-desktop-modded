@@ -1867,8 +1867,8 @@
   "Llm-Copied": "Skopiowano",
   "Llm-Skills": "Skills",
   "Llm-Skills-Title": "Umiejętności pracy",
-  "Llm-Skills-Hint": "Włączone umiejętności są automatycznie ładowane przed każdym pytaniem jako instrukcje dla lokalnego AI",
-  "Llm-Skills-Active": "Włączono: {{count}}",
+  "Llm-Skills-Hint": "Włączone umiejętności są automatycznie ładowane przed każdym pytaniem jako instrukcje dla lokalnego AI (maksymalnie 3 aktywne jednocześnie)",
+  "Llm-Skills-Active": "Włączono: {{count}} / {{max}}",
   "Llm-Skills-Close": "Zamknij",
   "Llm-Skills-Upload": "Wgraj plik umiejętności",
   "Llm-Skills-Format": "Obsługuje .md / .txt; zalecany format SKILL.md (opis, użycie, przykłady)",
@@ -1883,5 +1883,7 @@
   "Llm-Skills-Expand": "Użycie i przykłady",
   "Llm-Skills-Collapse": "Zwiń",
   "Llm-Skills-Usage": "Jak używać",
-  "Llm-Skills-Examples": "Przykłady"
+  "Llm-Skills-Examples": "Przykłady",
+  "Llm-Skills-Limit": "Można włączyć maksymalnie {{max}} umiejętności jednocześnie — najpierw wyłącz inną",
+  "Llm-Skills-Capped": "Można włączyć maksymalnie {{max}} umiejętności jednocześnie; pozostałe zaimportowane są domyślnie wyłączone"
 }

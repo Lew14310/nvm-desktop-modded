@@ -74,6 +74,7 @@ import {
   subscribeLlmModelChange,
 } from '@/lib/llm-engine';
 import {
+  MAX_ENABLED_SKILLS,
   buildSkillPrompt,
   downloadSkill,
   loadSkills,
@@ -1157,25 +1158,41 @@ const SkillsOverlay: FC<SkillsOverlayProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const enabledCount = skills.filter((skill) => skill.enabled).length;
+  const atLimit = enabledCount >= MAX_ENABLED_SKILLS;
 
   const handleFiles = (files: FileList | null) => {
     if (!files?.length) return;
     void readSkillFiles(files, skills.length).then(
       ({ accepted, rejected, full }) => {
-        if (accepted.length) {
-          onChange((prev) => [...prev, ...accepted]);
+        // 已有启用项占掉名额，新导入的只补剩余名额，其余默认关闭
+        const remaining = Math.max(0, MAX_ENABLED_SKILLS - enabledCount);
+        const nextSkills = accepted.map((skill, index) => ({
+          ...skill,
+          enabled: index < remaining,
+        }));
+        if (nextSkills.length) {
+          onChange((prev) => [...prev, ...nextSkills]);
           onError('');
         }
         if (full) {
           onError(t('Llm-Skills-Full'));
         } else if (rejected.length) {
           onError(t('Llm-Skills-Reject', { count: rejected.length }));
+        } else if (nextSkills.length > remaining) {
+          onError(t('Llm-Skills-Capped', { max: MAX_ENABLED_SKILLS }));
         }
       },
     );
   };
 
   const toggleSkill = (id: string) => {
+    const target = skills.find((skill) => skill.id === id);
+    if (!target) return;
+    if (!target.enabled && atLimit) {
+      onError(t('Llm-Skills-Limit', { max: MAX_ENABLED_SKILLS }));
+      return;
+    }
+    onError('');
     onChange((prev) =>
       prev.map((skill) =>
         skill.id === id ? { ...skill, enabled: !skill.enabled } : skill,
@@ -1184,6 +1201,7 @@ const SkillsOverlay: FC<SkillsOverlayProps> = ({
   };
 
   const removeSkill = (id: string) => {
+    onError('');
     onChange((prev) => prev.filter((skill) => skill.id !== id));
     if (expandedId === id) setExpandedId(null);
   };
@@ -1202,7 +1220,10 @@ const SkillsOverlay: FC<SkillsOverlayProps> = ({
               {t('Llm-Skills-Title')}
             </span>
             <span className='nvmd-ai-skills-active'>
-              {t('Llm-Skills-Active', { count: enabledCount })}
+              {t('Llm-Skills-Active', {
+                count: enabledCount,
+                max: MAX_ENABLED_SKILLS,
+              })}
             </span>
           </div>
           <p className='nvmd-ai-skills-hint'>{t('Llm-Skills-Hint')}</p>
@@ -1269,13 +1290,18 @@ const SkillsOverlay: FC<SkillsOverlayProps> = ({
                   <div className='flex flex-none items-center gap-1'>
                     <button
                       type='button'
-                      className='nvmd-ai-skill-switch'
+                      className={`nvmd-ai-skill-switch${!skill.enabled && atLimit ? ' is-locked' : ''}`}
                       role='switch'
                       aria-checked={skill.enabled}
+                      aria-disabled={!skill.enabled && atLimit}
                       title={
                         skill.enabled
                           ? t('Llm-Skills-Disable')
-                          : t('Llm-Skills-Enable')
+                          : atLimit
+                            ? t('Llm-Skills-Limit', {
+                                max: MAX_ENABLED_SKILLS,
+                              })
+                            : t('Llm-Skills-Enable')
                       }
                       onClick={() => toggleSkill(skill.id)}
                     >

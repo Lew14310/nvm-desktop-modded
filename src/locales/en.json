@@ -1867,8 +1867,8 @@
   "Llm-Copied": "Copied",
   "Llm-Skills": "Skills",
   "Llm-Skills-Title": "Work skills",
-  "Llm-Skills-Hint": "Enabled skills are loaded automatically before every prompt as instructions for the local AI",
-  "Llm-Skills-Active": "{{count}} enabled",
+  "Llm-Skills-Hint": "Enabled skills are loaded automatically before every prompt as instructions for the local AI (up to 3 active at a time)",
+  "Llm-Skills-Active": "{{count}} / {{max}} enabled",
   "Llm-Skills-Close": "Close",
   "Llm-Skills-Upload": "Upload skill file",
   "Llm-Skills-Format": "Supports .md / .txt; SKILL.md format recommended (description, usage, examples)",
@@ -1883,5 +1883,7 @@
   "Llm-Skills-Expand": "Usage & examples",
   "Llm-Skills-Collapse": "Collapse",
   "Llm-Skills-Usage": "How to use",
-  "Llm-Skills-Examples": "Examples"
+  "Llm-Skills-Examples": "Examples",
+  "Llm-Skills-Limit": "Up to {{max}} skills can be active at once; turn one off first",
+  "Llm-Skills-Capped": "Up to {{max}} skills can be active at once; extra imported skills stay off by default"
 }

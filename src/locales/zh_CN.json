@@ -1867,8 +1867,8 @@
   "Llm-Copied": "已复制",
   "Llm-Skills": "Skills",
   "Llm-Skills-Title": "工作技能",
-  "Llm-Skills-Hint": "启用的技能会在每次提问前自动加载，作为本地 AI 的工作说明",
-  "Llm-Skills-Active": "已启用 {{count}} 个",
+  "Llm-Skills-Hint": "启用的技能会在每次提问前自动加载，作为本地 AI 的工作说明（最多同时启用 3 个）",
+  "Llm-Skills-Active": "已启用 {{count}} / {{max}} 个",
   "Llm-Skills-Close": "关闭",
   "Llm-Skills-Upload": "上传技能文件",
   "Llm-Skills-Format": "支持 .md / .txt，推荐 SKILL.md 格式（介绍、怎么用、示例）",
@@ -1883,5 +1883,7 @@
   "Llm-Skills-Expand": "查看用法与示例",
   "Llm-Skills-Collapse": "收起",
   "Llm-Skills-Usage": "怎么用",
-  "Llm-Skills-Examples": "示例"
+  "Llm-Skills-Examples": "示例",
+  "Llm-Skills-Limit": "最多同时启用 {{max}} 个技能，请先关闭其他技能",
+  "Llm-Skills-Capped": "最多同时启用 {{max}} 个技能，其余新导入的技能已默认关闭"
 }

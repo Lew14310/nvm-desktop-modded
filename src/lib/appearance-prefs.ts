@@ -104,7 +104,20 @@ function mergeSkillLists(prev: string, next: string): string {
       merged.push(item);
       added = true;
     }
-    return added ? JSON.stringify(merged) : next;
+    if (!added) return next;
+    // 两端各自启用的技能并集后可能超过 3 个，按顺序只留前 3 个启用
+    let enabled = 0;
+    for (const item of merged) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        (item as { enabled?: unknown }).enabled === true
+      ) {
+        enabled += 1;
+        if (enabled > 3) (item as { enabled: boolean }).enabled = false;
+      }
+    }
+    return JSON.stringify(merged);
   } catch {
     return next;
   }

@@ -12,7 +12,7 @@ const MAX_SKILLS = 20;
 const MAX_SKILL_BYTES = 64 * 1024;
 /** 本地 CPU 预填充较慢，限制单个技能与总体注入长度 */
 const MAX_SKILL_PROMPT_CHARS = 900;
-const MAX_ENABLED_SKILLS = 3;
+export const MAX_ENABLED_SKILLS = 3;
 const MAX_SKILL_PROMPT_TOTAL = 2400;
 const SKILL_EXT_RE = /\.(md|markdown|txt)$/i;
 const USAGE_HEADING =
@@ -175,38 +175,56 @@ export const BUILTIN_SKILLS: LlmSkill[] = [
   },
 ];
 
+/** 最多同时启用 MAX_ENABLED_SKILLS 个：按列表顺序保留前几个启用项，超出的自动关闭 */
+export function capEnabledSkills(skills: LlmSkill[]): LlmSkill[] {
+  let enabled = 0;
+  return skills.map((skill) => {
+    if (!skill.enabled) return skill;
+    enabled += 1;
+    return enabled <= MAX_ENABLED_SKILLS ? skill : { ...skill, enabled: false };
+  });
+}
+
 export function loadSkills(): LlmSkill[] {
+  let list: LlmSkill[];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return BUILTIN_SKILLS.map((skill) => ({ ...skill }));
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed))
-      return BUILTIN_SKILLS.map((skill) => ({ ...skill }));
-    return parsed
-      .filter(
-        (item): item is LlmSkill =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof (item as LlmSkill).id === 'string' &&
-          typeof (item as LlmSkill).name === 'string',
-      )
-      .map((item) => ({
-        ...item,
-        description: item.description ?? '',
-        usage: item.usage ?? '',
-        examples: item.examples ?? '',
-        fileName: item.fileName ?? '',
-        builtin: Boolean(item.builtin),
-        enabled: Boolean(item.enabled),
-      }));
+    if (!raw) {
+      list = BUILTIN_SKILLS.map((skill) => ({ ...skill }));
+    } else {
+      const parsed = JSON.parse(raw) as unknown;
+      list = Array.isArray(parsed)
+        ? parsed
+            .filter(
+              (item): item is LlmSkill =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as LlmSkill).id === 'string' &&
+                typeof (item as LlmSkill).name === 'string',
+            )
+            .map((item) => ({
+              ...item,
+              description: item.description ?? '',
+              usage: item.usage ?? '',
+              examples: item.examples ?? '',
+              fileName: item.fileName ?? '',
+              builtin: Boolean(item.builtin),
+              enabled: Boolean(item.enabled),
+            }))
+        : BUILTIN_SKILLS.map((skill) => ({ ...skill }));
+    }
   } catch {
-    return BUILTIN_SKILLS.map((skill) => ({ ...skill }));
+    list = BUILTIN_SKILLS.map((skill) => ({ ...skill }));
   }
+  return capEnabledSkills(list);
 }
 
 export function saveSkills(skills: ReadonlyArray<LlmSkill>): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(skills));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(capEnabledSkills([...skills])),
+    );
   } catch {
     // 存储不可用 / 写满时忽略，当前会话仍生效
   }
