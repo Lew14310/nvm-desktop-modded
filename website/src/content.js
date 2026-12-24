@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.0.8';
+export const VERSION = 'v4.0.9';
 
 export const copy = {
   zh: {
@@ -135,6 +135,29 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.0.9',
+          date: '2026-12-24',
+          summary:
+            '划词弹窗新增「交给我吧」本地 AI 问答并支持固定拖动，修复划词翻译干扰微信截屏与剪贴板的问题。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '划词弹窗在翻译之外新增「交给我吧」：没有词典翻译也会弹出卡片，点击即展开本地 AI 问答面板并自动流式回答（问句按回答问题处理，其余按解释选中内容处理）',
+                '点击「交给我吧」后小窗固定原位置并可按住标题栏拖动，点击外部或打字都不收起，按 Esc 或点 × 关闭',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '划词翻译跳过微信 / WeChat / QQ 等聊天客户端，不再影响其截屏与复制',
+                '恢复剪贴板前校验序号，仅当仍为本次划词结果时才恢复，不再覆盖新复制的内容',
+                '多行代码选区同样支持弹出划词卡片与 AI 问答',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.8',
           date: '2026-12-24',
@@ -1209,6 +1232,29 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.0.9',
+          date: '2026-12-24',
+          summary:
+            'Adds a "leave it to me" local AI Q&A to the selection popup with pinning and dragging, and fixes selection translation interfering with WeChat screenshots and clipboard.',
+          groups: [
+            {
+              tag: 'Added',
+              items: [
+                'The selection popup now offers "leave it to me" beyond translation: the card appears even without a dictionary result, and clicking it opens a local AI Q&A panel that streams an answer (questions are answered, other text is explained)',
+                'Clicking it pins the popup in place and lets you drag it by the title bar; clicking elsewhere or typing keeps it open, while Esc or × closes it',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Selection translation now skips chat clients such as WeChat and QQ, so their screenshots and copy are no longer affected',
+                'Clipboard contents are restored only when the clipboard sequence still matches this selection, so newly copied content is not overwritten',
+                'Multi-line code selections also show the card and support AI Q&A',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.0.8',
           date: '2026-12-24',
