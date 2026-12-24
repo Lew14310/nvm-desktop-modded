@@ -39,6 +39,7 @@ import {
   Paperclip,
   Plus,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -640,7 +641,11 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     const fileInputRef = useRef<HTMLInputElement>(null);
     const aliveRef = useRef(true);
     const abortRef = useRef<() => void>(() => {});
-    const busyRef = useRef(false);
+    const inFlightRef = useRef(false);
+    const queueRef = useRef<string[]>([]);
+    const [queueCount, setQueueCount] = useState(0);
+    const prevBusyRef = useRef(false);
+    const dispatchRef = useRef<(content: string) => void>(() => {});
 
     const [provider] = useState(() =>
       createChatProvider((message) => setErrorText(message)),
@@ -669,10 +674,31 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
 
     const busy = isRequesting;
 
+    /** 真正发出一条请求；队列里的消息由「请求结束」下降沿依次派发 */
+    const dispatch = (content: string) => {
+      inFlightRef.current = true;
+      setErrorText('');
+      onRequest({ messages: [{ role: 'user', content }] });
+    };
+    dispatchRef.current = dispatch;
+
     useEffect(() => {
       abortRef.current = abort;
-      busyRef.current = busy;
     });
+
+    // 上一条请求结束（busy true→false）时，自动把队列下一条顶上去
+    useEffect(() => {
+      const wasBusy = prevBusyRef.current;
+      prevBusyRef.current = busy;
+      if (!wasBusy || busy || !aliveRef.current) return;
+      const next = queueRef.current.shift();
+      if (next === undefined) {
+        inFlightRef.current = false;
+        return;
+      }
+      setQueueCount(queueRef.current.length);
+      dispatchRef.current(next);
+    }, [busy]);
 
     useEffect(() => {
       aliveRef.current = true;
@@ -682,8 +708,8 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     }, []);
 
     useEffect(() => {
-      onBusyChange(busy);
-    }, [busy, onBusyChange]);
+      onBusyChange(busy || queueCount > 0);
+    }, [busy, queueCount, onBusyChange]);
 
     useEffect(() => () => onBusyChange(false), [onBusyChange]);
 
@@ -716,21 +742,24 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       }
     }, [conversationId, storedMessages]);
 
-    // 切换对话 / 卸载时保存最后一批内容，并中止还在生成的请求
+    // 切换对话 / 卸载时保存最后一批内容，清空队列并中止还在生成的请求
     useEffect(
       () => () => {
         if (pendingPersistRef.current !== null) {
           window.clearTimeout(pendingPersistRef.current);
           pendingPersistRef.current = null;
         }
-        if (busyRef.current) abortRef.current();
+        queueRef.current = [];
+        if (inFlightRef.current) abortRef.current();
         persistRef.current(conversationId, storedRef.current);
       },
       [conversationId],
     );
 
     const clear = useCallback(() => {
-      if (busyRef.current) return;
+      if (inFlightRef.current) return;
+      queueRef.current = [];
+      setQueueCount(0);
       setMessages([]);
       setErrorText('');
       setCopiedId(null);
@@ -739,6 +768,8 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     useImperativeHandle(ref, () => ({ clear }), [clear]);
 
     const stop = () => {
+      queueRef.current = [];
+      setQueueCount(0);
       abort();
     };
 
@@ -759,18 +790,20 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
 
     const send = (raw?: string) => {
       const text = (raw ?? input).trim();
-      if ((!text && !attachments.length) || busyRef.current) return;
+      if (!text && !attachments.length) return;
       const parts: string[] = [];
       if (attachments.length) parts.push(formatAttachments(attachments));
       if (text) parts.push(text);
+      const content = parts.join('\n\n');
       setInput('');
       setAttachments([]);
       setAttachError('');
-      setErrorText('');
-      busyRef.current = true;
-      onRequest({
-        messages: [{ role: 'user', content: parts.join('\n\n') }],
-      });
+      if (inFlightRef.current) {
+        queueRef.current.push(content);
+        setQueueCount(queueRef.current.length);
+        return;
+      }
+      dispatch(content);
     };
 
     const copyEntry = async (id: string | number, text: string) => {
@@ -964,8 +997,6 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
           value={input}
           onChange={(value) => setInput(value)}
           onSubmit={(message) => send(message)}
-          loading={busy}
-          onCancel={stop}
           submitType='enter'
           autoSize={{ minRows: 1, maxRows: 5 }}
           placeholder={t('Llm-Input-Placeholder')}
@@ -1019,15 +1050,27 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
                   type='button'
                   className='nvmd-ai-attach-btn'
                   title={t('Llm-Attach-Hint')}
-                  disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Paperclip className='size-3.5' aria-hidden='true' />
                   <span>{t('Llm-Attach')}</span>
                 </button>
+                {busy || queueCount ? (
+                  <button
+                    type='button'
+                    className='nvmd-ai-stop-btn'
+                    title={t('Llm-Stop')}
+                    onClick={stop}
+                  >
+                    <Square className='size-3' aria-hidden='true' />
+                    <span>{t('Llm-Stop')}</span>
+                  </button>
+                ) : null}
               </div>
               <span className='nvmd-ai-sender-hint'>
-                {t('Llm-Sender-Hint')}
+                {queueCount
+                  ? t('Llm-Queue', { count: queueCount })
+                  : t('Llm-Sender-Hint')}
               </span>
             </div>
           }

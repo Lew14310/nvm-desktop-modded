@@ -1841,6 +1841,7 @@
   "Llm-Attach-Rejected": "有 {{count}} 个文件无法读取，仅支持文本/代码文件且单个 ≤256KB",
   "Llm-File-Expand": "展开内容",
   "Llm-File-Collapse": "收起内容",
+  "Llm-Queue": "排队中 {{count}} 条 · 前一条完成后自动发送",
   "Llm-Thinking-Process": "正在思考…",
   "Llm-Thought-Process": "思考过程",
   "Llm-Sender-Hint": "Enter 发送 · Shift+Enter 换行",

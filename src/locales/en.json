@@ -1841,6 +1841,7 @@
   "Llm-Attach-Rejected": "{{count}} file(s) could not be read; only text/code files ≤256KB are supported",
   "Llm-File-Expand": "Show content",
   "Llm-File-Collapse": "Hide content",
+  "Llm-Queue": "{{count}} queued · auto-sends when the previous finishes",
   "Llm-Thinking-Process": "Thinking…",
   "Llm-Thought-Process": "Thinking process",
   "Llm-Sender-Hint": "Enter to send · Shift+Enter for a new line",

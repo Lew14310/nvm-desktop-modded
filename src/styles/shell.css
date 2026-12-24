@@ -5265,6 +5265,7 @@ html[data-theme='dark'] .nvmd-selpop {
   display: flex;
   min-width: 0;
   align-items: center;
+  gap: 4px;
 }
 
 .nvmd-ai-file-input {
@@ -5300,6 +5301,30 @@ html[data-theme='dark'] .nvmd-selpop {
 .nvmd-ai-attach-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.nvmd-ai-stop-btn {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--nv-accent-soft) 58%, transparent);
+  color: var(--nv-accent);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+
+.nvmd-ai-stop-btn:hover {
+  border-color: color-mix(in oklab, var(--nv-accent) 55%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 85%, transparent);
 }
 
 .nvmd-ai-sender-hint {
