@@ -88,7 +88,7 @@ const MAX_ATTACH_FILE_CHARS = 6000;
 const TEXT_EXTENSIONS =
   '.c,.cc,.cpp,.cs,.css,.go,.h,.htm,.html,.java,.js,.json,.jsonc,.jsx,.less,.log,.lua,.md,.py,.rb,.rs,.sass,.scss,.sh,.sql,.svg,.toml,.ts,.tsx,.txt,.vue,.xml,.yaml,.yml';
 const TEXT_EXT_RE = new RegExp(
-  `\\.(${TEXT_EXTENSIONS.slice(1).split(',').join('|')})$`,
+  `\\.(${TEXT_EXTENSIONS.slice(1).replaceAll(',.', '|')})$`,
   'i',
 );
 
