@@ -4347,16 +4347,10 @@ html[data-theme='dark'] .nvmd-selpop {
   line-height: 1.6;
 }
 
-.nvmd-selpop-ai-text {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-/* 多轮对话气泡：追问靠右浅红底，AI 回答左对齐正文 */
+/* 多轮对话气泡：追问靠右浅红底，AI 回答左对齐并渲染 Markdown */
 .nvmd-selpop-ai-turn {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .nvmd-selpop-ai-turn:last-child {
@@ -4373,12 +4367,35 @@ html[data-theme='dark'] .nvmd-selpop {
   color: var(--ink-2);
   font-size: 11.5px;
   line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .nvmd-selpop-ai-turn.is-assistant {
   color: var(--ink);
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* 窄弹窗里的 Markdown：标题收一档，代码块限宽横向滚动，不撑破 320px 面板 */
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h1,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h2,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h3,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h4,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h5,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md h6 {
+  font-size: 12.5px;
+}
+
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md pre,
+.nvmd-selpop-ai-turn.is-assistant .nvmd-ai-md .nvmd-ai-code {
+  max-width: 100%;
 }
 
 /* 追问输入框：点一下临时激活小窗（Rust selection_popup_focus）再打字 */

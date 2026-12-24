@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MarkdownView } from '@/components/markdown-view';
 import { SelectionResultCard } from '@/components/selection-result-card';
 import { translateSelectionWithEngine } from '@/lib/bergamot-engine';
 import {
@@ -163,6 +164,7 @@ export const Component: React.FC = () => {
   const dictRef = useRef<ZhEnDictionary | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
   const aliveRef = useRef(true);
   const activeIdRef = useRef(0);
   const pinnedRef = useRef(false);
@@ -326,6 +328,13 @@ export const Component: React.FC = () => {
       pinned: popup.pinned,
     }).catch(() => {});
   }, [popup]);
+
+  // 对话区始终跟到最底下：流式输出、发出追问、切换新会话都不再停在顶部
+  useEffect(() => {
+    const el = answerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [ai.thread, ai.answer, ai.phase, ai.unavailable]);
 
   const finishAndHide = () => {
     if (hideTimerRef.current !== null) {
@@ -541,7 +550,7 @@ export const Component: React.FC = () => {
                 {popup.text}
               </span>
             </div>
-            <div className='nvmd-selpop-ai-answer'>
+            <div ref={answerRef} className='nvmd-selpop-ai-answer'>
               {ai.unavailable ? (
                 <div className='nvmd-selpop-ai-error'>
                   <strong>{t('Llm-Not-Installed')}</strong>
@@ -554,7 +563,14 @@ export const Component: React.FC = () => {
                       key={`${turn.role}-${index}`}
                       className={`nvmd-selpop-ai-turn is-${turn.role}`}
                     >
-                      {turn.content}
+                      {turn.role === 'assistant' ? (
+                        <MarkdownView
+                          content={turn.content}
+                          className='nvmd-ai-md'
+                        />
+                      ) : (
+                        turn.content
+                      )}
                     </div>
                   ))}
                   {ai.phase === 'error' ? (
@@ -566,7 +582,19 @@ export const Component: React.FC = () => {
                   ) : null}
                   {ai.answer ? (
                     <div className='nvmd-selpop-ai-turn is-assistant'>
-                      {ai.answer}
+                      <MarkdownView
+                        content={ai.answer}
+                        className='nvmd-ai-md'
+                        streaming={
+                          aiBusy
+                            ? {
+                                hasNextChunk: true,
+                                incompleteMarkdown: 'complete',
+                                enableAnimation: false,
+                              }
+                            : false
+                        }
+                      />
                       {aiBusy ? (
                         <span
                           className='nvmd-selpop-ai-cursor'
