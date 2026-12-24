@@ -4236,18 +4236,39 @@ html[data-theme='dark'] .nvmd-selpop {
   max-height: none;
 }
 
-/* 挂绳工牌：点完「交给我吧」后卡牌从窗口顶部被拉下来，落定后轻轻摆动 */
+/* 挂绳工牌：真实单摆（角度由 selection-popup.tsx 逐帧驱动，可抓住挂带甩动） */
 .nvmd-selpop-lanyard {
   position: relative;
   width: 320px;
-  padding-top: 42px;
+  height: 410px;
+}
+
+.nvmd-selpop-lanyard-drop {
+  position: absolute;
+  inset: 0;
+  animation: nvmd-lanyard-drop 0.56s cubic-bezier(0.2, 0.82, 0.3, 1.04) both;
+}
+
+.nvmd-selpop-lanyard-pendulum {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  will-change: transform;
 }
 
 .nvmd-selpop-lanyard-strap {
   position: absolute;
-  inset: 0 0 auto;
+  top: 0;
+  left: 0;
+  width: 100%;
   height: 42px;
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.nvmd-selpop-lanyard-pendulum.is-dragging .nvmd-selpop-lanyard-strap,
+.nvmd-selpop-lanyard-pendulum.is-dragging .nvmd-selpop-lanyard-clip {
+  cursor: grabbing;
 }
 
 .nvmd-selpop-lanyard-band {
@@ -4279,19 +4300,10 @@ html[data-theme='dark'] .nvmd-selpop {
   transform: rotate(-23deg);
 }
 
-.nvmd-selpop-lanyard-swing {
-  position: relative;
-  padding-top: 12px;
-  transform-origin: 50% 4px;
-  animation:
-    nvmd-lanyard-drop 0.72s cubic-bezier(0.2, 0.92, 0.28, 1.06) both,
-    nvmd-lanyard-sway 5.6s ease-in-out 0.74s infinite;
-}
-
 .nvmd-selpop-lanyard-clip {
   position: absolute;
   z-index: 2;
-  top: 0;
+  top: 42px;
   left: 50%;
   width: 36px;
   height: 14px;
@@ -4307,7 +4319,8 @@ html[data-theme='dark'] .nvmd-selpop {
     inset 0 0 0 1px rgba(15, 18, 28, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.8),
     0 2px 4px rgba(15, 18, 28, 0.24);
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
   transform: translateX(-50%);
 }
 
@@ -4325,11 +4338,15 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 .nvmd-selpop-lanyard-card {
-  position: relative;
+  position: absolute;
   z-index: 1;
+  top: 54px;
+  left: 0;
   width: 320px;
   height: 356px;
   border-radius: 14px;
+  transform-origin: 50% 0;
+  will-change: transform;
   box-shadow:
     0 22px 42px -20px rgba(15, 18, 28, 0.5),
     0 6px 14px -8px rgba(15, 18, 28, 0.22),
@@ -4340,39 +4357,22 @@ html[data-theme='dark'] .nvmd-selpop {
 @keyframes nvmd-lanyard-drop {
   0% {
     opacity: 0;
-    transform: translateY(-145%) rotate(-6deg);
+    transform: translateY(-112%) scale(0.97);
   }
-  40% {
+  16% {
     opacity: 1;
   }
-  58% {
-    transform: translateY(3.5%) rotate(3deg);
-  }
-  78% {
-    transform: translateY(-1.2%) rotate(-1.6deg);
+  74% {
+    transform: translateY(1.4%) scale(1);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) rotate(0deg);
-  }
-}
-
-@keyframes nvmd-lanyard-sway {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(1.3deg);
-  }
-  75% {
-    transform: rotate(-1.3deg);
+    transform: translateY(0) scale(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nvmd-selpop-lanyard-swing,
-  .nvmd-selpop-lanyard-card {
+  .nvmd-selpop-lanyard-drop {
     animation: none;
   }
 }
