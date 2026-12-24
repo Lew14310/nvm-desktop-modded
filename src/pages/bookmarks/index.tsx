@@ -66,7 +66,7 @@ import {
   saveHistory,
 } from './history';
 import { ImportDialog } from './import-dialog';
-import { BookmarkGlyph, BookmarkTile, FolderCard } from './tile';
+import { BookmarkGlyph, BookmarkTile, FolderCard, hostOf } from './tile';
 import { BookmarkTranslator } from './translator';
 import { LocalAiPanel } from './ai-panel';
 
@@ -983,7 +983,7 @@ export const Component: React.FC = () => {
           </div>
           <div
             ref={dockRef}
-            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 pt-3 pb-3'
+            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-12 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 pt-2 pb-2'
           >
             {pinned.length ? (
               pinned.map((item) => (
@@ -1003,19 +1003,17 @@ export const Component: React.FC = () => {
                     void dropOnDockItem(item.id);
                   }}
                   className={cn(
-                    'grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl',
+                    'flex w-[60px] shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-1.5',
                     'bg-card ring-1 ring-border/50 shadow-xs transition-transform hover:-translate-y-0.5',
                     'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
                     dragId === item.id && 'opacity-40',
                   )}
                 >
-                  <span
-                    className={cn(
-                      'grid place-items-center overflow-hidden',
-                      item.iconType === 'color' ? 'size-full' : 'size-7',
-                    )}
-                  >
+                  <span className='grid size-7 shrink-0 place-items-center overflow-hidden rounded-lg'>
                     <BookmarkGlyph item={item} />
+                  </span>
+                  <span className='w-full truncate text-center text-[10px] leading-tight text-foreground/80'>
+                    {item.title || hostOf(item.url)}
                   </span>
                 </button>
               ))
