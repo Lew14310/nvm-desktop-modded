@@ -29,6 +29,8 @@ import {
 } from '@ant-design/x-sdk';
 import type { MenuProps } from 'antd';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   Copy,
@@ -37,6 +39,7 @@ import {
   LoaderCircle,
   MessageSquare,
   Paperclip,
+  Pencil,
   Plus,
   Sparkles,
   Square,
@@ -143,7 +146,9 @@ async function readAttachments(
  * 把附件格式化为可直接送进本地模型的上下文片段。
  * 用长度前缀而非代码围栏，避免文件内容自身含 ``` 时把展示层解析截断。
  */
-function formatAttachments(files: AttachedFile[]): string {
+function formatAttachments(
+  files: ReadonlyArray<{ name: string; content: string }>,
+): string {
   return files
     .map(
       (file) =>
@@ -619,6 +624,13 @@ export type AiChatSessionHandle = {
   clear: () => void;
 };
 
+type QueuedMessage = {
+  id: string;
+  content: string;
+  text: string;
+  files: number;
+};
+
 type AiChatSessionProps = {
   conversationId: string;
   initialMessages: StoredLlmMessage[];
@@ -642,10 +654,22 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     const aliveRef = useRef(true);
     const abortRef = useRef<() => void>(() => {});
     const inFlightRef = useRef(false);
-    const queueRef = useRef<string[]>([]);
-    const [queueCount, setQueueCount] = useState(0);
+    const queueRef = useRef<QueuedMessage[]>([]);
+    const [queue, setQueue] = useState<QueuedMessage[]>([]);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editingText, setEditingText] = useState('');
     const prevBusyRef = useRef(false);
     const dispatchRef = useRef<(content: string) => void>(() => {});
+    const queueCount = queue.length;
+
+    /** 同步更新队列 state 与 ref，保证派发下降沿读到最新值 */
+    const applyQueue = (
+      updater: (prev: QueuedMessage[]) => QueuedMessage[],
+    ) => {
+      const next = updater(queueRef.current);
+      queueRef.current = next;
+      setQueue(next);
+    };
 
     const [provider] = useState(() =>
       createChatProvider((message) => setErrorText(message)),
@@ -691,13 +715,13 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       const wasBusy = prevBusyRef.current;
       prevBusyRef.current = busy;
       if (!wasBusy || busy || !aliveRef.current) return;
-      const next = queueRef.current.shift();
-      if (next === undefined) {
+      const next = queueRef.current[0];
+      if (!next) {
         inFlightRef.current = false;
         return;
       }
-      setQueueCount(queueRef.current.length);
-      dispatchRef.current(next);
+      applyQueue((prev) => prev.slice(1));
+      dispatchRef.current(next.content);
     }, [busy]);
 
     useEffect(() => {
@@ -758,8 +782,8 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
 
     const clear = useCallback(() => {
       if (inFlightRef.current) return;
-      queueRef.current = [];
-      setQueueCount(0);
+      applyQueue(() => []);
+      setEditingId(null);
       setMessages([]);
       setErrorText('');
       setCopiedId(null);
@@ -768,8 +792,8 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
     useImperativeHandle(ref, () => ({ clear }), [clear]);
 
     const stop = () => {
-      queueRef.current = [];
-      setQueueCount(0);
+      applyQueue(() => []);
+      setEditingId(null);
       abort();
     };
 
@@ -799,11 +823,55 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       setAttachments([]);
       setAttachError('');
       if (inFlightRef.current) {
-        queueRef.current.push(content);
-        setQueueCount(queueRef.current.length);
+        applyQueue((prev) => [
+          ...prev,
+          {
+            id: newConversationId(),
+            content,
+            text,
+            files: attachments.length,
+          },
+        ]);
         return;
       }
       dispatch(content);
+    };
+
+    const queueMove = (id: string, delta: number) => {
+      applyQueue((prev) => {
+        const index = prev.findIndex((item) => item.id === id);
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= prev.length) return prev;
+        const next = [...prev];
+        [next[index], next[target]] = [next[target], next[index]];
+        return next;
+      });
+    };
+
+    const queueRemove = (id: string) => {
+      applyQueue((prev) => prev.filter((item) => item.id !== id));
+      if (editingId === id) setEditingId(null);
+    };
+
+    const queueStartEdit = (item: QueuedMessage) => {
+      setEditingId(item.id);
+      setEditingText(item.text);
+    };
+
+    const queueSaveEdit = (id: string) => {
+      const text = editingText.trim();
+      applyQueue((prev) =>
+        prev.flatMap((item) => {
+          if (item.id !== id) return [item];
+          const { files } = splitUserContent(item.content);
+          if (!text && !files.length) return [];
+          const parts: string[] = [];
+          if (files.length) parts.push(formatAttachments(files));
+          if (text) parts.push(text);
+          return [{ ...item, content: parts.join('\n\n'), text }];
+        }),
+      );
+      setEditingId(null);
     };
 
     const copyEntry = async (id: string | number, text: string) => {
@@ -992,6 +1060,111 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
             />
           </div>
         )}
+        {queue.length ? (
+          <div className='nvmd-ai-queue'>
+            <div className='nvmd-ai-queue-head'>
+              <span>{t('Llm-Queue-Title', { count: queue.length })}</span>
+              <button
+                type='button'
+                className='nvmd-ai-queue-clear'
+                title={t('Llm-Queue-Clear')}
+                onClick={() => {
+                  applyQueue(() => []);
+                  setEditingId(null);
+                }}
+              >
+                {t('Llm-Queue-Clear')}
+              </button>
+            </div>
+            <div className='nvmd-ai-queue-list'>
+              {queue.map((item, index) => (
+                <div key={item.id} className='nvmd-ai-queue-item'>
+                  <span className='nvmd-ai-queue-index'>{index + 1}</span>
+                  {editingId === item.id ? (
+                    <div className='nvmd-ai-queue-edit'>
+                      <textarea
+                        className='nvmd-ai-queue-input'
+                        value={editingText}
+                        rows={2}
+                        onChange={(event) => setEditingText(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !event.shiftKey) {
+                            event.preventDefault();
+                            queueSaveEdit(item.id);
+                          } else if (event.key === 'Escape') {
+                            setEditingId(null);
+                          }
+                        }}
+                      />
+                      <div className='nvmd-ai-queue-edit-ops'>
+                        <button
+                          type='button'
+                          title={t('Llm-Queue-Save')}
+                          onClick={() => queueSaveEdit(item.id)}
+                        >
+                          <Check className='size-3' aria-hidden='true' />
+                        </button>
+                        <button
+                          type='button'
+                          title={t('Llm-Queue-Cancel')}
+                          onClick={() => setEditingId(null)}
+                        >
+                          <X className='size-3' aria-hidden='true' />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className='nvmd-ai-queue-text' title={item.text}>
+                        {item.files ? (
+                          <span className='nvmd-ai-queue-files'>
+                            <FileText className='size-3' aria-hidden='true' />
+                            {item.files}
+                          </span>
+                        ) : null}
+                        <span className='nvmd-ai-queue-preview'>
+                          {item.text || t('Llm-Queue-Only-Files')}
+                        </span>
+                      </div>
+                      <div className='nvmd-ai-queue-ops'>
+                        <button
+                          type='button'
+                          disabled={index === 0}
+                          title={t('Llm-Queue-Up')}
+                          onClick={() => queueMove(item.id, -1)}
+                        >
+                          <ArrowUp className='size-3' aria-hidden='true' />
+                        </button>
+                        <button
+                          type='button'
+                          disabled={index === queue.length - 1}
+                          title={t('Llm-Queue-Down')}
+                          onClick={() => queueMove(item.id, 1)}
+                        >
+                          <ArrowDown className='size-3' aria-hidden='true' />
+                        </button>
+                        <button
+                          type='button'
+                          title={t('Llm-Queue-Edit')}
+                          onClick={() => queueStartEdit(item)}
+                        >
+                          <Pencil className='size-3' aria-hidden='true' />
+                        </button>
+                        <button
+                          type='button'
+                          title={t('Llm-Queue-Remove')}
+                          onClick={() => queueRemove(item.id)}
+                        >
+                          <Trash2 className='size-3' aria-hidden='true' />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <Sender
           className='nvmd-ai-sender'
           value={input}
@@ -1068,9 +1241,7 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
                 ) : null}
               </div>
               <span className='nvmd-ai-sender-hint'>
-                {queueCount
-                  ? t('Llm-Queue', { count: queueCount })
-                  : t('Llm-Sender-Hint')}
+                {t('Llm-Sender-Hint')}
               </span>
             </div>
           }

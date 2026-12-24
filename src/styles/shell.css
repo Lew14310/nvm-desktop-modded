@@ -5333,6 +5333,166 @@ html[data-theme='dark'] .nvmd-selpop {
   white-space: nowrap;
 }
 
+/* ---------- 输入排队列表 ---------- */
+.nvmd-ai-queue {
+  display: flex;
+  max-height: 180px;
+  flex: none;
+  flex-direction: column;
+  margin: 0 10px 6px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--line-2) 62%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--card) 78%, transparent);
+}
+
+.nvmd-ai-queue-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.nvmd-ai-queue-clear {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.nvmd-ai-queue-clear:hover {
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.nvmd-ai-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--muted) 30%, var(--card));
+}
+
+.nvmd-ai-queue-index {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--nv-accent) 16%, transparent);
+  color: var(--nv-accent);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.nvmd-ai-queue-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.nvmd-ai-queue-files {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--nv-accent);
+  font-size: 10px;
+}
+
+.nvmd-ai-queue-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ai-queue-ops {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+
+.nvmd-ai-queue-ops button,
+.nvmd-ai-queue-edit-ops button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ai-queue-ops button:hover:not(:disabled),
+.nvmd-ai-queue-edit-ops button:hover {
+  background: color-mix(in oklab, var(--nv-accent) 14%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ai-queue-ops button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.nvmd-ai-queue-edit {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.nvmd-ai-queue-input {
+  min-width: 0;
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 36%, transparent);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.nvmd-ai-queue-input:focus {
+  outline: none;
+  border-color: var(--nv-accent);
+}
+
+.nvmd-ai-queue-edit-ops {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 /* ---------- 用户气泡里的文件卡片 ---------- */
 .nvmd-ai-user-body {
   display: flex;
