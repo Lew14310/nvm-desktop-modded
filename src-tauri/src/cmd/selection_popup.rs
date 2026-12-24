@@ -104,7 +104,7 @@ mod win {
     use std::time::{Duration, Instant};
 
     use tauri::{AppHandle, Emitter, Manager};
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     };
@@ -112,6 +112,10 @@ mod win {
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
     use windows::Win32::System::DataExchange::{CountClipboardFormats, GetClipboardSequenceNumber};
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
     use windows::Win32::UI::Accessibility::{
         CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern,
         UIA_TextPatternId,
@@ -129,6 +133,7 @@ mod win {
         WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_SYSKEYDOWN, WS_EX_NOACTIVATE,
         WS_EX_TOOLWINDOW,
     };
+    use windows::core::PWSTR;
 
     use super::super::CmdResult;
     use super::{MAX_SELECTION_CHARS, POPUP_LABEL, SELECTION_EVENT, SelectionPayload};
@@ -462,6 +467,11 @@ mod win {
             if pid == std::process::id() {
                 return None;
             }
+            // 聊天客户端（含内置截屏遮罩）完全不接管：截图时在遮罩上拖选区域会被
+            // 当成划词去模拟 Ctrl+C，打断截屏，还会把刚复制好的截图覆盖成旧剪贴板
+            if is_chat_client(&process_exe_name(pid)) {
+                return None;
+            }
             let mut buf = [0u16; 128];
             let len = GetClassNameW(hwnd, &mut buf);
             let class = String::from_utf16_lossy(&buf[..len.max(0) as usize]);
@@ -470,6 +480,47 @@ mod win {
                 class,
             })
         }
+    }
+
+    /// 进程可执行文件名（小写，只留文件名）；取不到返回空串
+    fn process_exe_name(pid: u32) -> String {
+        unsafe {
+            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return String::new();
+            };
+            let mut buf = [0u16; 260];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut len,
+            )
+            .is_ok();
+            let _ = CloseHandle(handle);
+            if !ok {
+                return String::new();
+            }
+            let path = String::from_utf16_lossy(&buf[..len as usize]);
+            path.rsplit('\\')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+        }
+    }
+
+    /// 聊天 / 截屏类客户端不参与全局划词：它们的拖选既是选区也是截屏框选，误判后
+    /// 模拟按键与恢复剪贴板会干扰截屏和复制
+    fn is_chat_client(exe: &str) -> bool {
+        matches!(
+            exe,
+            "weixin.exe"
+                | "wechat.exe"
+                | "wechatapp.exe"
+                | "wechatappex.exe"
+                | "qq.exe"
+                | "tim.exe"
+        )
     }
 
     fn worker_loop(app: AppHandle, rx: Receiver<MouseTask>) {
@@ -662,11 +713,14 @@ mod win {
         // 同时把等待放宽到 520ms，慢应用也能读到
         let deadline = Instant::now() + Duration::from_millis(520);
         let mut captured: Option<String> = None;
+        let mut captured_seq = 0u32;
         loop {
             std::thread::sleep(Duration::from_millis(15));
-            if unsafe { GetClipboardSequenceNumber() } != seq_before {
+            let seq = unsafe { GetClipboardSequenceNumber() };
+            if seq != seq_before {
                 if let Ok(text) = clipboard.get_text() {
                     if !text.is_empty() {
+                        captured_seq = seq;
                         captured = Some(text);
                         break;
                     }
@@ -676,8 +730,11 @@ mod win {
                 break;
             }
         }
-        // 恢复原剪贴板内容，不让用户按一次选中就把剪贴板内容换掉
-        restore_clipboard(&mut clipboard, backup);
+        // 只有剪贴板仍是这次模拟复制的结果才恢复；期间变了（用户自己按了 Ctrl+C、
+        // 或别处写进了截图等非文本内容）就保留新内容，绝不拿旧备份覆盖回去
+        if captured.is_some() && unsafe { GetClipboardSequenceNumber() } == captured_seq {
+            restore_clipboard(&mut clipboard, backup);
+        }
         crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(450));
         captured
     }
@@ -765,14 +822,18 @@ mod win {
         clipboard
             .set_text(text.to_string())
             .map_err(|err| err.to_string())?;
+        let set_seq = unsafe { GetClipboardSequenceNumber() };
         drop(clipboard);
 
         crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(900));
         send_ctrl_key(VK_V.0);
-        // 等目标应用取走剪贴板内容后再恢复，避免恢复太快让粘贴拿到旧内容
+        // 等目标应用取走剪贴板内容后再恢复，避免恢复太快让粘贴拿到旧内容；
+        // 期间剪贴板被改过（用户又复制了别的）就不恢复，别覆盖新内容
         std::thread::sleep(Duration::from_millis(240));
-        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-            restore_clipboard(&mut clipboard, backup);
+        if unsafe { GetClipboardSequenceNumber() } == set_seq {
+            if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                restore_clipboard(&mut clipboard, backup);
+            }
         }
         crate::cmd::clipboard::suppress_capture_for(Duration::from_millis(400));
         Ok(true)
