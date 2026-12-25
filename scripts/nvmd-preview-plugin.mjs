@@ -42,6 +42,7 @@ const isAppearanceKey = (key) =>
   key === 'nvmd-ui-theme' ||
   key === 'nvmd.ui.updatedAt' ||
   key === 'nvmd-bookmark-history' ||
+  key === 'nvmd-comment-prefs-v1' ||
   DATA_KEYS.has(key) ||
   key.startsWith('nvmd.background.') ||
   key.startsWith('nvmd.snow.');

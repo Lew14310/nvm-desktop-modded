@@ -12,6 +12,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type Event } from '@tauri-apps/api/event';
 import {
   ArrowUp,
+  Check,
+  Copy,
+  FileText,
   GripHorizontal,
   LoaderCircle,
   Sparkles,
@@ -23,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { MarkdownView } from '@/components/markdown-view';
 import { SelectionResultCard } from '@/components/selection-result-card';
 import { translateSelectionWithEngine } from '@/lib/bergamot-engine';
+import { loadCommentPrefs } from '@/lib/comment-prefs';
 import {
   buildLocalLlmMessages,
   getLlmModelStatus,
@@ -82,6 +86,9 @@ const EMPTY_AI: AiState = {
   thread: [],
 };
 
+/** 面板用途：交给我吧问答 / 选中代码生成注释 */
+type AiMode = 'qa' | 'comment';
+
 const hideWindow = () => {
   void invoke('selection_popup_hide').catch(() => {});
 };
@@ -95,6 +102,33 @@ function buildSelectionPrompt(text: string): string {
   return isQuestion
     ? `请回答下面这个问题，条理清晰、直接给结论：\n\n${trimmed}`
     : `请解释下面这段选中的内容，直接给出要点和结论：\n\n${trimmed}`;
+}
+
+/** 把选中的方法 / 代码交给 AI 生成注释，并按设置带上用户名、邮箱等注释头信息 */
+function buildCommentPrompt(text: string): string {
+  const prefs = loadCommentPrefs();
+  const header = [
+    prefs.author.trim() && `@author ${prefs.author.trim()}`,
+    prefs.email.trim() && `@email ${prefs.email.trim()}`,
+    prefs.extra.trim(),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return [
+    '请为下面选中的代码生成可以直接粘贴在方法上方的注释（JSDoc 或对应语言的注释语法）。',
+    '要求：只输出注释文本本身，不要重复原代码，不要用 Markdown 代码围栏；写清用途、参数与返回值（如适用），简洁准确。',
+    header ? `注释头包含以下信息：\n${header}` : '',
+    `选中的代码：\n${text.trim()}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** 模型偶尔把注释裹进 Markdown 代码围栏：复制前剥掉围栏，只留注释文本 */
+function extractCommentText(answer: string): string {
+  const trimmed = answer.trim();
+  const fenced = trimmed.match(/^```[^\n]*\n([\s\S]*?)\n```$/);
+  return (fenced ? fenced[1] : trimmed).replace(/^```[^\n]*$/gm, '').trim();
 }
 
 /** 流式读本地 llama-server 的 SSE；返回 unavailable 表示模型未导入 */
@@ -161,6 +195,8 @@ export const Component: React.FC = () => {
   const [ai, setAi] = useState<AiState>(EMPTY_AI);
   const [copied, setCopied] = useState<string | null>(null);
   const [followUp, setFollowUp] = useState('');
+  const [aiMode, setAiMode] = useState<AiMode>('qa');
+  const [commentCopied, setCommentCopied] = useState(false);
   const dictRef = useRef<ZhEnDictionary | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -186,6 +222,8 @@ export const Component: React.FC = () => {
       aiAbortRef.current = null;
       historyRef.current = [];
       setFollowUp('');
+      setAiMode('qa');
+      setCommentCopied(false);
       setAi(EMPTY_AI);
     };
 
@@ -459,9 +497,54 @@ export const Component: React.FC = () => {
       { role: 'user', content: buildSelectionPrompt(text) },
     ];
     setFollowUp('');
+    setAiMode('qa');
+    setCommentCopied(false);
     setPopup((prev) => (prev ? { ...prev, pinned: true } : prev));
     setAi({ ...EMPTY_AI, phase: 'loading' });
     runAi(historyRef.current, controller);
+  };
+
+  /** 点「生成注释」：固定小窗，带上注释头基础信息让 AI 只输出注释文本 */
+  const handleGenComment = () => {
+    if (!popup || popup.pinned) return;
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    const text = popup.text;
+    pinnedRef.current = true;
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    historyRef.current = [{ role: 'user', content: buildCommentPrompt(text) }];
+    setFollowUp('');
+    setAiMode('comment');
+    setCommentCopied(false);
+    setPopup((prev) => (prev ? { ...prev, pinned: true } : prev));
+    setAi({ ...EMPTY_AI, phase: 'loading' });
+    runAi(historyRef.current, controller);
+  };
+
+  /** 复制生成的注释文本（剥掉可能的 Markdown 围栏），由 Rust 写入剪贴板 */
+  const handleCopyComment = async () => {
+    const text = extractCommentText(
+      ai.answer ||
+        [...ai.thread].reverse().find((turn) => turn.role === 'assistant')
+          ?.content ||
+        '',
+    );
+    if (!text) return;
+    try {
+      await invoke('selection_popup_copy', { text });
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        /* 复制失败时注释仍在面板里可手动选中 */
+      }
+    }
+    setCommentCopied(true);
+    window.setTimeout(() => setCommentCopied(false), 1800);
   };
 
   /** 输入框获得焦点时把键盘焦点交给小窗，才能继续打字追问 */
@@ -497,6 +580,8 @@ export const Component: React.FC = () => {
     aiAbortRef.current = null;
     historyRef.current = [];
     setFollowUp('');
+    setAiMode('qa');
+    setCommentCopied(false);
     activeIdRef.current = 0;
     setAi(EMPTY_AI);
     setPopup(null);
@@ -504,6 +589,16 @@ export const Component: React.FC = () => {
     armDrag(false);
     hideWindow();
   };
+
+  const commentText =
+    aiMode === 'comment'
+      ? extractCommentText(
+          ai.answer ||
+            [...ai.thread].reverse().find((turn) => turn.role === 'assistant')
+              ?.content ||
+            '',
+        )
+      : '';
 
   return (
     <div className='nvmd-popup-root'>
@@ -525,8 +620,20 @@ export const Component: React.FC = () => {
                 onPointerUp={() => armDrag(false)}
                 onPointerCancel={() => armDrag(false)}
               >
-                <Sparkles className='nvmd-selpop-ai-icon' aria-hidden='true' />
-                <span className='nvmd-selpop-ai-title'>{t('Sel-Ai-Ask')}</span>
+                {aiMode === 'comment' ? (
+                  <FileText
+                    className='nvmd-selpop-ai-icon'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <Sparkles
+                    className='nvmd-selpop-ai-icon'
+                    aria-hidden='true'
+                  />
+                )}
+                <span className='nvmd-selpop-ai-title'>
+                  {t(aiMode === 'comment' ? 'Sel-Comment-Title' : 'Sel-Ai-Ask')}
+                </span>
                 <GripHorizontal
                   className='nvmd-selpop-ai-grip'
                   aria-hidden='true'
@@ -556,6 +663,24 @@ export const Component: React.FC = () => {
                   <strong>{t('Llm-Not-Installed')}</strong>
                   <span>{t('Llm-Not-Installed-Hint')}</span>
                 </div>
+              ) : aiMode === 'comment' ? (
+                ai.phase === 'error' ? (
+                  <div className='nvmd-selpop-ai-error'>
+                    {t('Llm-Error-Detail', {
+                      error: ai.error || t('Llm-Error'),
+                    })}
+                  </div>
+                ) : commentText ? (
+                  <pre className='nvmd-selpop-ai-comment'>{commentText}</pre>
+                ) : aiBusy ? (
+                  <span className='nvmd-selpop-ai-loading'>
+                    <LoaderCircle
+                      className='nvmd-selpop-ai-spin'
+                      aria-hidden='true'
+                    />
+                    {t('Sel-Comment-Loading')}
+                  </span>
+                ) : null
               ) : (
                 <>
                   {ai.thread.map((turn, index) => (
@@ -614,41 +739,70 @@ export const Component: React.FC = () => {
                 </>
               )}
             </div>
-            {!ai.unavailable && (
-              <form
-                className='nvmd-selpop-ai-compose'
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  sendFollowUp();
-                }}
-              >
-                <input
-                  ref={inputRef}
-                  className='nvmd-selpop-ai-input'
-                  value={followUp}
-                  placeholder={t('Sel-Ai-Follow-Placeholder')}
-                  aria-label={t('Sel-Ai-Follow-Placeholder')}
-                  autoComplete='off'
-                  spellCheck={false}
-                  disabled={aiBusy}
-                  onChange={(event) => setFollowUp(event.target.value)}
-                  onPointerDown={focusComposer}
-                  onFocus={focusComposer}
-                />
-                <button
-                  type='submit'
-                  className='nvmd-selpop-ai-send'
-                  title={t('Sel-Ai-Send')}
-                  aria-label={t('Sel-Ai-Send')}
-                  disabled={aiBusy || !followUp.trim()}
+            {!ai.unavailable &&
+              (aiMode === 'comment' ? (
+                <div className='nvmd-selpop-comment-foot'>
+                  <button
+                    type='button'
+                    className='nvmd-selpop-ai-btn'
+                    disabled={!commentText || aiBusy}
+                    onClick={() => void handleCopyComment()}
+                  >
+                    {commentCopied ? (
+                      <Check
+                        className='nvmd-selpop-ai-btnicon'
+                        aria-hidden='true'
+                      />
+                    ) : (
+                      <Copy
+                        className='nvmd-selpop-ai-btnicon'
+                        aria-hidden='true'
+                      />
+                    )}
+                    <span>
+                      {t(
+                        commentCopied
+                          ? 'Sel-Comment-Copied'
+                          : 'Sel-Comment-Copy',
+                      )}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <form
+                  className='nvmd-selpop-ai-compose'
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    sendFollowUp();
+                  }}
                 >
-                  <ArrowUp
-                    className='nvmd-selpop-ai-sendicon'
-                    aria-hidden='true'
+                  <input
+                    ref={inputRef}
+                    className='nvmd-selpop-ai-input'
+                    value={followUp}
+                    placeholder={t('Sel-Ai-Follow-Placeholder')}
+                    aria-label={t('Sel-Ai-Follow-Placeholder')}
+                    autoComplete='off'
+                    spellCheck={false}
+                    disabled={aiBusy}
+                    onChange={(event) => setFollowUp(event.target.value)}
+                    onPointerDown={focusComposer}
+                    onFocus={focusComposer}
                   />
-                </button>
-              </form>
-            )}
+                  <button
+                    type='submit'
+                    className='nvmd-selpop-ai-send'
+                    title={t('Sel-Ai-Send')}
+                    aria-label={t('Sel-Ai-Send')}
+                    disabled={aiBusy || !followUp.trim()}
+                  >
+                    <ArrowUp
+                      className='nvmd-selpop-ai-sendicon'
+                      aria-hidden='true'
+                    />
+                  </button>
+                </form>
+              ))}
           </div>
         ) : (
           <SelectionResultCard
@@ -674,6 +828,17 @@ export const Component: React.FC = () => {
                     aria-hidden='true'
                   />
                   <span>{t('Sel-Ai-Ask')}</span>
+                </button>
+                <button
+                  type='button'
+                  className='nvmd-selpop-ai-btn'
+                  onClick={handleGenComment}
+                >
+                  <FileText
+                    className='nvmd-selpop-ai-btnicon'
+                    aria-hidden='true'
+                  />
+                  <span>{t('Sel-Comment-Ask')}</span>
                 </button>
               </div>
             }

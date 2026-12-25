@@ -28,6 +28,7 @@ import {
   Check,
   Download,
   FileCode2,
+  FileText,
   Folder,
   Globe2,
   HardDrive,
@@ -48,6 +49,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppContext } from '@/app-context';
 import { UpdatePanel } from '@/components/update-panel';
 import { SettingTabs } from './setting-tabs';
+import {
+  COMMENT_PREFS_CHANGE_EVENT,
+  loadCommentPrefs,
+  saveCommentPrefs,
+  type CommentPrefs,
+} from '@/lib/comment-prefs';
 import { compareObject, getSystem } from '@/lib/utils';
 import { z } from '@/lib/zod';
 import {
@@ -259,6 +266,12 @@ export default SettingPage;
  */
 function SettingBody({ onSaved }: { onSaved?: () => void }) {
   const [loading, setLoading] = useState<boolean>(false);
+  // 代码注释头基础信息：独立于设置表单，边输边落盘并同步到另一端
+  const [commentPrefs, setCommentPrefs] = useState<CommentPrefs>(() =>
+    loadCommentPrefs(),
+  );
+  const commentPrefsRef = useRef(commentPrefs);
+  commentPrefsRef.current = commentPrefs;
   const [dataDirInfo, setDataDirInfo] = useState<Nvmd.DataDirInfo | null>(null);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>('');
   const [pathBusy, setPathBusy] = useState<'data' | 'workspace' | null>(null);
@@ -349,6 +362,24 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
       if (timer) clearTimeout(timer);
     };
   }, [previewUrl]);
+
+  // 另一端（浏览器预览 / 桌面端）改了注释基础信息时刷新输入框
+  useEffect(() => {
+    const sync = () => setCommentPrefs(loadCommentPrefs());
+    window.addEventListener(COMMENT_PREFS_CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(COMMENT_PREFS_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  // 停止输入 350ms 后写入 localStorage（同步通道自动推给另一端），卸载时补存最后一次
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveCommentPrefs(commentPrefs), 350);
+    return () => window.clearTimeout(timer);
+  }, [commentPrefs]);
+  useEffect(() => () => saveCommentPrefs(commentPrefsRef.current), []);
 
   // 抽屉打开 / 页面进入时刷新一遍外部状态：目录信息、工作区根、快捷键占用情况。
   // 表单本身不用重置——Body 每次挂载都是新实例，useForm 的 defaultValues 已是新值。
@@ -557,6 +588,94 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
       >
         <form id='form-setting' onSubmit={form.handleSubmit(onSubmit)}>
           <fieldset disabled={loading} className='space-y-5'>
+            <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
+              <h3 className='flex items-center gap-2 text-xs font-semibold'>
+                <FileText className='size-3.5 text-muted-foreground' />
+                {t('Settings-Comment')}
+              </h3>
+              <FieldGroup className='gap-4'>
+                <Field>
+                  <FieldLabel
+                    htmlFor='form-setting-comment-author'
+                    className='text-xs font-medium'
+                  >
+                    {t('Settings-Comment-Author')}
+                  </FieldLabel>
+                  <Input
+                    id='form-setting-comment-author'
+                    value={commentPrefs.author}
+                    placeholder={t('Settings-Comment-Author-Placeholder')}
+                    autoComplete='off'
+                    spellCheck={false}
+                    className='h-9 border-0 bg-inset-70 text-xs shadow-none'
+                    onChange={(event) =>
+                      setCommentPrefs((prev) => ({
+                        ...prev,
+                        author: event.target.value,
+                      }))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel
+                    htmlFor='form-setting-comment-email'
+                    className='text-xs font-medium'
+                  >
+                    {t('Settings-Comment-Email')}
+                  </FieldLabel>
+                  <Input
+                    id='form-setting-comment-email'
+                    type='text'
+                    inputMode='email'
+                    value={commentPrefs.email}
+                    placeholder={t('Settings-Comment-Email-Placeholder')}
+                    autoComplete='off'
+                    spellCheck={false}
+                    className='h-9 border-0 bg-inset-70 font-mono text-xs shadow-none'
+                    onChange={(event) =>
+                      setCommentPrefs((prev) => ({
+                        ...prev,
+                        email: event.target.value,
+                      }))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel
+                    htmlFor='form-setting-comment-extra'
+                    className='text-xs font-medium'
+                  >
+                    {t('Settings-Comment-Extra')}
+                  </FieldLabel>
+                  <Input
+                    id='form-setting-comment-extra'
+                    value={commentPrefs.extra}
+                    placeholder={t('Settings-Comment-Extra-Placeholder')}
+                    autoComplete='off'
+                    spellCheck={false}
+                    className='h-9 border-0 bg-inset-70 text-xs shadow-none'
+                    onChange={(event) =>
+                      setCommentPrefs((prev) => ({
+                        ...prev,
+                        extra: event.target.value,
+                      }))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                  />
+                </Field>
+              </FieldGroup>
+              <FieldDescription className='text-xs'>
+                {t('Settings-Comment-Tip')}
+              </FieldDescription>
+            </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
               <h3 className='flex items-center gap-2 text-xs font-semibold'>
                 <SquarePenIcon className='size-3.5 text-muted-foreground' />

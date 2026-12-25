@@ -4178,7 +4178,7 @@ html[data-theme='dark'] .nvmd-selpop {
   margin: 0;
 }
 
-/* 无翻译结果时的占位（仍然保留底部「交给我吧」AI 入口） */
+/* 仅有词典结果时的占位（底部「交给我吧」「生成注释」仍然可用） */
 .nvmd-selpop-empty {
   padding: 8px 6px 7px;
   color: var(--ink-3);
@@ -4189,14 +4189,16 @@ html[data-theme='dark'] .nvmd-selpop {
 .nvmd-selpop-foot {
   display: flex;
   flex: none;
+  gap: 6px;
   padding: 5px 6px 6px;
   border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
 }
 
 .nvmd-selpop-ai-btn {
   display: inline-flex;
-  width: 100%;
+  min-width: 0;
   min-height: 28px;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -4207,10 +4209,12 @@ html[data-theme='dark'] .nvmd-selpop {
   color: var(--nv-accent);
   font-size: 11.5px;
   font-weight: 620;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background 0.12s ease,
-    border-color 0.12s ease;
+    border-color 0.12s ease,
+    opacity 0.12s ease;
 }
 
 .nvmd-selpop-ai-btn:hover {
@@ -4220,6 +4224,11 @@ html[data-theme='dark'] .nvmd-selpop {
 
 .nvmd-selpop-ai-btn:active {
   background: color-mix(in srgb, var(--nv-accent) 22%, transparent);
+}
+
+.nvmd-selpop-ai-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .nvmd-selpop-ai-btnicon {
@@ -4352,6 +4361,24 @@ html[data-theme='dark'] .nvmd-selpop {
   color: var(--ink);
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* 「生成注释」：流式注释文本用等宽 pre-wrap 展示，复制按钮单独一行占满 */
+.nvmd-selpop-ai-comment {
+  margin: 0;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nvmd-selpop-comment-foot {
+  display: flex;
+  flex: none;
+  padding: 6px 8px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
 }
 
 /* 多轮对话气泡：追问靠右浅红底，AI 回答左对齐并渲染 Markdown */

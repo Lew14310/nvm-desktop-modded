@@ -6,6 +6,8 @@
  * 这里把两边 localStorage 里同一批外观键经 dev 中间件双向同步：
  * 浏览器加载前先取桌面端的快照，之后任一边改动都会实时推给对方。
  */
+import { COMMENT_PREFS_CHANGE_EVENT, COMMENT_PREFS_KEY } from './comment-prefs';
+
 export const APPEARANCE_EVENT = '__nvmd_prefs__';
 
 /** 收藏夹搜索历史与外观配置共走同一条同步通道，外部浏览器与桌面端实时一致 */
@@ -35,6 +37,8 @@ const APPEARANCE_KEYS = [
   'nvmd.snow.tone',
   'nvmd.snow.drift',
   HISTORY_KEY,
+  /** 代码注释头基础信息（用户名 / 邮箱 / 附加信息），两端共用同一份设置 */
+  COMMENT_PREFS_KEY,
   SKILLS_KEY,
   CONVERSATIONS_KEY,
 ] as const;
@@ -177,6 +181,9 @@ export function applyAppearance(values: AppearanceValues) {
   }
   if (changed.includes(HISTORY_KEY)) {
     window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
+  }
+  if (changed.includes(COMMENT_PREFS_KEY)) {
+    window.dispatchEvent(new Event(COMMENT_PREFS_CHANGE_EVENT));
   }
   if (changed.includes(SKILLS_KEY)) {
     window.dispatchEvent(new Event(SKILLS_CHANGE_EVENT));
