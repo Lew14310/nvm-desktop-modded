@@ -110,6 +110,18 @@ function weatherKey(code: number) {
   return 'Overview-W-Cloudy';
 }
 
+/** 恶劣天气判定：雷暴、降雪、≥35°C 高温或 ≤-15°C 严寒 */
+function isSevereWeather(code: number, min: number, max: number) {
+  return (
+    code >= 95 ||
+    (code >= 71 && code <= 77) ||
+    code === 85 ||
+    code === 86 ||
+    max >= 35 ||
+    min <= -15
+  );
+}
+
 function WeatherGlyph({
   code,
   isDay = true,
@@ -367,6 +379,14 @@ export function WeatherPanel({ state }: { state: WeatherState }) {
                     <span className='nvmd-ov-day-max'>
                       {Math.round(day.max)}°
                     </span>
+                    <span
+                      className='nvmd-ov-day-pop'
+                      title={t('Overview-Precip')}
+                    >
+                      {day.precip !== null && day.precip >= 10
+                        ? `${Math.round(day.precip)}%`
+                        : ''}
+                    </span>
                   </div>
                 );
               })}
@@ -430,20 +450,30 @@ export function WeatherPanel({ state }: { state: WeatherState }) {
   );
 }
 
-/** 收藏夹底部固定栏天气摘要：图标 + 今日温度区间 + 省份/城市 + AQI */
+/** 收藏夹底部固定栏天气摘要：图标 + 今日温度区间 + 降水 + 省份/城市 + AQI */
 export function DockWeather({ state }: { state: WeatherState }) {
   const { t } = useTranslation();
   const { weather } = state;
   const current = weather?.current;
   if (!weather || !current) return null;
   const today = weather.daily[0];
+  const tomorrow = weather.daily[1];
+  const precip = today?.precip ?? null;
+  const severe = today
+    ? isSevereWeather(today.code, today.min, today.max)
+    : false;
   const region = weather.province.trim() || weather.city;
   const aqi = weather.air?.aqi ?? null;
   const level = aqi === null ? null : aqiLevel(aqi);
+  const range = (day: Nvmd.WeatherDay) =>
+    `${Math.round(day.min)}° ~ ${Math.round(day.max)}°`;
   const title = [
+    severe ? t('Overview-W-Alert') : '',
     `${weather.city} · ${t(weatherKey(current.code))}`,
-    today
-      ? `${t('Overview-Today')} ${Math.round(today.min)}° ~ ${Math.round(today.max)}°`
+    today ? `${t('Overview-Today')} ${range(today)}` : '',
+    tomorrow ? `${t('Overview-Tomorrow')} ${range(tomorrow)}` : '',
+    precip !== null && precip >= 10
+      ? `${t('Overview-Precip')} ${Math.round(precip)}%`
       : '',
     level !== null && aqi !== null
       ? `${t('Overview-Air')} ${t(AQI_KEYS[level])} ${Math.round(aqi)}`
@@ -452,13 +482,15 @@ export function DockWeather({ state }: { state: WeatherState }) {
     .filter(Boolean)
     .join(' · ');
   return (
-    <div className='nvmd-dock-wx' title={title}>
+    <div className={cn('nvmd-dock-wx', severe && 'is-alert')} title={title}>
       <WeatherGlyph code={current.code} isDay={current.is_day} />
-      <strong>
-        {today
-          ? `${Math.round(today.min)}° ~ ${Math.round(today.max)}°`
-          : `${Math.round(current.temp)}°`}
-      </strong>
+      <strong>{today ? range(today) : `${Math.round(current.temp)}°`}</strong>
+      {precip !== null && precip >= 30 ? (
+        <span className='nvmd-dock-wx-pop' title={t('Overview-Precip')}>
+          <Droplets aria-hidden='true' />
+          {Math.round(precip)}%
+        </span>
+      ) : null}
       <span className='nvmd-dock-wx-place'>{region}</span>
       {level !== null && aqi !== null ? (
         <span className={cn('nvmd-dock-wx-aqi', `nvmd-ov-aqi--${level}`)}>
@@ -469,7 +501,7 @@ export function DockWeather({ state }: { state: WeatherState }) {
   );
 }
 
-/** 日历底部天气概览：省份 · 今日温度区间 · 空气质量 */
+/** 日历底部天气概览：省份 · 今日/明日温度区间 · 降水 · 空气质量 */
 export function CalendarWeatherSummary({
   weather,
 }: {
@@ -479,10 +511,15 @@ export function CalendarWeatherSummary({
   if (!weather) return null;
   const region = weather.province.trim() || weather.city;
   const today = weather.daily[0];
+  const tomorrow = weather.daily[1];
+  const precip = today?.precip ?? null;
+  const severe = today
+    ? isSevereWeather(today.code, today.min, today.max)
+    : false;
   const aqi = weather.air?.aqi ?? null;
   const level = aqi === null ? null : aqiLevel(aqi);
   return (
-    <div className='nvmd-cal-wx'>
+    <div className={cn('nvmd-cal-wx', severe && 'is-alert')}>
       <span className='nvmd-cal-wx-item' title={weather.city}>
         <MapPin aria-hidden='true' />
         <span className='nvmd-cal-wx-place'>{region}</span>
@@ -495,6 +532,25 @@ export function CalendarWeatherSummary({
             : '—'}
         </span>
       </span>
+      {tomorrow ? (
+        <span className='nvmd-cal-wx-item'>
+          <span className='nvmd-cal-wx-label'>{t('Overview-Tomorrow')}</span>
+          <span>
+            {Math.round(tomorrow.min)}° ~ {Math.round(tomorrow.max)}°
+          </span>
+        </span>
+      ) : null}
+      {precip !== null && precip >= 10 ? (
+        <span className='nvmd-cal-wx-item' title={t('Overview-Precip')}>
+          <Droplets aria-hidden='true' />
+          <span>{Math.round(precip)}%</span>
+        </span>
+      ) : null}
+      {severe ? (
+        <span className='nvmd-cal-wx-item nvmd-cal-wx-alert'>
+          {t('Overview-W-Alert')}
+        </span>
+      ) : null}
       <span
         className={cn(
           'nvmd-cal-wx-item',

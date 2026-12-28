@@ -183,6 +183,7 @@ pub fn run() {
             cmd::monitor::system_monitor,
             cmd::monitor::weather_snapshot,
             cmd::monitor::kill_process,
+            cmd::monitor::open_process_folder,
             cmd::monitor::request_sensor_access,
             // web IDE (Monaco file access)
             cmd::web_ide::open_web_ide_window,
@@ -383,10 +384,7 @@ pub fn run() {
                     }
                 });
             }
-            (
-                _,
-                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed,
-            ) => {
+            (_, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) => {
                 // 独立 IDE 窗口关闭/销毁：停掉该窗口名下的语言服务，避免 tsserver 变孤儿继续吃 CPU
                 cmd::web_ide::web_ide_lsp_stop_for_window(&label);
             }

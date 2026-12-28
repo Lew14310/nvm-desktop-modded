@@ -1443,6 +1443,13 @@ export function killProcess(pid: number) {
 }
 
 /**
+ * @description: 打开文件管理器并选中指定进程的可执行文件
+ */
+export function openProcessFolder(pid: number) {
+  return invoke<void>('open_process_folder', { pid });
+}
+
+/**
  * @description: 申请管理员权限读取温度 / 风扇 / 电池健康（会弹 UAC）
  */
 export function requestSensorAccess() {

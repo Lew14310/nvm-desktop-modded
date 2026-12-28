@@ -535,6 +535,17 @@ declare global {
       ip: string;
     }
 
+    interface SystemPing {
+      /** gateway / domestic / overseas */
+      key: string;
+      /** 平均握手耗时，毫秒；全部失败时为 null */
+      ms: number | null;
+      /** 抖动（最大 - 最小），毫秒 */
+      jitter: number | null;
+      /** 丢包率百分比 0-100 */
+      loss: number;
+    }
+
     interface SystemSnapshot {
       /** 整机 CPU 占用，0-100 */
       cpu: number;
@@ -567,15 +578,25 @@ declare global {
       disks: SystemDisk[];
       top_cpu: SystemProcess[];
       top_mem: SystemProcess[];
+      /** 全部进程，按 CPU 占用降序 */
+      processes: SystemProcess[];
       /** 已建立 / 监听中的 TCP 连接数（仅 IPv4） */
       tcp_established: number;
       tcp_listening: number;
-      /** TCP 连接延迟，毫秒；不可达时为 null */
-      ping_ms: number | null;
+      /** 多点延迟：网关 / 国内 / 境外 */
+      pings: SystemPing[];
       /** CPU 温度，摄氏度；需要管理员授权传感器助手 */
       cpu_temp: number | null;
       /** 风扇转速，RPM */
       fan_rpm: number | null;
+      /** 显卡温度，摄氏度；需要管理员授权传感器助手 */
+      gpu_temp: number | null;
+      /** 电池充放电功率，毫瓦，正为充电负为放电 */
+      battery_power: number | null;
+      /** 硬盘最大磨损百分比（0-100） */
+      disk_wear: number | null;
+      /** 硬盘 S.M.A.R.T. 是否健康；无法读取时为 null */
+      disk_smart: boolean | null;
       /** 电池健康度；需要管理员授权传感器助手 */
       battery_health: SystemBatteryHealth | null;
       /** 传感器助手是否在运行且数据新鲜 */
@@ -604,6 +625,8 @@ declare global {
       code: number;
       min: number;
       max: number;
+      /** 当日最大降水概率（%）；接口未返回时为 null */
+      precip: number | null;
     }
 
     interface AirData {

@@ -96,6 +96,7 @@ impl Tray {
         let tray = builder.build(app_handle)?;
         tray.on_tray_icon_event(on_tray_icon_event);
         tray.on_menu_event(on_menu_event);
+        spawn_tooltip_loop(app_handle.clone());
 
         Ok(())
     }
@@ -360,6 +361,24 @@ async fn create_tray_menu(
         .items(&menu_items)
         .build()?;
     Ok(menu)
+}
+
+/// 托盘悬停提示：每 5 秒更新一次 CPU / 内存 / 温度摘要，不依赖前端轮询
+fn spawn_tooltip_loop(app_handle: AppHandle) {
+    let _ = std::thread::Builder::new()
+        .name("nvmd-tray-tip".into())
+        .spawn(move || {
+            loop {
+                if handle::Handle::global().is_exiting() {
+                    break;
+                }
+                if let Some(tray) = app_handle.tray_by_id("main") {
+                    let tip = crate::cmd::monitor::tray_tip();
+                    let _ = tray.set_tooltip(Some(tip.as_str()));
+                }
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
+        });
 }
 
 fn on_tray_icon_event(_tray_icon: &TrayIcon, event: TrayIconEvent) {

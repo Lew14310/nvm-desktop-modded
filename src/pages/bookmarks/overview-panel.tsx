@@ -4,24 +4,38 @@ import {
   ArrowUp,
   BatteryCharging,
   BatteryMedium,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Cpu,
   Fan,
+  FolderOpen,
   Gauge,
   HardDrive,
+  Hash,
   MemoryStick,
   Network,
   Pause,
   Play,
+  Search,
   Thermometer,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 import {
   killProcess,
+  openProcessFolder,
   requestSensorAccess,
   systemMonitor,
 } from '@/services/cmds';
@@ -48,24 +62,40 @@ type ModuleId =
 
 type SparkTone = 'accent' | 'down' | 'up' | 'read' | 'write';
 
+type ProcSort = 'cpu' | 'mem' | 'name';
+
+type ProcMenuState = { x: number; y: number; item: Nvmd.SystemProcess };
+
+const PING_KEYS: Record<string, string> = {
+  gateway: 'Overview-Ping-Gateway',
+  domestic: 'Overview-Ping-Domestic',
+  overseas: 'Overview-Ping-Overseas',
+};
+
 type HistoryState = {
   cpu: number[];
+  mem: number[];
   temp: number[];
   rx: number[];
   tx: number[];
+  ping: number[];
   diskRead: number[];
   diskWrite: number[];
   gpu: number[][];
+  vram: number[][];
 };
 
 const emptyHistory = (): HistoryState => ({
   cpu: [],
+  mem: [],
   temp: [],
   rx: [],
   tx: [],
+  ping: [],
   diskRead: [],
   diskWrite: [],
   gpu: [],
+  vram: [],
 });
 
 /** 固定展示顺序，不支持拖动与隐藏 */
@@ -175,6 +205,30 @@ function Sparkline({
   );
 }
 
+/** 最近 60 秒峰值与均值 */
+function SeriesStat({
+  values,
+  unit = '',
+  digits = 0,
+}: {
+  values: number[];
+  unit?: string;
+  digits?: number;
+}) {
+  const { t } = useTranslation();
+  if (!values.length) return null;
+  const peak = Math.max(...values);
+  const avg = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return (
+    <span className='nvmd-ov-stat'>
+      {t('Overview-Stat', {
+        peak: `${peak.toFixed(digits)}${unit}`,
+        avg: `${avg.toFixed(digits)}${unit}`,
+      })}
+    </span>
+  );
+}
+
 /**
  * 收藏夹右侧半屏：CPU（含每核占用）/ 内存与虚拟内存 / 显卡 / 网络 /
  * 磁盘 / 温度 / 电池，固定顺序全量展示。
@@ -189,8 +243,22 @@ export function OverviewPanel() {
   const [paused, setPaused] = useState(false);
   const [refreshSeq, setRefreshSeq] = useState(0);
   const [sensorRequesting, setSensorRequesting] = useState(false);
+  const [sensorStarted, setSensorStarted] = useState(false);
   const [sensorError, setSensorError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [showAllProcs, setShowAllProcs] = useState(false);
+  const [procQuery, setProcQuery] = useState('');
+  const [procSort, setProcSort] = useState<ProcSort>('cpu');
+  const [procMenu, setProcMenu] = useState<ProcMenuState | null>(null);
+
+  useEffect(() => {
+    if (!sensorStarted) return;
+    const timer = window.setTimeout(() => {
+      setSensorStarted(false);
+      setSensorError(t('Overview-Perm-Timeout'));
+    }, 30000);
+    return () => window.clearTimeout(timer);
+  }, [sensorStarted, t]);
 
   useEffect(() => {
     if (paused) return;
@@ -203,14 +271,27 @@ export function OverviewPanel() {
           setSnap(next);
           setSysFailed(false);
           setActionError('');
+          if (next.sensor_ready) {
+            setSensorStarted(false);
+            setSensorError('');
+          }
+          const ping = next.pings.find((item) => item.key === 'domestic')?.ms;
           setHistory((prev) => ({
             cpu: [...prev.cpu.slice(-(HISTORY_LEN - 1)), next.cpu],
+            mem: [
+              ...prev.mem.slice(-(HISTORY_LEN - 1)),
+              percent(next.mem_used, next.mem_total),
+            ],
             temp:
               next.cpu_temp !== null
                 ? [...prev.temp.slice(-(HISTORY_LEN - 1)), next.cpu_temp]
                 : prev.temp,
             rx: [...prev.rx.slice(-(HISTORY_LEN - 1)), next.net_rx_bps],
             tx: [...prev.tx.slice(-(HISTORY_LEN - 1)), next.net_tx_bps],
+            ping:
+              ping != null
+                ? [...prev.ping.slice(-(HISTORY_LEN - 1)), ping]
+                : prev.ping,
             diskRead: [
               ...prev.diskRead.slice(-(HISTORY_LEN - 1)),
               next.disk_read_bps,
@@ -222,6 +303,12 @@ export function OverviewPanel() {
             gpu: next.gpus.map((gpu, index) => [
               ...(prev.gpu[index]?.slice(-(HISTORY_LEN - 1)) ?? []),
               gpu.usage ?? 0,
+            ]),
+            vram: next.gpus.map((gpu, index) => [
+              ...(prev.vram[index]?.slice(-(HISTORY_LEN - 1)) ?? []),
+              gpu.mem_total > 0
+                ? Math.round((gpu.mem_used / gpu.mem_total) * 100)
+                : 0,
             ]),
           }));
         })
@@ -237,7 +324,63 @@ export function OverviewPanel() {
     };
   }, [pollMs, paused, refreshSeq]);
 
+  useEffect(() => {
+    if (!procMenu) return;
+    const close = () => setProcMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [procMenu]);
+
+  const allProcs = useMemo(() => {
+    const query = procQuery.trim().toLowerCase();
+    const list = (snap?.processes ?? []).filter((item) => {
+      if (!query) return true;
+      return (
+        item.name.toLowerCase().includes(query) ||
+        String(item.pid).includes(query)
+      );
+    });
+    const sorted = [...list];
+    if (procSort === 'cpu') sorted.sort((a, b) => b.cpu - a.cpu);
+    else if (procSort === 'mem') sorted.sort((a, b) => b.mem - a.mem);
+    else sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted;
+  }, [snap, procQuery, procSort]);
+
   const memPct = snap ? percent(snap.mem_used, snap.mem_total) : 0;
+
+  const copyText = (text: string) => {
+    navigator.clipboard.writeText(text).catch((err: unknown) => {
+      setActionError(err instanceof Error ? err.message : String(err));
+    });
+  };
+
+  const openProcFolder = (item: Nvmd.SystemProcess) => {
+    if (!item.exe) return;
+    openProcessFolder(item.pid).catch((err: unknown) => {
+      setActionError(err instanceof Error ? err.message : String(err));
+    });
+  };
+
+  const openProcMenu = (event: ReactMouseEvent, item: Nvmd.SystemProcess) => {
+    event.preventDefault();
+    setProcMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 176)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 148)),
+      item,
+    });
+  };
 
   // 浏览器预览等没有桌面命令的环境直接给出空态
   if (!snap && sysFailed) {
@@ -274,12 +417,15 @@ export function OverviewPanel() {
     savePrefs(POLL_KEY, next);
   };
 
+  const sensorWaiting = sensorStarted && !snap?.sensor_ready;
+
   const requestSensor = () => {
-    if (sensorRequesting) return;
+    if (sensorRequesting || sensorWaiting) return;
     setSensorRequesting(true);
     setSensorError('');
     requestSensorAccess()
       .then(() => {
+        setSensorStarted(true);
         setRefreshSeq((value) => value + 1);
       })
       .catch((err: unknown) => {
@@ -306,7 +452,12 @@ export function OverviewPanel() {
     value: string,
     key: string,
   ) => (
-    <div key={`${key}-${item.pid}`} className='nvmd-ov-row nvmd-ov-proc'>
+    <div
+      key={`${key}-${item.pid}`}
+      className='nvmd-ov-row nvmd-ov-proc'
+      title={item.exe ?? item.name}
+      onContextMenu={(event) => openProcMenu(event, item)}
+    >
       <span className='nvmd-ov-name' title={item.exe ?? item.name}>
         {item.name}
         <small className='nvmd-ov-pid'>{item.pid}</small>
@@ -326,11 +477,11 @@ export function OverviewPanel() {
     </div>
   );
 
-  // 电池只在机器确实有电池时出现；传感器读数拿到才显示温度/风扇
+  // 电池只在机器确实有电池时出现；传感器读数拿到才显示温度/风扇/显卡温度
   const batteryAvailable = Boolean(snap?.battery);
   const thermalAvailable =
     Boolean(snap?.sensor_ready) &&
-    (snap?.cpu_temp != null || snap?.fan_rpm != null);
+    (snap?.cpu_temp != null || snap?.fan_rpm != null || snap?.gpu_temp != null);
   const modules = ALL_MODULES.filter((id) => {
     if (id === 'battery') return batteryAvailable;
     if (id === 'thermal') return thermalAvailable;
@@ -357,9 +508,12 @@ export function OverviewPanel() {
     if (id === 'memory') return alerts.mem > 0 && memPct >= alerts.mem;
     if (id === 'thermal') {
       return (
-        alerts.temp > 0 && snap.cpu_temp != null && snap.cpu_temp >= alerts.temp
+        alerts.temp > 0 &&
+        ((snap.cpu_temp != null && snap.cpu_temp >= alerts.temp) ||
+          (snap.gpu_temp != null && snap.gpu_temp >= alerts.temp))
       );
     }
+    if (id === 'disk') return snap.disk_smart === false;
     return false;
   };
 
@@ -421,6 +575,7 @@ export function OverviewPanel() {
               <strong>{snap ? `${Math.round(snap.cpu)}%` : '—'}</strong>
               <Sparkline values={history.cpu} max={100} tone='accent' />
             </div>
+            <SeriesStat values={history.cpu} unit='%' />
             {snap?.per_core.length ? (
               <div className='nvmd-ov-cores'>
                 {snap.per_core.map((core, index) => (
@@ -442,12 +597,85 @@ export function OverviewPanel() {
                 ))}
               </div>
             ) : null}
-            <p className='nvmd-ov-sub'>{t('Overview-TopCpu')}</p>
-            <div className='nvmd-ov-list'>
-              {(snap?.top_cpu ?? []).map((item) =>
-                renderProcRow(item, `${item.cpu.toFixed(1)}%`, 'cpu'),
-              )}
+            <div className='nvmd-ov-proc-head'>
+              <p className='nvmd-ov-sub'>
+                {showAllProcs
+                  ? t('Overview-All-Procs', {
+                      count: snap?.process_count ?? 0,
+                    })
+                  : t('Overview-TopCpu')}
+              </p>
+              <button
+                type='button'
+                className='nvmd-ov-proc-toggle'
+                aria-expanded={showAllProcs}
+                onClick={() => setShowAllProcs((value) => !value)}
+              >
+                {showAllProcs
+                  ? t('Overview-Collapse')
+                  : t('Overview-Expand-All')}
+                {showAllProcs ? (
+                  <ChevronUp aria-hidden='true' />
+                ) : (
+                  <ChevronDown aria-hidden='true' />
+                )}
+              </button>
             </div>
+            {showAllProcs ? (
+              <>
+                <div className='nvmd-ov-proc-tools'>
+                  <label className='nvmd-ov-proc-search'>
+                    <Search aria-hidden='true' />
+                    <input
+                      value={procQuery}
+                      placeholder={t('Overview-Proc-Search')}
+                      aria-label={t('Overview-Proc-Search')}
+                      onChange={(event) => setProcQuery(event.target.value)}
+                    />
+                  </label>
+                  <span className='nvmd-ov-proc-sort' role='group'>
+                    {(['cpu', 'mem', 'name'] as const).map((key) => (
+                      <button
+                        key={key}
+                        type='button'
+                        className={cn(procSort === key && 'is-on')}
+                        onClick={() => setProcSort(key)}
+                      >
+                        {t(
+                          key === 'cpu'
+                            ? 'Overview-Sort-Cpu'
+                            : key === 'mem'
+                              ? 'Overview-Sort-Mem'
+                              : 'Overview-Sort-Name',
+                        )}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                <div className='nvmd-ov-list nvmd-ov-proclist'>
+                  {allProcs.length ? (
+                    allProcs.map((item) =>
+                      renderProcRow(
+                        item,
+                        `${item.cpu.toFixed(1)}% · ${toGb(item.mem)} GB`,
+                        'all',
+                      ),
+                    )
+                  ) : (
+                    <p className='nvmd-ov-empty'>{t('Overview-Proc-Empty')}</p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className='nvmd-ov-sub'>{t('Overview-TopCpu')}</p>
+                <div className='nvmd-ov-list'>
+                  {(snap?.top_cpu ?? []).map((item) =>
+                    renderProcRow(item, `${item.cpu.toFixed(1)}%`, 'cpu'),
+                  )}
+                </div>
+              </>
+            )}
           </>,
         );
       case 'memory':
@@ -460,7 +688,9 @@ export function OverviewPanel() {
             <div className='nvmd-ov-metric'>
               <strong>{snap ? `${memPct}%` : '—'}</strong>
               <span className='nvmd-ov-unit'>{t('Overview-Used')}</span>
+              <Sparkline values={history.mem} max={100} tone='accent' />
             </div>
+            <SeriesStat values={history.mem} unit='%' />
             <div className='nvmd-ov-bar'>
               <span style={{ width: `${memPct}%` }} />
             </div>
@@ -518,10 +748,21 @@ export function OverviewPanel() {
                       tone='accent'
                       className='nvmd-ov-gpu-spark'
                     />
-                    <div className='nvmd-ov-disk-foot'>
-                      {gpu.mem_total > 0
-                        ? `${toGb(gpu.mem_used)} / ${toGb(gpu.mem_total)} GB`
-                        : '—'}
+                    {history.vram[index]?.length ? (
+                      <Sparkline
+                        values={history.vram[index] ?? []}
+                        max={100}
+                        tone='read'
+                        className='nvmd-ov-gpu-spark'
+                      />
+                    ) : null}
+                    <div className='nvmd-ov-disk-foot nvmd-ov-gpu-foot'>
+                      <span>
+                        {gpu.mem_total > 0
+                          ? `${toGb(gpu.mem_used)} / ${toGb(gpu.mem_total)} GB`
+                          : '—'}
+                      </span>
+                      <SeriesStat values={history.gpu[index] ?? []} unit='%' />
                     </div>
                   </div>
                 );
@@ -577,12 +818,37 @@ export function OverviewPanel() {
                   listen: snap?.tcp_listening ?? 0,
                 })}
               </span>
-              <span>
-                {snap?.ping_ms != null
-                  ? t('Overview-Ping', { ms: snap.ping_ms })
-                  : t('Overview-Ping-Unknown')}
-              </span>
             </div>
+            {snap?.pings.length ? (
+              <div className='nvmd-ov-pings'>
+                {snap.pings.map((ping) => (
+                  <span
+                    key={ping.key}
+                    className={cn('nvmd-ov-ping', ping.loss >= 50 && 'is-bad')}
+                    title={
+                      ping.jitter !== null
+                        ? t('Overview-Jitter', { ms: ping.jitter })
+                        : undefined
+                    }
+                  >
+                    <small>
+                      {t(PING_KEYS[ping.key] ?? 'Overview-Ping-Domestic')}
+                    </small>
+                    <b>{ping.ms !== null ? `${ping.ms} ms` : '—'}</b>
+                    {ping.loss > 0 ? (
+                      <em>{t('Overview-Ping-Loss', { loss: ping.loss })}</em>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {history.ping.length > 1 ? (
+              <Sparkline
+                values={history.ping}
+                tone='down'
+                className='nvmd-ov-netping-spark'
+              />
+            ) : null}
           </>,
         );
       case 'battery': {
@@ -623,6 +889,16 @@ export function OverviewPanel() {
                 })}
               </p>
             ) : null}
+            {snap?.battery_power != null ? (
+              <p className='nvmd-ov-batt-remain'>
+                {t(
+                  snap.battery_power > 0
+                    ? 'Overview-Battery-Charge-W'
+                    : 'Overview-Battery-Discharge-W',
+                  { w: (Math.abs(snap.battery_power) / 1000).toFixed(1) },
+                )}
+              </p>
+            ) : null}
             {health ? (
               <div className='nvmd-ov-health'>
                 <div className='nvmd-ov-row'>
@@ -651,6 +927,13 @@ export function OverviewPanel() {
       case 'thermal': {
         const temp = snap?.cpu_temp ?? null;
         const fan = snap?.fan_rpm ?? null;
+        const gpuTemp = snap?.gpu_temp ?? null;
+        const primaryUnit =
+          temp !== null
+            ? t('Overview-Cpu-Temp')
+            : fan !== null
+              ? t('Overview-Fan')
+              : t('Overview-Gpu-Temp-Short');
         return renderCard(
           id,
           null,
@@ -662,26 +945,41 @@ export function OverviewPanel() {
                     ? `${temp.toFixed(1)}°C`
                     : fan !== null
                       ? `${fan} RPM`
-                      : '—'}
+                      : gpuTemp !== null
+                        ? `${Math.round(gpuTemp)}°C`
+                        : '—'}
                 </strong>
-                <span className='nvmd-ov-unit'>
-                  {temp !== null ? t('Overview-Cpu-Temp') : t('Overview-Fan')}
-                </span>
+                <span className='nvmd-ov-unit'>{primaryUnit}</span>
               </div>
-              {temp !== null && fan !== null ? (
-                <div className='nvmd-ov-netfoot'>
-                  <Fan aria-hidden='true' />
-                  <span>{t('Overview-Fan-Rpm', { rpm: fan })}</span>
-                </div>
-              ) : null}
+              <div className='nvmd-ov-thermal-meta'>
+                {temp !== null && fan !== null ? (
+                  <div className='nvmd-ov-netfoot'>
+                    <Fan aria-hidden='true' />
+                    <span>{t('Overview-Fan-Rpm', { rpm: fan })}</span>
+                  </div>
+                ) : null}
+                {gpuTemp !== null && temp !== null ? (
+                  <div className='nvmd-ov-netfoot'>
+                    <Gauge aria-hidden='true' />
+                    <span>
+                      {t('Overview-Gpu-Temp', {
+                        temp: Math.round(gpuTemp),
+                      })}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
             </div>
             {temp !== null ? (
-              <Sparkline
-                values={history.temp}
-                max={100}
-                tone='down'
-                className='nvmd-ov-thermal-spark'
-              />
+              <>
+                <Sparkline
+                  values={history.temp}
+                  max={100}
+                  tone='down'
+                  className='nvmd-ov-thermal-spark'
+                />
+                <SeriesStat values={history.temp} unit='°C' />
+              </>
             ) : null}
           </div>,
         );
@@ -715,6 +1013,22 @@ export function OverviewPanel() {
                 />
               </div>
             </div>
+            {snap && (snap.disk_smart !== null || snap.disk_wear !== null) ? (
+              <div className='nvmd-ov-netstats'>
+                {snap.disk_smart !== null ? (
+                  <span
+                    className={cn(snap.disk_smart === false && 'nvmd-ov-warn')}
+                  >
+                    {snap.disk_smart
+                      ? t('Overview-Disk-Smart-Ok')
+                      : t('Overview-Disk-Smart-Fail')}
+                  </span>
+                ) : null}
+                {snap.disk_wear !== null ? (
+                  <span>{t('Overview-Disk-Wear', { n: snap.disk_wear })}</span>
+                ) : null}
+              </div>
+            ) : null}
             <div className='nvmd-ov-disks'>
               {(snap?.disks ?? []).map((disk) => {
                 const used = percent(disk.total - disk.available, disk.total);
@@ -799,16 +1113,27 @@ export function OverviewPanel() {
               type='button'
               className='nvmd-ov-perm-btn'
               title={t('Overview-Perm-Hint')}
-              disabled={sensorRequesting}
+              disabled={sensorRequesting || sensorWaiting}
               onClick={requestSensor}
             >
               {sensorRequesting
                 ? t('Overview-Perm-Requesting')
-                : t('Overview-Perm-Request')}
+                : sensorWaiting
+                  ? t('Overview-Perm-Reading')
+                  : t('Overview-Perm-Request')}
             </button>
           ) : null}
         </span>
       </header>
+
+      {sensorRequesting || sensorWaiting || sensorError ? (
+        <p className={cn('nvmd-ov-notice', sensorError && 'is-err')}>
+          {sensorError ||
+            (sensorWaiting
+              ? t('Overview-Perm-Waiting')
+              : t('Overview-Perm-Uac'))}
+        </p>
+      ) : null}
 
       {snap ? (
         <div className='nvmd-ov-meta'>
@@ -817,6 +1142,9 @@ export function OverviewPanel() {
           <span>
             {t('Overview-Uptime', { time: durationText(snap.uptime) })}
           </span>
+          {snap.sensor_ready ? (
+            <span className='nvmd-ov-sensor-ok'>{t('Overview-Sensor-On')}</span>
+          ) : null}
           {actionError ? (
             <span className='nvmd-ov-meta-err' title={actionError}>
               {actionError}
@@ -831,6 +1159,67 @@ export function OverviewPanel() {
       ) : null}
 
       <div className='nvmd-ov-grid'>{modules.map((id) => moduleBody(id))}</div>
+
+      {procMenu
+        ? createPortal(
+            <div
+              className='nvmd-ov-ctx'
+              role='menu'
+              style={{ left: procMenu.x, top: procMenu.y }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => {
+                  copyText(String(procMenu.item.pid));
+                  setProcMenu(null);
+                }}
+              >
+                <Hash aria-hidden='true' />
+                {t('Overview-Copy-Pid')}
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                disabled={!procMenu.item.exe}
+                onClick={() => {
+                  if (procMenu.item.exe) copyText(procMenu.item.exe);
+                  setProcMenu(null);
+                }}
+              >
+                <Copy aria-hidden='true' />
+                {t('Overview-Copy-Path')}
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                disabled={!procMenu.item.exe}
+                onClick={() => {
+                  openProcFolder(procMenu.item);
+                  setProcMenu(null);
+                }}
+              >
+                <FolderOpen aria-hidden='true' />
+                {t('Overview-Open-Folder')}
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                className='is-danger'
+                onClick={() => {
+                  killProc(procMenu.item);
+                  setProcMenu(null);
+                }}
+              >
+                <X aria-hidden='true' />
+                {t('Overview-Kill')}
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

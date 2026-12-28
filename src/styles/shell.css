@@ -1073,7 +1073,7 @@ html[data-theme='dark'] .nvmd-ov-panel {
 
 .nvmd-ov-day {
   display: grid;
-  grid-template-columns: 44px 18px 28px 1fr 28px;
+  grid-template-columns: 44px 18px 28px 1fr 28px 30px;
   align-items: center;
   gap: 7px;
   font-size: 11px;
@@ -1171,6 +1171,38 @@ html[data-theme='dark'] .nvmd-ov-panel {
 
 .nvmd-ov-meta-err {
   color: #d85656;
+}
+
+.nvmd-ov-notice {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 24%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 50%, transparent);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nvmd-ov-notice.is-err {
+  border-color: color-mix(in oklab, #d85656 42%, transparent);
+  background: color-mix(in oklab, #d85656 10%, transparent);
+  color: #c74a4a;
+}
+
+.nvmd-ov-sensor-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #3f9d6b;
+}
+
+.nvmd-ov-sensor-ok::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .nvmd-ov-panel.is-alert {
@@ -7497,4 +7529,297 @@ html[data-theme='dark'] .nvmd-ai-side-inner {
   .nvmd-ai-sender-hint {
     display: none;
   }
+}
+
+/* ── 系统概览扩展：进程管理 / 多点延迟 / 曲线统计 / 传感器补充 ─────────── */
+
+.nvmd-ov-stat {
+  align-self: flex-end;
+  color: var(--ink-3);
+  font-size: 9.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-proc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nvmd-ov-proc-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklab, var(--line) 72%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nvmd-ov-proc-toggle:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.nvmd-ov-proc-toggle svg {
+  width: 10px;
+  height: 10px;
+}
+
+.nvmd-ov-proc-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nvmd-ov-proc-search {
+  display: inline-flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklab, var(--line) 72%, transparent);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--card) 55%, transparent);
+}
+
+.nvmd-ov-proc-search svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+.nvmd-ov-proc-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  outline: none;
+}
+
+.nvmd-ov-proc-sort {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.nvmd-ov-proc-sort button {
+  height: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.nvmd-ov-proc-sort button.is-on {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.nvmd-ov-proclist {
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.nvmd-ov-pings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.nvmd-ov-ping {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-ping small {
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ov-ping b {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.nvmd-ov-ping em {
+  color: #c84a4a;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.nvmd-ov-ping.is-bad b {
+  color: #c84a4a;
+}
+
+.nvmd-ov-netping-spark {
+  width: 100%;
+  height: 18px;
+  flex: none;
+}
+
+.nvmd-ov-warn {
+  color: #c84a4a;
+  font-weight: 600;
+}
+
+.nvmd-ov-gpu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nvmd-ov-thermal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.nvmd-ov-day-pop {
+  color: #3f86e0;
+  font-size: 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 进程右键菜单（fixed 定位在 body 下，不受面板滚动裁切） */
+.nvmd-ov-ctx {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  min-width: 156px;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid color-mix(in oklab, var(--line) 85%, transparent);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}
+
+.nvmd-ov-ctx button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nvmd-ov-ctx button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--nv-accent) 9%, transparent);
+}
+
+.nvmd-ov-ctx button:disabled {
+  color: var(--ink-3);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.nvmd-ov-ctx button.is-danger {
+  color: #c84a4a;
+}
+
+.nvmd-ov-ctx button.is-danger:hover {
+  background: color-mix(in oklab, #d85656 12%, transparent);
+}
+
+.nvmd-ov-ctx svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.nvmd-dock-wx-pop {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #3f86e0;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.nvmd-dock-wx-pop svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-dock-wx.is-alert {
+  color: #c84a4a;
+}
+
+.nvmd-dock-wx.is-alert strong {
+  color: #c84a4a;
+}
+
+.nvmd-cal-wx-label {
+  color: var(--ink-3);
+}
+
+.nvmd-cal-wx-alert {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, #d85656 13%, transparent);
+  color: #c84a4a;
+  font-weight: 600;
+}
+
+.nvmd-cal-wx.is-alert {
+  border-color: color-mix(in oklab, #d85656 32%, transparent);
 }
