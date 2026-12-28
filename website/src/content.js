@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.1.5';
+export const VERSION = 'v4.1.6';
 
 export const copy = {
   zh: {
@@ -135,6 +135,40 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.1.6',
+          date: '2026-12-28',
+          summary:
+            '系统概览扩展进程管理、多点延迟、传感器深度数据与曲线统计，天气补全降水与明日预报，并修复传感器权限申请无反馈。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '概览 CPU 卡可展开全部进程，支持搜索与按 CPU / 内存 / 名称排序；进程右键可复制 PID、复制路径、打开文件所在位置或结束进程',
+                '网络延迟改为网关、国内、境外三点探测，显示延迟、抖动与丢包率，并增加国内延迟折线',
+                '传感器助手新增显卡温度、电池充放电功率、硬盘磨损与 S.M.A.R.T. 状态，温度卡、电池卡、磁盘卡同步展示，S.M.A.R.T. 异常时告警',
+                '内存与显存新增 60 秒折线，CPU、内存、显卡、温度卡片显示最近 60 秒峰值与均值',
+                '5 天预报新增降水概率；日历底部增加明日温度区间、今日降水概率与恶劣天气提示；底栏天气摘要新增降水胶囊与恶劣天气警示色',
+                '托盘悬停提示每 5 秒更新 CPU、内存与温度',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '传感器权限申请：应用已以管理员权限运行时直接启动助手不再弹 UAC，普通权限下才请求提权',
+                '申请与读取期间显示状态条，成功后概览显示「传感器已连接」',
+                '脚本首次采样不再阻塞界面，超时后提示重试',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复传感器脚本无 BOM 导致 PowerShell 解析中文注释报语法错误、申请权限后无反应的问题',
+                '修复已具备管理员权限时仍走 RunAs、命令阻塞等待首次采样导致先报错数据后到的问题',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.5',
           date: '2026-12-28',
@@ -1374,6 +1408,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.1.6',
+          date: '2026-12-28',
+          summary:
+            'The system overview gains process management, multi-point latency, deeper sensor data and more charts, while weather adds precipitation and tomorrow forecasts; sensor permission feedback is fixed.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                'The CPU card can expand all processes with search and sorting by CPU / memory / name; right-click any process to copy its PID, copy its path, open its folder or end it',
+                'Network latency now probes the gateway, a domestic DNS and an overseas host, showing latency, jitter and loss with a domestic latency chart',
+                'The sensor helper adds GPU temperature, battery charge / discharge power, disk wear and S.M.A.R.T. status, shown on the thermal, battery and disk cards with an alert on S.M.A.R.T. failure',
+                'Memory and VRAM get 60-second charts, and CPU, memory, GPU and temperature cards show 60-second peak and average values',
+                'The 5-day forecast adds precipitation probability; the calendar footer adds tomorrow range, today precipitation and severe weather hints; the dock summary adds a precipitation pill and severe-weather warning colors',
+                'The tray tooltip refreshes CPU, memory and temperature every 5 seconds',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Sensor access launches the helper directly without a UAC prompt when the app already runs as administrator, and only requests elevation otherwise',
+                'Clear status notices while requesting and reading, with a "Sensors connected" indicator once data arrives',
+                'The first sensor sample no longer blocks the UI; polling continues in the background with a retry hint on timeout',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed the sensor script being written without a BOM so PowerShell misread its comments and failed to parse, making the access request appear to do nothing',
+                'Fixed the access request still using RunAs when already elevated, and blocking on the first sample so an error appeared before the data arrived',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.5',
           date: '2026-12-28',
