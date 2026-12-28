@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.1.0';
+export const VERSION = 'v4.1.5';
 
 export const copy = {
   zh: {
@@ -135,6 +135,127 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.1.5',
+          date: '2026-12-28',
+          summary:
+            '系统概览升级为实时进阶监听，天气与空气质量搬进日历和底部固定栏，本地 AI 改为按需挂载。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '概览进程列表按单个进程展示 PID 与名称，悬停可结束进程；网络卡新增 TCP 已建立 / 监听连接数与每 10 秒一次的延迟测速',
+                '点击「申请权限」以管理员身份读取传感器后显示 CPU 温度与 60 秒折线、风扇转速与电池健康（设计容量、满充容量、循环次数），没有数据的设备不显示',
+                '概览支持 1 / 2 / 5 秒刷新与暂停，CPU 达到 85%、内存达到 90%、温度达到 85°C 时卡片高亮告警',
+                '天气新增空气质量：AQI 六档配色与 PM2.5 / PM10 / O3 / NO2 / SO2 / CO；天气与空气质量移入日历弹层右侧两栏，日历底部显示省份、今日温度区间与空气质量',
+                '收藏夹底部固定栏新增天气摘要：天气图标、今日温度区间、省份与 AQI',
+                '本地 AI 支持挂载 / 停用：默认停用不占内存，挂载后才启动本地模型服务，停用或离开收藏夹页自动释放内存',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '概览去掉拖拽排序、隐藏与模块面板，固定顺序全部展示；前六个模块改为双列等高布局，温度卡带温度折线，面板变窄自动缩小字号',
+                '日历与底栏共用同一份天气数据，切换城市两处同时更新，底栏天气加载中或失败时不占位',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.4',
+          date: '2026-12-28',
+          summary:
+            '收藏夹页新增「系统概览」面板，与本地 AI 左右对半；对话记录改为悬停浮出。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '收藏夹右侧新增「系统概览」面板与本地 AI 各占一半：CPU 占用与 60 秒折线、每核心柱条与频率、内存与虚拟内存、显卡利用率与显存、网络上下行速率、磁盘容量与读写速率、电池电量（仅笔记本）、进程 / 线程数与开机时长',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '收藏夹 AI 面板去掉顶部标题与模型徽标整行，Skills 与「清空对话」移到输入框底部「附件」按钮之后',
+                'AI 对话记录侧栏收起为细轨，鼠标移入或键盘聚焦时缩放浮出，不再挤占聊天区宽度',
+                '天气加载区分「加载中」与具体失败原因',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复 reqwest 未启用 query 特性导致天气请求编译失败、sysinfo 的 GPU 查询句柄跨线程编译失败及单核 CPU 占用方法名不匹配的问题',
+                '修复无电池设备（台式机）概览中仍出现电池模块的问题',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.3',
+          date: '2026-12-25',
+          summary:
+            '「生成注释」自动识别语言，剪贴板历史增加类型标签与 JSON 格式化复制，划词可一键存为备忘录。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '「生成注释」自动识别代码语言：JavaScript / TypeScript 输出 JSDoc，Java 输出 Javadoc（@return），Python 输出三引号文档字符串，SQL 用 --、Shell 用 #、CSS 用 /* */、HTML 用 <!-- -->，统一按「用途 / 参数 / 返回值 / 逻辑 / 作者 / 邮箱」中文标签生成',
+                '剪贴板历史条目新增类型标签（JSON / URL / 代码 / 文本）；JSON 条目增加「格式化后复制」按钮，按 2 空格缩进写入剪贴板且不写回历史',
+                '划词弹窗新增「存备忘录」：选中文字一键保存为备忘录（文件名「划词 日期 时间」），保存后备忘录页自动刷新',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '未填写注释用户信息时不再套用示例里的姓名、邮箱与公司，统一写「未填写」；修复 **kwargs 等成对加粗符号被吞、Python / CSS 注释残留开场白与单行标记的问题',
+                '修复 Java 方法及含 ${} 的模板字符串被误判为其他语言、剪贴板类型标签文案未命中翻译的问题',
+                '修复工具写入剪贴板不记入历史时可能误吞下一次复制、保存备忘录后需手动刷新、设置页注释输入框可超过 200 字及弹窗关闭后定时器未清理的问题',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.2',
+          date: '2026-12-25',
+          summary:
+            '「生成注释」固定为用途、参数、返回值、逻辑、用户信息五类信息缺一不可。',
+          groups: [
+            {
+              tag: '优化',
+              items: [
+                '「生成注释」提示词重写：强制按顺序输出 @description 用途、@param 参数、@returns 返回值、@logic 实现逻辑、@author / @email 用户信息；没有参数必须写 @param {void} 无 无参数，没有返回值必须写 @returns {void} 无返回值',
+                '输出完成时自动补齐模型漏写的用途 / 参数 / 返回值 / 逻辑标签占位，用户信息统一按设置页内容重建到末尾；兼容 @arg / @return / @desc 等常见别名',
+                '提示词格式示例与设置页占位示例统一改为假名「张三 / zhangsan@example.com」，不再出现真实姓名',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.1',
+          date: '2026-12-25',
+          summary:
+            '划词弹窗新增「生成注释」，设置页可配置注释头基础信息，网页端与软件端实时同步。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '划词弹窗在「交给我吧」旁新增「生成注释」：选中方法 / 代码片段后点击，由本地 AI 生成完整 JSDoc 注释（/** 开头、*/ 结尾，@description 写用途，@param / @returns 标准标签），流式输出并支持继续追问调整',
+                '「生成注释」默认提示词与输出兜底重写：不再出现 **用途** 这类 Markdown 中文小标题，模型漏写首尾或夹带代码围栏 / 开场白时自动规整为完整 JSDoc 块，并放宽生成长度避免半途截断',
+                '「生成注释」面板提供「复制注释」按钮，一键写入剪贴板后可直接粘贴到自己的方法里；关闭面板即清空本轮记忆',
+                '设置页新增「代码注释」区块：可填写用户名、邮箱与其他基础信息（公司 / 部门 / 版本等），生成注释时自动写入注释头',
+                '注释基础信息在浏览器预览页与桌面软件端双向实时同步，并随偏好设置持久化',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复「交给我吧」关闭后仍保留上一轮对话内容的问题，重新打开即为全新会话',
+                '修复选中内容较长（超过 1000 字）时划词弹窗不出现：选区上限放宽到 12000 字，超出时截取前段照常弹出，不再整段丢弃',
+                '修复不同分辨率 / 缩放下划词弹窗（「交给我吧」「生成注释」面板）被截掉一截：窗口尺寸改按布局尺寸测量，不再被入场缩放动画量小；尺寸上限改跟屏幕工作区走，不再写死 640 物理像素',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.0',
           date: '2026-12-24',
@@ -1253,6 +1374,127 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.1.5',
+          date: '2026-12-28',
+          summary:
+            'The system overview gains live advanced monitoring, weather and air quality move into the calendar and bottom dock, and the local AI now mounts on demand.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                'The overview process list shows one row per process with PID and name, and hovering a row lets you end the process; the network card adds TCP established / listening counts and a latency probe every 10 seconds',
+                'Click "Request access" to read sensors as administrator and show CPU temperature with a 60-second chart, fan speed and battery health (design capacity, full charge capacity, cycle count); devices without sensor data hide them',
+                'The overview supports 1 / 2 / 5 second refresh intervals and pause, and highlights cards when CPU reaches 85%, memory 90% or temperature 85°C',
+                'Weather adds air quality: AQI in six color levels with PM2.5 / PM10 / O3 / NO2 / SO2 / CO; weather and air quality move into the right column of the calendar popover, whose bottom shows province, the temperature range and air quality',
+                'The bottom dock of the Bookmarks page adds a weather summary: weather icon, today temperature range, province and AQI',
+                'The local AI can be mounted / stopped: stopped by default with no memory use, it starts the local model server only after "Mount AI", and stopping or leaving the Bookmarks page releases the memory',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'Overview drops drag reordering, hiding and the Modules panel, showing all cards in a fixed order; the first six cards use a two-column equal-height layout, the temperature card gets a chart, and font sizes shrink when the panel is narrow',
+                'Calendar and dock share one weather state so changing the city updates both, and the dock weather takes no space while loading or on failure',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.4',
+          date: '2026-12-28',
+          summary:
+            'The Bookmarks page adds a system overview panel beside the local AI, and conversation history now floats out on hover.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                'A system overview panel now sits beside the local AI on the Bookmarks page, each taking half the width: CPU usage with a 60-second chart, per-core bars and frequency, RAM and virtual memory, GPU utilization and VRAM, network upload / download rates, disk usage and read / write rates, battery (laptops only), process / thread counts and uptime',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'The Bookmarks AI panel drops the header row with title and model badge; Skills and Clear conversation move after the Attach button in the composer footer',
+                'The conversation history sidebar collapses to a narrow rail and scales out on hover or keyboard focus instead of taking chat width',
+                'Weather loading now distinguishes loading from the actual failure reason',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed the weather request failing to compile because the reqwest query feature was not enabled, the sysinfo GPU handle failing to compile across threads, and a mismatched per-core CPU usage method name',
+                'Fixed the battery module still appearing on devices without a battery (desktops)',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.3',
+          date: '2026-12-25',
+          summary:
+            '"Generate comment" now detects the language, clipboard history gains type labels and JSON formatting copy, and selected text can be saved as a memo in one click.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                '"Generate comment" detects the code language: JavaScript / TypeScript produce JSDoc, Java produces Javadoc (@return), Python produces a triple-quoted docstring, SQL uses --, Shell uses #, CSS uses /* */ and HTML uses <!-- -->, all following the same purpose / parameters / return / logic / author / email labels',
+                'Clipboard history entries now show a type label (JSON / URL / code / text); JSON entries get a "Copy formatted" button that writes 2-space indented JSON to the clipboard without adding to history',
+                'The selection popup adds "Save as memo": save selected text as a memo in one click (named "Selection date time"), and the memos page refreshes automatically',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Without comment user info configured, output no longer copies the example name, email and company and writes "Not set" instead; fixed paired bold markers like **kwargs being swallowed and leftover chatter / single-line markers in Python / CSS comments',
+                'Fixed Java methods and template strings containing ${} being misdetected as other languages, and clipboard type labels missing translation keys',
+                'Fixed clipboard writes that skip history possibly swallowing the next copy, the memos page needing a manual refresh, the comment info inputs exceeding 200 characters, and a timer not being cleaned up when the popup closes',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.2',
+          date: '2026-12-25',
+          summary:
+            '"Generate comment" now always covers all five parts: purpose, parameters, return value, logic and user info.',
+          groups: [
+            {
+              tag: 'Improved',
+              items: [
+                'Rewrote the "Generate comment" prompt to always output, in order: @description (purpose), @param (parameters), @returns (return value), @logic (implementation logic), and @author / @email (user info); with no parameters it must write @param {void} 无 无参数, and with no return value it must write @returns {void} 无返回值',
+                'When the answer completes, missing purpose / parameter / return / logic tags are filled with placeholders and user info is rebuilt from the settings page at the end; common aliases like @arg / @return / @desc are normalized',
+                'The prompt example and settings placeholders now use the fake name "Zhang San / zhangsan@example.com" instead of a real name',
+              ],
+            },
+          ],
+        },
+        {
+          version: 'v4.1.1',
+          date: '2026-12-25',
+          summary:
+            'The selection popup adds "Generate comment", and the settings page now configures comment header info that syncs live between browser and desktop.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                'The selection popup adds "Generate comment" next to "Leave it to me": select a method or code snippet and the local AI writes a full JSDoc comment (starting with /** and ending with */, @description for the purpose, standard @param / @returns tags) streamed live, with follow-up questions to refine it',
+                'Rewrote the default "Generate comment" prompt and output fallback: no more Markdown **Purpose** headings, missing wrappers / code fences / chatter are normalized into a complete JSDoc block, and the output length limit is raised so comments are not cut off mid-way',
+                'The comment panel offers a "Copy comment" button that writes the result to the clipboard so you can paste it straight into your method; closing the panel clears the conversation',
+                'The settings page adds a "Code comments" section for username, email and other basic info (company / team / version) that is written into the comment header automatically',
+                'Comment info syncs live both ways between the browser preview and the desktop app, and persists with your preferences',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed "Leave it to me" keeping the previous conversation after being closed — reopening now starts a fresh session',
+                'Fixed the selection popup not appearing for very long selections (over 1000 characters): the limit is raised to 12000 characters and anything longer is truncated to its leading part so the popup still shows instead of being dropped',
+                'Fixed the selection popup ("Leave it to me" / "Generate comment" panels) being clipped at different resolutions / display scales: the window is now sized from layout dimensions instead of a rect shrunk by the entrance scale animation, and its size cap follows the screen work area instead of a hard-coded 640 physical pixels',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.0',
           date: '2026-12-24',
