@@ -179,6 +179,11 @@ pub fn run() {
             cmd::memo::memo_rename,
             cmd::memo::memo_import,
             cmd::memo::memo_delete,
+            // system overview & weather
+            cmd::monitor::system_monitor,
+            cmd::monitor::weather_snapshot,
+            cmd::monitor::kill_process,
+            cmd::monitor::request_sensor_access,
             // web IDE (Monaco file access)
             cmd::web_ide::open_web_ide_window,
             cmd::web_ide::web_ide_list,
@@ -277,6 +282,7 @@ pub fn run() {
             cmd::clipboard::clipboard_delete,
             cmd::clipboard::clipboard_clear_day,
             cmd::clipboard::clipboard_copy,
+            cmd::clipboard::clipboard_copy_text,
             // 系统级划词翻译小窗
             cmd::selection_popup::selection_popup_present,
             cmd::selection_popup::selection_popup_drag_arm,

@@ -176,9 +176,7 @@ static SEQ: AtomicU16 = AtomicU16::new(0);
 static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 fn netlog_dir() -> CmdResult<PathBuf> {
-    let dir = nvmd_dirs::nvmd_home_dir()
-        .stringify_err()?
-        .join("netlog");
+    let dir = nvmd_dirs::nvmd_home_dir().stringify_err()?.join("netlog");
     fs::create_dir_all(&dir).stringify_err()?;
     Ok(dir)
 }
@@ -198,11 +196,7 @@ fn legacy_targets_path() -> CmdResult<PathBuf> {
 
 fn day_path(day: &str) -> CmdResult<PathBuf> {
     // day 只接受 YYYY-MM-DD，别让它变成路径穿越
-    if day.len() != 10
-        || !day
-            .chars()
-            .all(|c| c.is_ascii_digit() || c == '-')
-    {
+    if day.len() != 10 || !day.chars().all(|c| c.is_ascii_digit() || c == '-') {
         return Err("日期格式不合法".into());
     }
     Ok(netlog_dir()?.join(format!("{day}.jsonl")))
@@ -385,10 +379,16 @@ fn capture_body(
     }
     let ct = content_type.unwrap_or_default();
     if let Some(enc) = encoding.filter(|e| !e.is_empty() && !e.eq_ignore_ascii_case("identity")) {
-        return (Some(format!("<压缩响应 {enc} · {} bytes>", bytes.len())), false);
+        return (
+            Some(format!("<压缩响应 {enc} · {} bytes>", bytes.len())),
+            false,
+        );
     }
     if !ct.is_empty() && !is_textual(ct) {
-        return (Some(format!("<二进制 {} bytes · {ct}>", bytes.len())), false);
+        return (
+            Some(format!("<二进制 {} bytes · {ct}>", bytes.len())),
+            false,
+        );
     }
     let truncated = bytes.len() > MAX_STORE_BODY;
     let slice = &bytes[..bytes.len().min(MAX_STORE_BODY)];
@@ -457,10 +457,7 @@ type GateResponse = warp::http::Response<warp::hyper::body::Bytes>;
 
 fn with_cors(mut resp: GateResponse) -> GateResponse {
     let headers = resp.headers_mut();
-    headers.insert(
-        "access-control-allow-origin",
-        HeaderValue::from_static("*"),
-    );
+    headers.insert("access-control-allow-origin", HeaderValue::from_static("*"));
     headers.insert(
         "access-control-allow-headers",
         HeaderValue::from_static("*"),
@@ -473,10 +470,7 @@ fn with_cors(mut resp: GateResponse) -> GateResponse {
         "access-control-expose-headers",
         HeaderValue::from_static("*"),
     );
-    headers.insert(
-        "access-control-max-age",
-        HeaderValue::from_static("86400"),
-    );
+    headers.insert("access-control-max-age", HeaderValue::from_static("86400"));
     resp
 }
 
@@ -658,20 +652,13 @@ async fn handle_gateway(
 }
 
 /// 网关路由：`/g/<完整目标地址>` 转发并记录，`/` 给一句健康检查
-fn gateway_routes() -> impl Filter<Extract = (GateResponse,), Error = warp::Rejection>
-+ Clone
-+ Send
-+ Sync
-+ 'static {
+fn gateway_routes()
+-> impl Filter<Extract = (GateResponse,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
     let gateway = warp::path("g")
         .and(warp::path::tail())
         .and(warp::method())
         .and(warp::header::headers_cloned())
-        .and(
-            warp::query::raw()
-                .or(warp::any().map(String::new))
-                .unify(),
-        )
+        .and(warp::query::raw().or(warp::any().map(String::new)).unify())
         // 不用 content_length_limit：GET 没有 content-length 会被它拒成 411
         .and(warp::body::bytes())
         .and_then(handle_gateway);
@@ -681,9 +668,7 @@ fn gateway_routes() -> impl Filter<Extract = (GateResponse,), Error = warp::Reje
         let projects = read_projects().map(|s| s.projects.len()).unwrap_or(0);
         text_response(
             200,
-            &format!(
-                "{{\"app\":\"nvm-desktop netlog\",\"port\":{port},\"projects\":{projects}}}"
-            ),
+            &format!("{{\"app\":\"nvm-desktop netlog\",\"port\":{port},\"projects\":{projects}}}"),
         )
     });
 
@@ -792,10 +777,7 @@ pub fn netlog_add_base(project_id: String, base: String) -> CmdResult<Vec<NetPro
         return Err("项目不存在".into());
     };
     if !project.bases.iter().any(|item| item.base == base) {
-        project.bases.push(NetBase {
-            id: new_id(),
-            base,
-        });
+        project.bases.push(NetBase { id: new_id(), base });
         write_projects(&store)?;
     }
     Ok(store.projects)
@@ -841,11 +823,7 @@ pub fn netlog_hits(day: String) -> CmdResult<Vec<NetHit>> {
 
     let (mut cached, saturated): (Vec<NetHit>, bool) = {
         let guard = HITS.lock().map_err(|e| e.to_string())?;
-        let hits = guard
-            .iter()
-            .filter(|hit| hit.day == day)
-            .cloned()
-            .collect();
+        let hits = guard.iter().filter(|hit| hit.day == day).cloned().collect();
         // 内存满了说明早期记录已经被挤掉，这时候不能只信缓存
         (hits, guard.len() >= MAX_HITS)
     };
@@ -986,7 +964,9 @@ pub async fn netlog_replay(id: String) -> CmdResult<NetHit> {
     let method = reqwest::Method::from_bytes(hit.method.as_bytes())
         .map_err(|_| "请求方法不合法".to_string())?;
 
-    let mut request = client().request(method, &hit.url).header("user-agent", REPLAY_UA);
+    let mut request = client()
+        .request(method, &hit.url)
+        .header("user-agent", REPLAY_UA);
     // content-type 采集时被过滤掉了，但重放必须带上，否则服务端不按 JSON 解析
     if let Some(req_type) = &hit.req_type {
         request = request.header("content-type", req_type);
@@ -1108,8 +1088,7 @@ mod tests {
         tokio::spawn(warp::serve(gateway_routes()).incoming(listener).run());
         tokio::time::sleep(Duration::from_millis(150)).await;
 
-        let url =
-            format!("http://127.0.0.1:{gateway}/g/http://127.0.0.1:{upstream}/api/users?x=1");
+        let url = format!("http://127.0.0.1:{gateway}/g/http://127.0.0.1:{upstream}/api/users?x=1");
         let resp = client()
             .get(&url)
             .header("x-tenant", "42")

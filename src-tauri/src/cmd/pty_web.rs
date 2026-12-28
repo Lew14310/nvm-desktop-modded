@@ -13,16 +13,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
-use futures::{channel::mpsc, StreamExt};
+use futures::{StreamExt, channel::mpsc};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
-use portable_pty::{native_pty_system, CommandBuilder, PtySize};
-use serde_json::{json, Value};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use serde_json::{Value, json};
 use tokio::process::Command;
-use warp::http::header::{self, HeaderName, HeaderValue};
-use warp::reply::Response;
 use warp::Filter;
 use warp::Reply;
+use warp::http::header::{self, HeaderName, HeaderValue};
+use warp::reply::Response;
 
 use super::browser_home::{json_body, json_resp, origin_allowed};
 use super::pty::search_path;
@@ -32,7 +32,10 @@ use crate::core::project::package_manager;
 const MAX_EVENTS: usize = 800;
 
 enum SseFrame {
-    Event { id: u64, json: String },
+    Event {
+        id: u64,
+        json: String,
+    },
     /// 共享事件流帧：data 是 `{ id, seq, event }`，不带 SSE id（与预览插件 ptyHub 一致）
     Data(String),
     Ping,
@@ -687,10 +690,7 @@ async fn handle_pty_kill_all(
     if !origin_allowed(origin.as_deref()) {
         return Ok(json_resp(403, &json!({ "error": "origin not allowed" })));
     }
-    let client_id = body
-        .get("clientId")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let client_id = body.get("clientId").and_then(Value::as_str).unwrap_or("");
     let sessions: Vec<Session> = {
         let mut terminals = TERMINALS.lock();
         let ids: Vec<String> = terminals
@@ -714,8 +714,8 @@ async fn handle_pty_kill_all(
     Ok(json_resp(200, &json!({ "ok": true })))
 }
 
-pub(crate) fn routes(
-) -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
+pub(crate) fn routes()
+-> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
     let origin = warp::header::optional::<String>("origin");
 
     let pty_home = warp::path!("__nvmd__" / "pty" / "home")

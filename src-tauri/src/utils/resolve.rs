@@ -431,7 +431,8 @@ pub async fn toggle_panel_centered() -> Result<()> {
 pub async fn apply_panel_mode(
     window: &tauri::WebviewWindow,
     shortcut: bool,
-) -> Result<tauri::LogicalSize<f64>> {    let settings = Config::settings().await.data_arc().into_response();
+) -> Result<tauri::LogicalSize<f64>> {
+    let settings = Config::settings().await.data_arc().into_response();
     let width = settings
         .window_width
         .filter(|value| value.is_finite() && *value > 0.0)
@@ -511,7 +512,9 @@ fn autostart_targets_dev_build(app_name: &str) -> bool {
 
     const RUN_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     for root in [LOCAL_MACHINE, CURRENT_USER] {
-        let Ok(key) = root.open(RUN_KEY) else { continue };
+        let Ok(key) = root.open(RUN_KEY) else {
+            continue;
+        };
         let Ok(command) = key.get_string(app_name) else {
             continue;
         };

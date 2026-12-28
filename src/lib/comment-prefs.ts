@@ -18,10 +18,10 @@ export const EMPTY_COMMENT_PREFS: CommentPrefs = {
   extra: '',
 };
 
-const MAX_FIELD_CHARS = 200;
+export const MAX_COMMENT_FIELD_CHARS = 200;
 
 const clean = (value: unknown) =>
-  typeof value === 'string' ? value.slice(0, MAX_FIELD_CHARS) : '';
+  typeof value === 'string' ? value.slice(0, MAX_COMMENT_FIELD_CHARS) : '';
 
 /** 宽松解析：脏数据回退为空，不让一条坏记录卡住设置页或划词小窗 */
 export function parseCommentPrefs(raw: string | null): CommentPrefs {

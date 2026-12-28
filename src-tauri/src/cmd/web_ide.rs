@@ -259,7 +259,9 @@ fn now_ms() -> u64 {
 }
 
 fn trash_root() -> CmdResult<PathBuf> {
-    Ok(nvmd_dirs::nvmd_home_dir().stringify_err()?.join("ide-trash"))
+    Ok(nvmd_dirs::nvmd_home_dir()
+        .stringify_err()?
+        .join("ide-trash"))
 }
 
 fn safe_token(token: &str) -> bool {
@@ -454,7 +456,11 @@ fn unique_dest(dir: &Path, name: &str) -> PathBuf {
 
 /// 复制文件或目录到目标目录：同名已存在时自动加 ` (2)` 之类的后缀，不覆盖；返回实际落盘路径
 #[tauri::command]
-pub async fn web_ide_copy(from: String, to_dir: String, new_name: Option<String>) -> CmdResult<String> {
+pub async fn web_ide_copy(
+    from: String,
+    to_dir: String,
+    new_name: Option<String>,
+) -> CmdResult<String> {
     on_blocking(move || web_ide_copy_sync(from, to_dir, new_name)).await
 }
 
@@ -565,8 +571,7 @@ fn whole_word_contains(hay: &str, needle: &str) -> bool {
         let end = start + needle.len();
         let before = hay[..start].chars().next_back();
         let after = hay[end..].chars().next();
-        if before.map_or(true, |ch| !is_word_char(ch))
-            && after.map_or(true, |ch| !is_word_char(ch))
+        if before.map_or(true, |ch| !is_word_char(ch)) && after.map_or(true, |ch| !is_word_char(ch))
         {
             return true;
         }
@@ -641,7 +646,9 @@ fn search_walk(
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let path = entry.path();
-        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        let is_dir = fs::metadata(&path)
+            .map(|meta| meta.is_dir())
+            .unwrap_or(false);
         if is_dir {
             if HIDDEN_DIRS.contains(&name.as_str()) {
                 continue;
@@ -788,20 +795,13 @@ fn todo_separator_follows(rest: &str) -> bool {
     let (after_ws, had_ws) = skip_leading_ws(rest);
     let mut tail = after_ws;
     let mut had_ws = had_ws;
-    if let Some(open) = tail
-        .chars()
-        .next()
-        .filter(|ch| *ch == '(' || *ch == '[')
-    {
+    if let Some(open) = tail.chars().next().filter(|ch| *ch == '(' || *ch == '[') {
         let close = if open == '(' { ')' } else { ']' };
         let Some(close_offset) = tail.find(close) else {
             return false;
         };
         let inner = &tail[1..close_offset];
-        if inner
-            .chars()
-            .next()
-            .map_or(true, |ch| ch.is_whitespace())
+        if inner.chars().next().map_or(true, |ch| ch.is_whitespace())
             || inner.contains(')')
             || inner.contains(']')
         {
@@ -848,7 +848,9 @@ fn todo_walk(dir: &Path, hits: &mut Vec<IdeSearchHit>, visited: &mut usize) {
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let path = entry.path();
-        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        let is_dir = fs::metadata(&path)
+            .map(|meta| meta.is_dir())
+            .unwrap_or(false);
         if is_dir {
             if HIDDEN_DIRS.contains(&name.as_str()) {
                 continue;
@@ -950,7 +952,9 @@ fn review_walk(dir: &Path, files: &mut Vec<IdeReviewFile>, visited: &mut usize) 
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let path = entry.path();
-        let is_dir = fs::metadata(&path).map(|meta| meta.is_dir()).unwrap_or(false);
+        let is_dir = fs::metadata(&path)
+            .map(|meta| meta.is_dir())
+            .unwrap_or(false);
         if is_dir {
             if HIDDEN_DIRS.contains(&name.as_str()) {
                 continue;
@@ -1094,7 +1098,8 @@ fn git_status_sync(root: String) -> CmdResult<IdeGitStatus> {
         branch: String::new(),
         entries: Vec::new(),
     };
-    let Ok(output) = git_command(&root, &["status", "--porcelain=v1", "-z", "-uall"]).output() else {
+    let Ok(output) = git_command(&root, &["status", "--porcelain=v1", "-z", "-uall"]).output()
+    else {
         return Ok(empty);
     };
     if !output.status.success() {
@@ -1351,7 +1356,10 @@ pub struct IdeGitCommitFile {
 
 /// 某次提交改动的文件清单（相对仓库根路径）
 #[tauri::command]
-pub async fn web_ide_git_commit_files(root: String, hash: String) -> CmdResult<Vec<IdeGitCommitFile>> {
+pub async fn web_ide_git_commit_files(
+    root: String,
+    hash: String,
+) -> CmdResult<Vec<IdeGitCommitFile>> {
     on_blocking(move || web_ide_git_commit_files_sync(root, hash)).await
 }
 
@@ -1592,7 +1600,10 @@ pub struct IdeGitGraphCommit {
 
 /// 全部分支的提交图谱（拓扑顺序，带父提交与分支/标签装饰）
 #[tauri::command]
-pub async fn web_ide_git_graph(root: String, limit: Option<u32>) -> CmdResult<Vec<IdeGitGraphCommit>> {
+pub async fn web_ide_git_graph(
+    root: String,
+    limit: Option<u32>,
+) -> CmdResult<Vec<IdeGitGraphCommit>> {
     on_blocking(move || web_ide_git_graph_sync(root, limit)).await
 }
 
@@ -1632,7 +1643,12 @@ fn web_ide_git_graph_sync(root: String, limit: Option<u32>) -> CmdResult<Vec<Ide
                 .split(',')
                 .map(|value| value.trim())
                 .filter(|value| !value.is_empty())
-                .map(|value| value.trim_start_matches("HEAD -> ").trim_start_matches("tag: ").to_string())
+                .map(|value| {
+                    value
+                        .trim_start_matches("HEAD -> ")
+                        .trim_start_matches("tag: ")
+                        .to_string()
+                })
                 .collect();
             Some(IdeGitGraphCommit {
                 hash: fields[0].to_string(),
@@ -1806,9 +1822,7 @@ fn web_ide_script_stop_sync(root: String, name: String) -> CmdResult<()> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = Command::new("kill")
-            .args(["-9", &pid.to_string()])
-            .status();
+        let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
     }
     Ok(())
 }
@@ -2230,7 +2244,11 @@ fn web_ide_git_check_conflicts_sync(root: String) -> CmdResult<IdeGitConflictChe
 
     let remote_files: Vec<String> = git_run_ok(
         &root,
-        &["diff", "--name-only", &format!("{merge_base}..{upstream_ref}")],
+        &[
+            "diff",
+            "--name-only",
+            &format!("{merge_base}..{upstream_ref}"),
+        ],
     )
     .map(|text| {
         text.lines()
@@ -2901,18 +2919,15 @@ pub async fn open_web_ide_window(
         return Err("ide window limit".into());
     }
     let relative = trimmed.trim_start_matches('/');
-    let window = tauri::WebviewWindowBuilder::new(
-        &app,
-        label,
-        tauri::WebviewUrl::App(relative.into()),
-    )
-    .title(project)
-    .inner_size(1280.0, 840.0)
-    .min_inner_size(900.0, 600.0)
-    .center()
-    .decorations(false)
-    .build()
-    .stringify_err()?;
+    let window =
+        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(relative.into()))
+            .title(project)
+            .inner_size(1280.0, 840.0)
+            .min_inner_size(900.0, 600.0)
+            .center()
+            .decorations(false)
+            .build()
+            .stringify_err()?;
     let _ = window.set_focus();
     Ok(())
 }

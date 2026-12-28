@@ -352,7 +352,12 @@ fn enrich(mut hit: LauncherHit, store: &LauncherStore) -> LauncherHit {
 
 /// 排序：置顶永远在最前，然后按打开次数，再按模糊匹配得分，最后按名字。
 /// 「用得多的排前面」是用户明确要的默认规则。
-fn order_by_usage(a: &LauncherHit, b: &LauncherHit, score_a: i32, score_b: i32) -> std::cmp::Ordering {
+fn order_by_usage(
+    a: &LauncherHit,
+    b: &LauncherHit,
+    score_a: i32,
+    score_b: i32,
+) -> std::cmp::Ordering {
     b.pinned
         .cmp(&a.pinned)
         .then_with(|| b.count.cmp(&a.count))
@@ -460,7 +465,9 @@ pub fn launcher_set_shortcut(path: String, keys: String) -> CmdResult {
     let mut store = read_store()?;
     let key = key_of(&path);
     let combo = keys.trim().to_lowercase();
-    store.shortcuts.retain(|_, v| v != &combo || combo.is_empty());
+    store
+        .shortcuts
+        .retain(|_, v| v != &combo || combo.is_empty());
     if combo.is_empty() {
         store.shortcuts.remove(&key);
     } else {
@@ -743,17 +750,17 @@ pub(crate) fn launch_with_arg(target: &str, arg: &str) -> CmdResult<()> {
 #[cfg(target_os = "windows")]
 fn activate_running(path: &str) -> bool {
     use std::collections::HashSet;
-    use windows::core::BOOL;
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GW_OWNER, GetForegroundWindow, GetWindow,
+        BringWindowToTop, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetWindow,
         GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
         SW_RESTORE, SetForegroundWindow, ShowWindow, SwitchToThisWindow, WS_EX_TOOLWINDOW,
     };
+    use windows::core::BOOL;
 
     // .lnk 先解析出真正的 exe 名；没有这一步就只能拿「微信.lnk」去比进程，永远比不中
     let Some(exe_path) = super::launcher_icon::shortcut_target(path) else {
@@ -886,7 +893,12 @@ pub fn launcher_open(path: String) -> CmdResult<()> {
     // 已经开着的程序直接切前台：省掉单实例握手的那几秒
     #[cfg(target_os = "windows")]
     if (ext == "lnk" || ext == "exe") && activate_running(&path) {
-        logging!(info, Type::Cmd, true, "Launcher activate {name} (already running)");
+        logging!(
+            info,
+            Type::Cmd,
+            true,
+            "Launcher activate {name} (already running)"
+        );
         bump_usage(&hit);
         return Ok(());
     }

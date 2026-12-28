@@ -52,6 +52,7 @@ import { SettingTabs } from './setting-tabs';
 import {
   COMMENT_PREFS_CHANGE_EVENT,
   loadCommentPrefs,
+  MAX_COMMENT_FIELD_CHARS,
   saveCommentPrefs,
   type CommentPrefs,
 } from '@/lib/comment-prefs';
@@ -604,6 +605,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
                   <Input
                     id='form-setting-comment-author'
                     value={commentPrefs.author}
+                    maxLength={MAX_COMMENT_FIELD_CHARS}
                     placeholder={t('Settings-Comment-Author-Placeholder')}
                     autoComplete='off'
                     spellCheck={false}
@@ -631,6 +633,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
                     type='text'
                     inputMode='email'
                     value={commentPrefs.email}
+                    maxLength={MAX_COMMENT_FIELD_CHARS}
                     placeholder={t('Settings-Comment-Email-Placeholder')}
                     autoComplete='off'
                     spellCheck={false}
@@ -656,6 +659,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
                   <Input
                     id='form-setting-comment-extra'
                     value={commentPrefs.extra}
+                    maxLength={MAX_COMMENT_FIELD_CHARS}
                     placeholder={t('Settings-Comment-Extra-Placeholder')}
                     autoComplete='off'
                     spellCheck={false}

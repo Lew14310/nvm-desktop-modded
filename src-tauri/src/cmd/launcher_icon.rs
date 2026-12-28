@@ -41,11 +41,7 @@ pub(crate) fn icon_data_url(path: &str) -> Option<String> {
 fn platform_icon(path: &str) -> Option<String> {
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
-    let ext = path
-        .rsplit('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
 
     let hicon: Option<HICON> = if ext == "lnk" {
         // 快捷方式本身只有一张「带箭头的白纸」，要顺着它找目标
@@ -72,7 +68,9 @@ fn platform_icon(_path: &str) -> Option<String> {
 fn ensure_com() {
     use std::cell::Cell;
     use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, CoInitializeEx};
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, CoInitializeEx,
+    };
 
     thread_local! {
         static READY: Cell<bool> = const { Cell::new(false) };
@@ -108,7 +106,9 @@ fn from_wide(buf: &[u16]) -> String {
 /// 解析 .lnk：优先「图标位置 + 序号」，没有就用目标程序。
 #[cfg(target_os = "windows")]
 fn shortcut_icon_source(path: &str) -> Option<(String, i32)> {
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
+    };
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::{Interface, PCWSTR};
 
@@ -143,7 +143,9 @@ fn shortcut_icon_source(path: &str) -> Option<(String, i32)> {
 /// 解析 .lnk 指向的程序路径（不要图标位置，只要真正要跑的那个 exe）。
 #[cfg(target_os = "windows")]
 pub(crate) fn shortcut_target(path: &str) -> Option<String> {
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
+    };
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::{Interface, PCWSTR};
 
@@ -164,7 +166,10 @@ pub(crate) fn shortcut_target(path: &str) -> Option<String> {
 
 /// exe / dll / ico 里自带图标资源，按序号抽大图标。
 #[cfg(target_os = "windows")]
-fn extract_resource_icon(path: &str, index: i32) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
+fn extract_resource_icon(
+    path: &str,
+    index: i32,
+) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
     use windows::Win32::UI::Shell::ExtractIconExW;
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
     use windows::core::PCWSTR;
@@ -172,7 +177,15 @@ fn extract_resource_icon(path: &str, index: i32) -> Option<windows::Win32::UI::W
     let w = wide(path);
     let mut large = HICON::default();
     let mut small = HICON::default();
-    let count = unsafe { ExtractIconExW(PCWSTR(w.as_ptr()), index, Some(&mut large), Some(&mut small), 1) };
+    let count = unsafe {
+        ExtractIconExW(
+            PCWSTR(w.as_ptr()),
+            index,
+            Some(&mut large),
+            Some(&mut small),
+            1,
+        )
+    };
     // 只要大图标，小图标拿到就释放，否则每查一次漏一个句柄
     if !small.is_invalid() {
         let _ = unsafe { DestroyIcon(small) };
@@ -217,7 +230,7 @@ fn shell_type_icon(path: &str) -> Option<windows::Win32::UI::WindowsAndMessaging
 #[cfg(target_os = "windows")]
 fn hicon_to_data_url(hicon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<String> {
     use windows::Win32::Graphics::Gdi::{
-        BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
+        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
         DeleteObject, GetDIBits, GetObjectW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, ICONINFO};
@@ -329,7 +342,10 @@ mod tests {
         let Some((source, _)) = super::shortcut_icon_source(lnk) else {
             panic!("快捷方式应该能解析出目标");
         };
-        assert!(source.to_lowercase().ends_with("code.exe"), "解析到 {source}");
+        assert!(
+            source.to_lowercase().ends_with("code.exe"),
+            "解析到 {source}"
+        );
         let from_link = super::icon_data_url(lnk).expect("快捷方式图标");
         let from_exe = super::icon_data_url(&source).expect("目标图标");
         assert_eq!(from_link, from_exe, "快捷方式和目标程序的图标应当一致");

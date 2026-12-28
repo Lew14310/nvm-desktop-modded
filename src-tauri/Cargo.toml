@@ -1,6 +1,6 @@
 [package]
 name = "nvm-desktop"
-version = "4.1.0"
+version = "4.1.5"
 description = "Node Version Manager Desktop - A desktop application to manage multiple active node.js versions."
 authors = ["The1111mp@outlook.com"]
 license = "MIT"
@@ -46,12 +46,14 @@ once_cell = "1.21.4"
 open = "5.4.5"
 parking_lot = "0.13.0"
 base64 = "0.22.1"
-# 收藏夹图标抓取；rustls 已在依赖树里，不引入系统 OpenSSL
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "charset"] }
+# 收藏夹图标抓取；rustls 已在依赖树里，不引入系统 OpenSSL；query 供天气接口拼参数
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "charset", "query"] }
 rmcp = { version = "=3.9.0", default-features = false, features = ["server", "macros", "schemars", "transport-io"] }
 schemars = "1.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# 收藏夹概览半屏：CPU / 内存 / 磁盘 / 网络 / GPU / 进程实时采样
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network", "gpu"] }
 tauri = { version = "2.12.5", features = [
   "devtools",
   "image-ico",
@@ -84,10 +86,13 @@ tauri-build = { version = "2.7.4", features = [] }
 windows = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_DataExchange",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Power",
   "Win32_System_Threading",
   "Win32_UI_Accessibility",
   "Win32_UI_Input_KeyboardAndMouse",

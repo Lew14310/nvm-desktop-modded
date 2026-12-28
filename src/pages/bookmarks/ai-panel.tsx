@@ -36,6 +36,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Power,
   Sparkles,
   Square,
   Trash2,
@@ -51,6 +52,7 @@ import {
   useRef,
   useState,
   type FC,
+  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -70,7 +72,8 @@ import {
   buildLocalLlmMessages,
   getLlmModelStatus,
   localLlmFetch,
-  prewarmLocalLlm,
+  mountLocalLlm,
+  stopLocalLlm,
   subscribeLlmModelChange,
 } from '@/lib/llm-engine';
 import {
@@ -167,7 +170,6 @@ function formatAttachments(
     )
     .join('\n\n');
 }
-
 type DisplayFile = { name: string; content: string };
 
 /** 从用户消息 content 开头顺序拆出附件块，供气泡以文件卡片展示、正文只留用户输入 */
@@ -494,7 +496,11 @@ function messageText(content: XModelMessage['content']): string {
 
 export type AiChatSessionHandle = {
   clear: () => void;
+  stop: () => void;
 };
+
+/** 本地引擎的挂载状态：默认停用，挂载后才加载模型占内存 */
+type EngineState = 'stopped' | 'starting' | 'mounted';
 
 type QueuedMessage = {
   id: string;
@@ -509,6 +515,7 @@ type AiChatSessionProps = {
   onPersist: (id: string, messages: StoredLlmMessage[]) => void;
   onBusyChange: (busy: boolean) => void;
   getSkillPrompt: () => string;
+  footerActions?: ReactNode;
 };
 
 const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
@@ -519,6 +526,7 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       onPersist,
       onBusyChange,
       getSkillPrompt,
+      footerActions,
     },
     ref,
   ) {
@@ -668,13 +676,13 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
       setCopiedId(null);
     }, [setMessages]);
 
-    useImperativeHandle(ref, () => ({ clear }), [clear]);
-
-    const stop = () => {
+    const stop = useCallback(() => {
       applyQueue(() => []);
       setEditingId(null);
       abort();
-    };
+    }, [abort]);
+
+    useImperativeHandle(ref, () => ({ clear, stop }), [clear, stop]);
 
     const handleFiles = async (files: FileList | File[] | null) => {
       if (!files || !files.length) return;
@@ -1114,6 +1122,7 @@ const AiChatSession = forwardRef<AiChatSessionHandle, AiChatSessionProps>(
                   <Paperclip className='size-3.5' aria-hidden='true' />
                   <span>{t('Llm-Attach')}</span>
                 </button>
+                {footerActions}
                 {busy || queueCount ? (
                   <button
                     type='button'
@@ -1399,9 +1408,13 @@ export const LocalAiPanel: FC = () => {
   const [skills, setSkills] = useState<LlmSkill[]>(loadSkills);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [skillError, setSkillError] = useState('');
+  const [engine, setEngine] = useState<EngineState>('stopped');
+  const [engineError, setEngineError] = useState('');
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
   const aliveRef = useRef(true);
+  const engineRef = useRef<EngineState>('stopped');
+  engineRef.current = engine;
   const sessionRef = useRef<AiChatSessionHandle>(null);
 
   /** 每次请求前按最新已启用技能拼系统提示词（技能开关变化不重建 provider） */
@@ -1449,19 +1462,61 @@ export const LocalAiPanel: FC = () => {
   useEffect(() => {
     aliveRef.current = true;
     syncStatus();
-    const unsubscribe = subscribeLlmModelChange(() => syncStatus(true));
+    const unsubscribe = subscribeLlmModelChange(() => {
+      // 模型被更换 / 移除后后端会停掉引擎，挂载状态同步回停用
+      if (engineRef.current !== 'stopped') {
+        engineRef.current = 'stopped';
+        setEngine('stopped');
+        setSkillsOpen(false);
+      }
+      syncStatus(true);
+    });
     return () => {
       aliveRef.current = false;
       unsubscribe();
+      // 离开收藏夹页时一并停用引擎，不在后台占着模型内存
+      if (engineRef.current !== 'stopped') {
+        engineRef.current = 'stopped';
+        void stopLocalLlm().catch(() => undefined);
+      }
     };
   }, [syncStatus]);
 
-  // 打开面板后延迟预热引擎并加载模型，首次提问省掉 2~4 秒启动等待
-  useEffect(() => {
-    if (!installed) return;
-    const timer = window.setTimeout(() => void prewarmLocalLlm(), 600);
-    return () => window.clearTimeout(timer);
-  }, [installed]);
+  const mountEngine = useCallback(() => {
+    if (engineRef.current !== 'stopped') return;
+    engineRef.current = 'starting';
+    setEngine('starting');
+    setEngineError('');
+    mountLocalLlm()
+      .then(() => {
+        if (!aliveRef.current) {
+          void stopLocalLlm().catch(() => undefined);
+          return;
+        }
+        engineRef.current = 'mounted';
+        setEngine('mounted');
+      })
+      .catch((err: unknown) => {
+        if (!aliveRef.current) return;
+        engineRef.current = 'stopped';
+        setEngine('stopped');
+        setEngineError(err instanceof Error ? err.message : String(err));
+      });
+  }, []);
+
+  const stopEngine = useCallback(() => {
+    if (engineRef.current === 'stopped') return;
+    sessionRef.current?.stop();
+    setSkillsOpen(false);
+    engineRef.current = 'stopped';
+    setEngine('stopped');
+    setEngineError('');
+    stopLocalLlm().catch((err: unknown) => {
+      if (aliveRef.current) {
+        setEngineError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }, []);
 
   const persistedRef = useRef(false);
   useEffect(() => {
@@ -1600,64 +1655,52 @@ export const LocalAiPanel: FC = () => {
     [deleteConversation, t],
   );
 
+  const footerActions = (
+    <>
+      <button
+        type='button'
+        className={`nvmd-ai-skill-entry${skillsOpen ? ' is-open' : ''}`}
+        title={t('Llm-Skills-Title')}
+        onClick={() => {
+          setSkillsOpen((value) => !value);
+          setSkillError('');
+        }}
+      >
+        <WandSparkles className='size-3.5' aria-hidden='true' />
+        <span>{t('Llm-Skills')}</span>
+        {enabledSkillCount ? (
+          <span className='nvmd-ai-skill-count'>{enabledSkillCount}</span>
+        ) : null}
+      </button>
+      <button
+        type='button'
+        className='nvmd-ai-clear'
+        disabled={busy}
+        title={t('Llm-Clear')}
+        aria-label={t('Llm-Clear')}
+        onClick={() => sessionRef.current?.clear()}
+      >
+        <Eraser className='size-3.5' aria-hidden='true' />
+        <span>{t('Llm-Clear')}</span>
+      </button>
+      <button
+        type='button'
+        className='nvmd-ai-power'
+        title={t('Llm-Engine-Stop-Hint')}
+        aria-label={t('Llm-Engine-Unmount')}
+        onClick={stopEngine}
+      >
+        <Power className='size-3.5' aria-hidden='true' />
+        <span>{t('Llm-Engine-Unmount')}</span>
+      </button>
+    </>
+  );
+
   return (
     <section
       className='nvmd-bookmarks-panel nvmd-ai flex min-h-0 flex-1 flex-col'
       aria-label={t('Llm-Panel-Title')}
     >
-      <header className='nvmd-ai-head'>
-        <div className='flex min-w-0 items-center gap-2'>
-          <span className='nvmd-ai-head-icon'>
-            <Sparkles className='size-4' aria-hidden='true' />
-          </span>
-          <span className='truncate text-xs font-semibold text-foreground'>
-            {t('Llm-Panel-Title')}
-          </span>
-          <span
-            className={`nvmd-ai-badge${installed ? ' is-ready' : ''}`}
-            title={installed ? status?.name : t('Llm-Bundled')}
-          >
-            <span className='nvmd-ai-dot' aria-hidden='true' />
-            <span className='truncate'>
-              {status === null
-                ? t('Llm-Checking')
-                : installed
-                  ? status?.name || t('Llm-Installed')
-                  : t('Llm-Bundled')}
-            </span>
-          </span>
-        </div>
-        <div className='flex items-center gap-1'>
-          <button
-            type='button'
-            className={`nvmd-ai-skill-entry${skillsOpen ? ' is-open' : ''}`}
-            disabled={!installed}
-            title={t('Llm-Skills-Title')}
-            onClick={() => {
-              setSkillsOpen((value) => !value);
-              setSkillError('');
-            }}
-          >
-            <WandSparkles className='size-3.5' aria-hidden='true' />
-            <span>{t('Llm-Skills')}</span>
-            {enabledSkillCount ? (
-              <span className='nvmd-ai-skill-count'>{enabledSkillCount}</span>
-            ) : null}
-          </button>
-          <button
-            type='button'
-            className='nvmd-ai-clear'
-            disabled={!installed || busy}
-            title={t('Llm-Clear')}
-            aria-label={t('Llm-Clear')}
-            onClick={() => sessionRef.current?.clear()}
-          >
-            <Eraser className='size-3.5' aria-hidden='true' />
-            <span>{t('Llm-Clear')}</span>
-          </button>
-        </div>
-      </header>
-
       {status === null ? (
         <div className='nvmd-ai-unavailable'>
           <LoaderCircle
@@ -1686,30 +1729,77 @@ export const LocalAiPanel: FC = () => {
             {t('Llm-Go-Settings')}
           </Button>
         </div>
+      ) : engine !== 'mounted' ? (
+        <div className='nvmd-ai-unavailable nvmd-ai-engine'>
+          <span className='nvmd-ai-empty-icon nvmd-ai-engine-icon'>
+            {engine === 'starting' ? (
+              <LoaderCircle
+                className='size-5 animate-spin motion-reduce:animate-none'
+                aria-hidden='true'
+              />
+            ) : (
+              <Power className='size-5' aria-hidden='true' />
+            )}
+          </span>
+          <p className='text-sm font-medium text-foreground'>
+            {engine === 'starting'
+              ? t('Llm-Engine-Mounting')
+              : t('Llm-Engine-Stopped-Title')}
+          </p>
+          {engine === 'stopped' ? (
+            <p className='max-w-sm text-xs leading-relaxed text-muted-foreground'>
+              {t('Llm-Engine-Stopped-Hint')}
+            </p>
+          ) : null}
+          {engineError ? (
+            <p className='nvmd-ai-engine-err'>
+              {t('Llm-Engine-Failed', { error: engineError })}
+            </p>
+          ) : null}
+          {engine === 'stopped' ? (
+            <Button
+              type='button'
+              size='sm'
+              className='h-9 gap-1.5 px-3 text-xs'
+              onClick={mountEngine}
+            >
+              <Power className='size-3.5' aria-hidden='true' />
+              {t('Llm-Engine-Mount')}
+            </Button>
+          ) : null}
+        </div>
       ) : activeConversation ? (
         <XProvider theme={antdTheme}>
           <div className='nvmd-ai-layout'>
             <aside className='nvmd-ai-side'>
-              <div className='nvmd-ai-side-head'>
-                <span className='nvmd-ai-side-title'>
+              <span className='nvmd-ai-side-rail' aria-hidden='true'>
+                <MessageSquare className='size-3.5' />
+                <span className='nvmd-ai-side-rail-text'>
                   {t('Llm-Conversations')}
                 </span>
-                <span className='nvmd-ai-side-count'>
-                  {conversations.length}
-                </span>
+              </span>
+              <div className='nvmd-ai-side-inner'>
+                <div className='nvmd-ai-side-head'>
+                  <span className='nvmd-ai-side-title'>
+                    {t('Llm-Conversations')}
+                  </span>
+                  <span className='nvmd-ai-side-count'>
+                    {conversations.length}
+                  </span>
+                </div>
+                <Conversations
+                  className='nvmd-ai-conversations'
+                  items={conversationItems}
+                  activeKey={store.activeKey}
+                  onActiveChange={(key) => switchConversation(String(key))}
+                  creation={{
+                    label: t('Llm-New-Chat'),
+                    icon: <Plus className='size-3.5' aria-hidden='true' />,
+                    onClick: createConversation,
+                  }}
+                  menu={conversationMenu}
+                />
               </div>
-              <Conversations
-                className='nvmd-ai-conversations'
-                items={conversationItems}
-                activeKey={store.activeKey}
-                onActiveChange={(key) => switchConversation(String(key))}
-                creation={{
-                  label: t('Llm-New-Chat'),
-                  icon: <Plus className='size-3.5' aria-hidden='true' />,
-                  onClick: createConversation,
-                }}
-                menu={conversationMenu}
-              />
             </aside>
             <AiChatSession
               key={activeConversation.id}
@@ -1719,12 +1809,13 @@ export const LocalAiPanel: FC = () => {
               onPersist={persistMessages}
               onBusyChange={setBusy}
               getSkillPrompt={getSkillPrompt}
+              footerActions={footerActions}
             />
           </div>
         </XProvider>
       ) : null}
 
-      {skillsOpen && installed ? (
+      {skillsOpen && installed && engine === 'mounted' ? (
         <SkillsOverlay
           skills={skills}
           error={skillError}

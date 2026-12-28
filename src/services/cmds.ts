@@ -1272,6 +1272,13 @@ export function clipboardCopy(id: string) {
 }
 
 /**
+ * @description: 把派生文本（如格式化后的 JSON）写入系统剪贴板，不记入历史
+ */
+export function clipboardCopyText(text: string) {
+  return invoke<void>('clipboard_copy_text', { text });
+}
+
+/**
  * @description: 本机网关实际监听的端口，0 表示没起来
  */
 export function netlogPort() {
@@ -1412,6 +1419,34 @@ export function translationEngineImport(path: string) {
  */
 export function translationEngineRemove() {
   return invoke<Nvmd.TranslationEngineStatus>('translation_engine_remove');
+}
+
+/**
+ * @description: 系统概览快照：CPU 占用、内存占用、磁盘容量与占用最高的进程
+ */
+export function systemMonitor() {
+  return invoke<Nvmd.SystemSnapshot>('system_monitor');
+}
+
+/**
+ * @description: 按城市名取天气（当前、逐时与 5 天预报），同一城市缓存 10 分钟
+ */
+export function weatherSnapshot(city: string) {
+  return invoke<Nvmd.WeatherData>('weather_snapshot', { city });
+}
+
+/**
+ * @description: 结束指定 PID 的进程
+ */
+export function killProcess(pid: number) {
+  return invoke<void>('kill_process', { pid });
+}
+
+/**
+ * @description: 申请管理员权限读取温度 / 风扇 / 电池健康（会弹 UAC）
+ */
+export function requestSensorAccess() {
+  return invoke<void>('request_sensor_access');
 }
 
 /**

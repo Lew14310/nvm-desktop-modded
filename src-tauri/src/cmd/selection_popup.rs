@@ -15,8 +15,9 @@ const POPUP_LABEL: &str = "selection-popup";
 const SELECTION_EVENT: &str = "nvmd-selection-text";
 /// 固定（钉住）状态下按 Esc 关闭小窗时通知前端中止 AI 回答
 const POPUP_CLOSE_EVENT: &str = "nvmd-selection-popup-close";
-/// 选中文本上限：多行段落 / 代码也要能整段交给 AI，翻译侧仍按 120 字走词典
-const MAX_SELECTION_CHARS: usize = 1000;
+/// 选中文本上限：多行段落 / 代码也要能整段交给 AI，翻译侧仍按 120 字走词典；
+/// 超出上限（整文件 / 超长段落）时截取前 12000 字照常弹窗，不再整段丢弃
+const MAX_SELECTION_CHARS: usize = 12000;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -267,6 +268,7 @@ mod win {
     }
 
     /// 无焦点显示小窗：不是当前窗口、不抢输入焦点，位置夹在当前屏幕工作区内。
+    /// `width` / `height` 是前端按 devicePixelRatio 量出的物理像素。
     /// `pinned`（「交给我吧」固定态）时保持当前窗口位置，只按新尺寸调整并夹回工作区。
     pub(super) fn present(
         app: &AppHandle,
@@ -280,8 +282,6 @@ mod win {
         if id != TASK_SEQ.load(Ordering::Relaxed) && !pinned {
             return Ok(());
         }
-        let width = width.round().clamp(160.0, 640.0) as i32;
-        let height = height.round().clamp(80.0, 640.0) as i32;
         let handle = app.clone();
         app.run_on_main_thread(move || {
             let Some(window) = handle.get_webview_window(POPUP_LABEL) else {
@@ -295,6 +295,13 @@ mod win {
                 x: x.round() as i32,
                 y: y.round() as i32,
             };
+            // 尺寸上限跟所在屏幕工作区走，不写死 640：175% / 200% 缩放的屏幕上
+            // 卡片物理像素会超过 640，写死会把窗口右下截掉一截
+            let work = work_area_for(point);
+            let max_width = (work.right - work.left).max(160);
+            let max_height = (work.bottom - work.top).max(80);
+            let width = width.round().clamp(160.0, max_width as f64) as i32;
+            let height = height.round().clamp(80.0, max_height as f64) as i32;
             let previous = if pinned && POPUP_VISIBLE.load(Ordering::Relaxed) {
                 POPUP_RECT.lock().ok().and_then(|rect| *rect)
             } else {
@@ -735,12 +742,12 @@ mod win {
                 continue;
             }
             // 软换行 / 分页符（Word、表格等复制出来的多行）统一成换行
-            let text = text.trim().replace(['\u{0b}', '\u{0c}'], "\n");
-            let text = text.trim();
-            let char_count = text.chars().count();
+            let normalized = text.trim().replace(['\u{0b}', '\u{0c}'], "\n");
+            // 超长选区截取前 MAX_SELECTION_CHARS 字仍弹窗（避免整文件撑爆 IPC 与模型上下文）
+            let clipped: String = normalized.chars().take(MAX_SELECTION_CHARS).collect();
+            let text = clipped.trim();
             // 换行 / 制表符是正常选区（多行可交给 AI 解释），只挡其余控制字符
             if text.is_empty()
-                || char_count > MAX_SELECTION_CHARS
                 || text
                     .chars()
                     .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))

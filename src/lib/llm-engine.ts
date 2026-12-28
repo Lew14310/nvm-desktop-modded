@@ -5,7 +5,7 @@
  *   收藏夹页通过 Ant Design X 的 XRequest 调用这里提供的 localLlmFetch 流式读 SSE
  * - 模型变更（导入 / 移除）发事件，这里清缓存并通知订阅者；通讯全部在本机，不经过网络
  */
-import { llmModelStatus, llmServerStart } from '@/services/cmds';
+import { llmModelStatus, llmServerStart, llmServerStop } from '@/services/cmds';
 
 const LLM_CHANGED_EVENT = 'nvmd-llm-changed';
 
@@ -42,10 +42,18 @@ export const LOCAL_LLM_PARAMS = {
   chat_template_kwargs: { enable_thinking: false },
 };
 
+/** 局部覆盖默认提示词与截断上限：划词「生成注释」要用完整的 JSDoc 系统提示和更长的保留长度 */
+export type LocalLlmBuildOptions = {
+  system?: string;
+  latestChars?: number;
+  historyChars?: number;
+};
+
 /** 截断历史并拼上系统提示词（最后一条是刚发出的提问，保留更多原文） */
 export function buildLocalLlmMessages(
   messages: ReadonlyArray<{ role: string; content: unknown }>,
   skillPrompt = '',
+  options?: LocalLlmBuildOptions,
 ): LlmChatMessage[] {
   const usable = messages.filter(
     (
@@ -60,15 +68,20 @@ export function buildLocalLlmMessages(
   );
   const recent = usable.slice(-MAX_HISTORY);
   if (!recent.length) return [];
+  const latestChars = options?.latestChars ?? MAX_LATEST_CHARS;
+  const historyChars = options?.historyChars ?? MAX_HISTORY_CHARS;
   const history = recent.map<LlmChatMessage>((message, index) => ({
     role: message.role,
     content: message.content.slice(
       0,
-      index === recent.length - 1 ? MAX_LATEST_CHARS : MAX_HISTORY_CHARS,
+      index === recent.length - 1 ? latestChars : historyChars,
     ),
   }));
   return [
-    { role: 'system', content: `${SYSTEM_PROMPT}${skillPrompt}` },
+    {
+      role: 'system',
+      content: options?.system ?? `${SYSTEM_PROMPT}${skillPrompt}`,
+    },
     ...history,
   ];
 }
@@ -161,15 +174,19 @@ function ensureServer(): Promise<Nvmd.LlmServerInfo> {
   return serverPromise;
 }
 
-/** 提前拉起本地引擎并加载模型（打开 AI 面板时调用），首次提问就不用再等加载 */
-export async function prewarmLocalLlm(): Promise<void> {
+/** 挂载本地引擎：拉起 llama-server 并加载模型（占用内存） */
+export async function mountLocalLlm(): Promise<void> {
+  if (!isLlmRuntime()) throw new Error('LLM_NOT_AVAILABLE');
+  const status = await getLlmModelStatus(true);
+  if (!status.installed) throw new Error('LLM_NOT_INSTALLED');
+  await ensureServer();
+}
+
+/** 停用本地引擎：结束 llama-server 进程释放内存；下次显式挂载或提问时才会重新加载 */
+export async function stopLocalLlm(): Promise<void> {
+  serverPromise = null;
   if (!isLlmRuntime()) return;
-  try {
-    const status = await getLlmModelStatus();
-    if (status.installed) await ensureServer();
-  } catch {
-    // 预热失败不提示：真正提问时会重新启动并给出明确错误
-  }
+  await llmServerStop();
 }
 
 class LlmHttpError extends Error {}

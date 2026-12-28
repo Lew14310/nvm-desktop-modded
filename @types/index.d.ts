@@ -471,5 +471,160 @@ declare global {
       mirrors?: string;
       setting?: Setting;
     }
+
+    interface SystemDisk {
+      name: string;
+      mount: string;
+      /** 字节 */
+      total: number;
+      /** 字节 */
+      available: number;
+    }
+
+    interface SystemProcess {
+      pid: number;
+      name: string;
+      /** 可执行文件路径；无权限读取时为 null */
+      exe: string | null;
+      /** 占整机 CPU 的百分比，0-100 */
+      cpu: number;
+      /** 字节 */
+      mem: number;
+    }
+
+    interface SystemCore {
+      /** 单核占用，0-100 */
+      usage: number;
+      /** 当前频率，MHz */
+      freq: number;
+    }
+
+    interface SystemGpu {
+      name: string;
+      /** 整卡利用率，0-100；首次采样可能为 null */
+      usage: number | null;
+      /** 字节 */
+      mem_used: number;
+      /** 字节 */
+      mem_total: number;
+    }
+
+    interface SystemBattery {
+      /** 电量百分比，0-100 */
+      percent: number;
+      charging: boolean;
+      plugged: boolean;
+      /** 预计剩余使用时间，秒；充电中或未知时为 null */
+      remaining: number | null;
+    }
+
+    interface SystemBatteryHealth {
+      /** 设计容量，mWh */
+      design: number;
+      /** 当前满充容量，mWh */
+      full: number;
+      /** 循环次数；固件不提供时为 null */
+      cycles: number | null;
+      /** 健康度百分比 */
+      health: number;
+    }
+
+    interface SystemNetIf {
+      /** 适配器名，如 WLAN / 以太网 */
+      name: string;
+      ip: string;
+    }
+
+    interface SystemSnapshot {
+      /** 整机 CPU 占用，0-100 */
+      cpu: number;
+      /** CPU 型号 */
+      cpu_brand: string;
+      cores: number;
+      mem_total: number;
+      mem_used: number;
+      /** 虚拟内存（交换区）总量与已用，字节 */
+      swap_total: number;
+      swap_used: number;
+      /** 进程数（不含 Idle 0 号进程） */
+      process_count: number;
+      /** 系统线程总数 */
+      thread_count: number;
+      /** 开机时长，秒 */
+      uptime: number;
+      /** 网络实时速率，字节/秒 */
+      net_rx_bps: number;
+      net_tx_bps: number;
+      /** 固定磁盘合计读写速率，字节/秒 */
+      disk_read_bps: number;
+      disk_write_bps: number;
+      /** 带 IPv4 的主网络适配器 */
+      net_if: SystemNetIf | null;
+      per_core: SystemCore[];
+      gpus: SystemGpu[];
+      /** 台式机没有电池时为 null */
+      battery: SystemBattery | null;
+      disks: SystemDisk[];
+      top_cpu: SystemProcess[];
+      top_mem: SystemProcess[];
+      /** 已建立 / 监听中的 TCP 连接数（仅 IPv4） */
+      tcp_established: number;
+      tcp_listening: number;
+      /** TCP 连接延迟，毫秒；不可达时为 null */
+      ping_ms: number | null;
+      /** CPU 温度，摄氏度；需要管理员授权传感器助手 */
+      cpu_temp: number | null;
+      /** 风扇转速，RPM */
+      fan_rpm: number | null;
+      /** 电池健康度；需要管理员授权传感器助手 */
+      battery_health: SystemBatteryHealth | null;
+      /** 传感器助手是否在运行且数据新鲜 */
+      sensor_ready: boolean;
+    }
+
+    interface WeatherNow {
+      temp: number;
+      feels: number;
+      humidity: number;
+      wind: number;
+      /** WMO 天气代码 */
+      code: number;
+      is_day: boolean;
+    }
+
+    interface WeatherHour {
+      time: string;
+      temp: number;
+      code: number;
+      is_day: boolean;
+    }
+
+    interface WeatherDay {
+      date: string;
+      code: number;
+      min: number;
+      max: number;
+    }
+
+    interface AirData {
+      aqi: number | null;
+      pm2_5: number | null;
+      pm10: number | null;
+      ozone: number | null;
+      no2: number | null;
+      so2: number | null;
+      co: number | null;
+    }
+
+    interface WeatherData {
+      city: string;
+      province: string;
+      updated: number;
+      current: WeatherNow;
+      hourly: WeatherHour[];
+      daily: WeatherDay[];
+      /** 空气质量；接口失败时为 null */
+      air: AirData | null;
+    }
   }
 }

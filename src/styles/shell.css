@@ -404,6 +404,997 @@ html[data-theme='dark'] .nvmd-home::before {
   color: var(--ink-3);
 }
 
+/* ---------- 收藏夹：系统概览半屏 ---------- */
+.nvmd-ov-wicon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.nvmd-ov-wicon--sun {
+  color: #eda62a;
+}
+
+.nvmd-ov-wicon--cloud {
+  color: var(--ink-2);
+}
+
+.nvmd-ov-wicon--fog {
+  color: var(--ink-3);
+}
+
+.nvmd-ov-wicon--rain {
+  color: #5b93e6;
+}
+
+.nvmd-ov-wicon--snow {
+  color: #7fb4e8;
+}
+
+.nvmd-ov-wicon--storm {
+  color: #b07be6;
+}
+
+.nvmd-ov-wrap {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  overflow-y: auto;
+  container-type: inline-size;
+  scrollbar-width: thin;
+}
+
+.nvmd-ov-wrap::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nvmd-ov-wrap::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.nvmd-ov-page-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.nvmd-ov-page-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.nvmd-ov-page-title svg {
+  color: var(--nv-accent);
+}
+
+.nvmd-ov-meta {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: -4px;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-meta span {
+  white-space: nowrap;
+}
+
+/* 前六个模块双列，同行卡片等高对齐；电池占整行 */
+.nvmd-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  align-content: start;
+  gap: 8px;
+}
+
+.nvmd-ov-panel.is-wide {
+  grid-column: 1 / -1;
+}
+
+.nvmd-ov-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 11px 11px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in oklab, var(--line) 88%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--card) 76%, transparent),
+    color-mix(in oklab, var(--card) 42%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 2px -1px rgba(15, 18, 28, 0.08);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    opacity 0.14s ease;
+}
+
+html.dark .nvmd-ov-panel,
+html[data-theme='dark'] .nvmd-ov-panel {
+  border-color: color-mix(in oklab, var(--line) 80%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--card) 74%, transparent),
+    color-mix(in oklab, var(--card) 46%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 2px -1px rgba(0, 0, 0, 0.3);
+}
+
+.nvmd-ov-panel:hover {
+  border-color: color-mix(in oklab, var(--line-2) 78%, transparent);
+}
+
+.nvmd-ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.nvmd-ov-head-title {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.nvmd-ov-head-icon {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--nv-accent-soft) 80%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ov-head-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-ov-head-right {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.nvmd-ov-head small {
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ov-brand {
+  margin: -3px 0 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 9.5px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ov-metric {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.nvmd-ov-metric strong {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-unit {
+  padding-bottom: 3px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.nvmd-ov-spark {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  align-self: center;
+  overflow: visible;
+}
+
+.nvmd-ov-spark polygon {
+  fill: currentColor;
+  opacity: 0.13;
+  stroke: none;
+}
+
+.nvmd-ov-spark polyline {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nvmd-ov-spark--accent {
+  color: var(--nv-accent);
+}
+
+.nvmd-ov-spark--down {
+  color: #3f86e0;
+}
+
+.nvmd-ov-spark--up {
+  color: #1f9e83;
+}
+
+.nvmd-ov-spark--read {
+  color: #d9862f;
+}
+
+.nvmd-ov-spark--write {
+  color: #7c66d9;
+}
+
+.nvmd-ov-sub {
+  margin: 1px 0 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.nvmd-ov-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nvmd-ov-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.nvmd-ov-row b {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-name {
+  min-width: 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ov-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  overflow: hidden;
+}
+
+.nvmd-ov-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4fbf82, #e9b24a);
+  transition: width 0.35s ease;
+}
+
+.nvmd-ov-bar-swap > span {
+  background: linear-gradient(90deg, #6aa7e8, #8f7ce6);
+}
+
+.nvmd-ov-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed color-mix(in oklab, var(--line) 72%, transparent);
+}
+
+.nvmd-ov-cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 18px;
+}
+
+.nvmd-ov-core {
+  position: relative;
+  width: 5px;
+  height: 18px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.nvmd-ov-core > span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    #e9b24a,
+    color-mix(in oklab, var(--nv-accent) 78%, #4fbf82)
+  );
+  transition: height 0.3s ease;
+}
+
+.nvmd-ov-gpus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nvmd-ov-gpu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 网络 / 磁盘的速率小块：标题 + 数值 + 小折线 */
+.nvmd-ov-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.nvmd-ov-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 4px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.nvmd-ov-tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.nvmd-ov-tile-label svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.nvmd-ov-tile strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ov-tile-spark {
+  width: 100%;
+  height: 18px;
+  flex: none;
+}
+
+.nvmd-ov-thermal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.nvmd-ov-thermal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.nvmd-ov-thermal-spark {
+  width: 100%;
+  height: 26px;
+  flex: none;
+}
+
+/* 半屏窄面板：双列卡片里速率数字缩小一档，避免 MB/s 被省略号截断 */
+@container (max-width: 480px) {
+  .nvmd-ov-tile {
+    padding: 5px 6px 3px;
+  }
+
+  .nvmd-ov-tile strong {
+    font-size: 11px;
+  }
+
+  .nvmd-ov-metric strong {
+    font-size: 21px;
+  }
+}
+
+.nvmd-ov-netfoot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.nvmd-ov-netfoot svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.nvmd-ov-netfoot span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ov-batt-icon {
+  width: 22px;
+  height: 22px;
+  align-self: center;
+  color: var(--ink-3);
+}
+
+.nvmd-ov-batt-remain {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-city {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.nvmd-ov-disks {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 2px;
+}
+
+.nvmd-ov-disk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nvmd-ov-disk-foot {
+  font-size: 10px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.nvmd-ov-empty p {
+  margin: 0;
+}
+
+.nvmd-ov-err {
+  display: block;
+  max-width: 100%;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.4;
+  color: color-mix(in oklab, var(--ink-3) 80%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nvmd-ov-city-input {
+  width: 72px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10px;
+  text-align: center;
+  outline: none;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.nvmd-ov-city-input:focus {
+  border-color: var(--line-2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nv-accent) 20%, transparent);
+}
+
+.nvmd-ov-city-input::placeholder {
+  color: var(--ink-3);
+}
+
+.nvmd-ov-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.nvmd-ov-now-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.nvmd-ov-now-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nvmd-ov-now-main strong {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-now-main span {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.nvmd-ov-now-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.nvmd-ov-now-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.nvmd-ov-now-meta svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+}
+
+.nvmd-ov-hours {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.nvmd-ov-hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-hour svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nvmd-ov-hour b {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.nvmd-ov-days {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nvmd-ov-day {
+  display: grid;
+  grid-template-columns: 44px 18px 28px 1fr 28px;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-day-name {
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-ov-day-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.nvmd-ov-day-min {
+  text-align: right;
+  color: var(--ink-3);
+}
+
+.nvmd-ov-day-max {
+  text-align: right;
+  font-weight: 600;
+}
+
+.nvmd-ov-day-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.nvmd-ov-day-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4fbf82, #e9b24a);
+}
+
+/* 概览进阶：刷新频率 / 告警 / 进程结束 / 权限 / AQI */
+.nvmd-ov-head-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-ov-poll-select {
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
+  background: color-mix(in oklab, var(--card) 42%, transparent);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  outline: none;
+  cursor: pointer;
+}
+
+.nvmd-ov-poll-select:hover,
+.nvmd-ov-poll-select:focus-visible {
+  border-color: color-mix(in oklab, var(--nv-accent) 34%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ov-icon-btn {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--line) 75%, transparent);
+  background: color-mix(in oklab, var(--card) 42%, transparent);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-ov-icon-btn:hover,
+.nvmd-ov-icon-btn.is-on {
+  border-color: color-mix(in oklab, var(--nv-accent) 34%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 70%, transparent);
+  color: var(--nv-accent);
+}
+
+.nvmd-ov-meta-err {
+  color: #d85656;
+}
+
+.nvmd-ov-panel.is-alert {
+  border-color: color-mix(in oklab, #d85656 55%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 2px color-mix(in oklab, #d85656 15%, transparent);
+}
+
+html.dark .nvmd-ov-panel.is-alert,
+html[data-theme='dark'] .nvmd-ov-panel.is-alert {
+  border-color: color-mix(in oklab, #e46a6a 55%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 2px color-mix(in oklab, #e46a6a 18%, transparent);
+}
+
+.nvmd-ov-alert-badge {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, #d85656 14%, transparent);
+  color: #c84a4a;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.nvmd-ov-proc-right {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.nvmd-ov-pid {
+  margin-left: 4px;
+  color: var(--ink-3);
+  font-size: 9px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-kill {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.nvmd-ov-kill svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-ov-proc:hover .nvmd-ov-kill,
+.nvmd-ov-kill:focus-visible {
+  opacity: 1;
+}
+
+.nvmd-ov-kill:hover {
+  background: color-mix(in oklab, #d85656 14%, transparent);
+  color: #d85656;
+}
+
+.nvmd-ov-gpu-spark {
+  width: 100%;
+  height: 16px;
+  flex: none;
+}
+
+.nvmd-ov-netstats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-health {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed color-mix(in oklab, var(--line) 72%, transparent);
+}
+
+.nvmd-ov-bar-health > span {
+  background: linear-gradient(90deg, #6aa7e8, #4fbf82);
+}
+
+.nvmd-ov-perm-btn {
+  height: 24px;
+  flex: none;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--nv-accent) 34%, transparent);
+  background: color-mix(in oklab, var(--nv-accent-soft) 60%, transparent);
+  color: var(--nv-accent);
+  font-family: inherit;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nvmd-ov-perm-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.nvmd-ov-aqi {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.nvmd-ov-aqi-main {
+  --aqi: var(--line-2);
+  display: flex;
+  flex: 0 0 128px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in oklab, var(--aqi) 42%, transparent);
+  background: color-mix(in oklab, var(--aqi) 12%, transparent);
+}
+
+.nvmd-ov-aqi--0 {
+  --aqi: #2f9e6b;
+}
+
+.nvmd-ov-aqi--1 {
+  --aqi: #c99a1e;
+}
+
+.nvmd-ov-aqi--2 {
+  --aqi: #dd8636;
+}
+
+.nvmd-ov-aqi--3 {
+  --aqi: #d85656;
+}
+
+.nvmd-ov-aqi--4 {
+  --aqi: #9366d1;
+}
+
+.nvmd-ov-aqi--5 {
+  --aqi: #9b3d52;
+}
+
+.nvmd-ov-aqi-main strong {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--aqi);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-ov-aqi-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nvmd-ov-aqi-label {
+  color: var(--ink-3);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.nvmd-ov-aqi-level {
+  color: var(--aqi);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.nvmd-ov-aqi-pols {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 5px 6px;
+}
+
+.nvmd-ov-pol {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.nvmd-ov-pol small {
+  color: var(--ink-3);
+  font-size: 9px;
+}
+
+.nvmd-ov-pol b {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- content column ---------- */
 .nvmd-content {
   position: relative;
@@ -865,7 +1856,7 @@ html[data-theme='dark'] .nvmd-only-light {
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
   .nvmd-topbar {
     padding: 0 14px 0 18px;
     gap: 10px;
@@ -1347,6 +2338,21 @@ html[data-theme='dark'] .nvmd-bookmarks-panel {
   -webkit-backdrop-filter: none;
 }
 
+/* 搜索框与翻译卡片下方：左半本地 AI，右半系统概览，各占一半 */
+.nvmd-bookmarks-split {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+@media (max-width: 820px) {
+  .nvmd-bookmarks-split {
+    flex-direction: column;
+  }
+}
+
 /* 底部固定导航：贴底的一条薄玻璃条，圆角、描边和投影都收小，不抢主体 */
 .nvmd-bookmarks-dock {
   position: relative;
@@ -1372,6 +2378,57 @@ html[data-theme='dark'] .nvmd-bookmarks-dock {
   border-top-color: color-mix(in srgb, var(--nv-accent) 48%, transparent);
   background: color-mix(in oklab, var(--nv-accent-soft) 46%, var(--panel) 54%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* 底部固定栏天气摘要（图标 / 当前温度 / 省份 / AQI），紧跟在日历与收藏夹入口后 */
+.nvmd-dock-wx {
+  display: inline-flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: 3px;
+  padding: 0 8px 0 10px;
+  border-left: 1px solid color-mix(in oklab, var(--line) 68%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.nvmd-dock-wx .nvmd-ov-wicon {
+  width: 16px;
+  height: 16px;
+}
+
+.nvmd-dock-wx strong {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.nvmd-dock-wx-place {
+  overflow: hidden;
+  max-width: 96px;
+  color: var(--ink-3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
+
+.nvmd-dock-wx-aqi {
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--aqi) 14%, transparent);
+  color: var(--aqi);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+@media (max-width: 720px) {
+  .nvmd-dock-wx-place {
+    display: none;
+  }
 }
 
 /* 收藏工具栏（全部收藏 + 切换/导入/批量删除）：压到 29px 一行，
@@ -3777,6 +4834,44 @@ html[data-theme='dark'] .nvmd-node-chip {
   color: var(--card);
 }
 
+/* 日历弹层：左日历右天气 + 空气质量，窄屏改竖排滚动 */
+.nvmd-cal-shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.nvmd-cal-shell .nvmd-cal {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.nvmd-cal-weather {
+  display: flex;
+  flex: 0 0 400px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .nvmd-cal-shell {
+    flex-direction: column;
+  }
+
+  .nvmd-cal-shell .nvmd-cal,
+  .nvmd-cal-weather {
+    flex: none;
+    width: 100%;
+  }
+
+  .nvmd-cal-weather {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed color-mix(in oklab, var(--line) 72%, transparent);
+  }
+}
+
 .nvmd-cal-info {
   margin-top: 10px;
   padding: 12px 13px 8px;
@@ -3892,6 +4987,51 @@ html[data-theme='dark'] .nvmd-node-chip {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 日历底部天气概览：省份 / 今日温度区间 / 空气质量 */
+.nvmd-cal-wx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in oklab, var(--line) 78%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--card) 34%, transparent);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.nvmd-cal-wx-item {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.nvmd-cal-wx-item svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+.nvmd-cal-wx-place {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.nvmd-cal-wx-aqi {
+  color: var(--aqi, var(--ink-2));
+}
+
+.nvmd-cal-wx-aqi svg {
+  color: var(--aqi, var(--ink-3));
 }
 
 @media (max-width: 720px) {
@@ -4189,8 +5329,8 @@ html[data-theme='dark'] .nvmd-selpop {
 .nvmd-selpop-foot {
   display: flex;
   flex: none;
-  gap: 6px;
-  padding: 5px 6px 6px;
+  gap: 4px;
+  padding: 5px 4px 6px;
   border-top: 1px solid color-mix(in oklab, var(--line) 55%, transparent);
 }
 
@@ -4201,8 +5341,8 @@ html[data-theme='dark'] .nvmd-selpop {
   flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 4px;
+  padding: 4px 5px;
   border: 1px solid color-mix(in srgb, var(--nv-accent) 28%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--nv-accent) 9%, transparent);
@@ -4232,8 +5372,8 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 .nvmd-selpop-ai-btnicon {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex: none;
 }
 
@@ -4692,69 +5832,24 @@ html[data-theme='dark'] .nvmd-selpop {
 /* ---------- 收藏夹页：本地 AI 面板（Ant Design X 对话组件 + 主题适配） ---------- */
 .nvmd-ai {
   position: relative;
-  overflow: hidden;
-}
-
-.nvmd-ai-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px 8px;
-  border-bottom: 1px solid color-mix(in oklab, var(--line) 46%, transparent);
-}
-
-.nvmd-ai-head-icon {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  place-items: center;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--nv-accent-soft) 70%, transparent);
-  color: var(--nv-accent);
-}
-
-.nvmd-ai-badge {
-  display: inline-flex;
   min-width: 0;
-  max-width: 180px;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--muted) 60%, transparent);
-  color: var(--ink-3);
-  font-size: 10px;
-  line-height: 1.2;
-}
-
-.nvmd-ai-badge.is-ready {
-  background: color-mix(in oklab, var(--nv-accent-soft) 72%, transparent);
-  color: var(--nv-accent);
-}
-
-.nvmd-ai-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
+  overflow: hidden;
+  container-type: inline-size;
 }
 
 .nvmd-ai-clear {
   display: inline-flex;
-  height: 26px;
+  height: 22px;
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1;
   cursor: pointer;
   transition:
     background 0.14s ease,
@@ -4771,6 +5866,46 @@ html[data-theme='dark'] .nvmd-selpop {
 .nvmd-ai-clear:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.nvmd-ai-power {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.nvmd-ai-power:hover {
+  border-color: color-mix(in oklab, #d85656 32%, transparent);
+  background: color-mix(in oklab, #d85656 10%, transparent);
+  color: #d85656;
+}
+
+.nvmd-ai-engine-icon {
+  background: color-mix(in oklab, var(--line) 52%, transparent);
+  color: var(--ink-2);
+}
+
+.nvmd-ai-engine-err {
+  max-width: 320px;
+  margin: 0;
+  color: #d85656;
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 .nvmd-ai-unavailable {
@@ -5239,8 +6374,9 @@ html[data-theme='dark'] .nvmd-selpop {
   height: 30px;
 }
 
-/* ---------- 对话记录侧栏：Conversations ---------- */
+/* ---------- 对话记录侧栏：收起成细轨，悬停/聚焦时缩放浮出 ---------- */
 .nvmd-ai-layout {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -5248,13 +6384,83 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 .nvmd-ai-side {
+  position: relative;
+  z-index: 5;
   display: flex;
-  width: 172px;
+  width: 24px;
   min-height: 0;
   flex: none;
   flex-direction: column;
-  padding: 8px 6px 8px 8px;
+  align-items: center;
+  padding-top: 10px;
   border-right: 1px solid color-mix(in oklab, var(--line) 46%, transparent);
+}
+
+.nvmd-ai-side-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.nvmd-ai-side-rail-text {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.nvmd-ai-side-inner {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 4px;
+  z-index: 6;
+  display: flex;
+  width: 172px;
+  flex-direction: column;
+  padding: 8px 6px 8px 8px;
+  border: 1px solid color-mix(in oklab, var(--line-2) 55%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  box-shadow: 0 18px 40px -18px rgba(15, 18, 28, 0.45);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px) scale(0.92);
+  transform-origin: left center;
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nvmd-ai-side:hover .nvmd-ai-side-inner,
+.nvmd-ai-side:focus-within .nvmd-ai-side-inner {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0) scale(1);
+}
+
+.nvmd-ai-side:hover .nvmd-ai-side-rail,
+.nvmd-ai-side:focus-within .nvmd-ai-side-rail {
+  opacity: 0;
+}
+
+html.dark .nvmd-ai-side-inner,
+html[data-theme='dark'] .nvmd-ai-side-inner {
+  background: color-mix(in oklab, var(--card) 90%, transparent);
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvmd-ai-side-inner {
+    transform: none;
+    transition: opacity 0.1s ease;
+  }
 }
 
 .nvmd-ai-side-head {
@@ -5703,9 +6909,19 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 .nvmd-ai-sender-hint {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-3);
   font-size: 10px;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 面板被左右分栏压窄时，底部提示让位给附件 / Skills / 清空对话按钮 */
+@container (max-width: 430px) {
+  .nvmd-ai-sender-hint {
+    display: none;
+  }
 }
 
 /* ---------- 输入排队列表 ---------- */
@@ -5951,16 +7167,17 @@ html[data-theme='dark'] .nvmd-selpop {
 /* ---------- 技能入口与技能管理覆盖层 ---------- */
 .nvmd-ai-skill-entry {
   display: inline-flex;
-  height: 26px;
+  height: 22px;
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1;
   cursor: pointer;
   transition:
     background 0.14s ease,
@@ -6273,8 +7490,8 @@ html[data-theme='dark'] .nvmd-selpop {
 }
 
 @media (max-width: 760px) {
-  .nvmd-ai-side {
-    width: 138px;
+  .nvmd-ai-side-inner {
+    width: 148px;
   }
 
   .nvmd-ai-sender-hint {

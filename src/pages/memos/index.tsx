@@ -16,6 +16,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { listen } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
 import type { ComponentProps as XMarkdownComponentProps } from '@ant-design/x-markdown';
@@ -315,6 +316,16 @@ export const Component: React.FC = () => {
     // loadMemo 只依赖 t，挂载时取一次即可
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 划词小窗里「存备忘录」等其他窗口写入后，刷新左栏列表
+  useEffect(() => {
+    const off = listen('nvmd-memo-changed', () => {
+      void refreshList().catch(() => {});
+    });
+    return () => {
+      void off.then((unlisten) => unlisten());
+    };
+  }, [refreshList]);
 
   // 离开页面时也把还没落盘的编辑存下来
   useEffect(

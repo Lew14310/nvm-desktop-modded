@@ -14,6 +14,7 @@ pub mod launcher;
 pub mod launcher_icon;
 pub mod llm;
 pub mod memo;
+pub mod monitor;
 pub mod netlog;
 pub mod node;
 pub mod novel;

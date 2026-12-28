@@ -22,10 +22,17 @@ import {
   type CalendarGridCell,
 } from '@/lib/chinese-calendar';
 import { cn } from '@/lib/utils';
+import {
+  CalendarWeatherSummary,
+  WeatherPanel,
+  type WeatherState,
+} from './weather-panel';
 
 type MenuKind = 'holiday' | 'year' | 'month' | null;
 
-const CalendarPanel: React.FC = () => {
+const CalendarPanel: React.FC<{ weatherState: WeatherState }> = ({
+  weatherState,
+}) => {
   const { t } = useTranslation();
   const [today] = useState(getTodayParts);
   const [view, setView] = useState({ year: today.year, month: today.month });
@@ -94,254 +101,261 @@ const CalendarPanel: React.FC = () => {
   const goToday = () => goDate(todayKey);
 
   return (
-    <div className='nvmd-cal'>
-      <header className='nvmd-cal-head'>
-        <div className='nvmd-cal-picker'>
-          <button
-            type='button'
-            className='nvmd-cal-select'
-            aria-expanded={menu === 'holiday'}
-            onClick={() => setMenu(menu === 'holiday' ? null : 'holiday')}
-          >
-            <span>{holidayLabel}</span>
-            <ChevronDown aria-hidden='true' />
-          </button>
-          {menu === 'holiday' && (
-            <div className='nvmd-cal-menu nvmd-cal-menu--holiday'>
-              {holidayRanges.length ? (
-                holidayRanges.map((range) => (
-                  <button
-                    key={`${range.startKey}-${range.name}`}
-                    type='button'
-                    className={cn(
-                      'nvmd-cal-menu-item',
-                      selectedKey >= range.startKey &&
-                        selectedKey <= range.endKey &&
-                        'is-active',
-                    )}
-                    onClick={() => goDate(range.startKey)}
-                  >
-                    <span className='nvmd-cal-menu-name'>{range.name}</span>
-                    <span className='nvmd-cal-menu-meta'>
-                      {formatHolidayRange(range)}
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <p className='nvmd-cal-menu-empty'>{t('Calendar-None')}</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className='nvmd-cal-nav'>
-          <button
-            type='button'
-            className='nvmd-cal-arrow'
-            aria-label={t('Calendar-Prev-Month')}
-            onClick={() => stepMonth(-1)}
-          >
-            <ChevronLeft aria-hidden='true' />
-          </button>
+    <div className='nvmd-cal-shell'>
+      <div className='nvmd-cal'>
+        <header className='nvmd-cal-head'>
           <div className='nvmd-cal-picker'>
             <button
               type='button'
               className='nvmd-cal-select'
-              aria-expanded={menu === 'year'}
-              onClick={() => setMenu(menu === 'year' ? null : 'year')}
+              aria-expanded={menu === 'holiday'}
+              onClick={() => setMenu(menu === 'holiday' ? null : 'holiday')}
             >
-              <span>{t('Calendar-Year', { year: view.year })}</span>
+              <span>{holidayLabel}</span>
               <ChevronDown aria-hidden='true' />
             </button>
-            {menu === 'year' && (
-              <div className='nvmd-cal-menu nvmd-cal-menu--year'>
-                {years.map((year) => (
-                  <button
-                    key={year}
-                    type='button'
-                    className={cn(
-                      'nvmd-cal-menu-item',
-                      year === view.year && 'is-active',
-                    )}
-                    onClick={() => {
-                      setView((previous) => ({ ...previous, year }));
-                      setMenu(null);
-                    }}
-                  >
-                    <span>{t('Calendar-Year', { year })}</span>
-                    {year === view.year && <Check aria-hidden='true' />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className='nvmd-cal-picker'>
-            <button
-              type='button'
-              className='nvmd-cal-select'
-              aria-expanded={menu === 'month'}
-              onClick={() => setMenu(menu === 'month' ? null : 'month')}
-            >
-              <span>{t('Calendar-Month', { month: view.month })}</span>
-              <ChevronDown aria-hidden='true' />
-            </button>
-            {menu === 'month' && (
-              <div className='nvmd-cal-menu'>
-                {Array.from({ length: 12 }, (_, index) => index + 1).map(
-                  (month) => (
+            {menu === 'holiday' && (
+              <div className='nvmd-cal-menu nvmd-cal-menu--holiday'>
+                {holidayRanges.length ? (
+                  holidayRanges.map((range) => (
                     <button
-                      key={month}
+                      key={`${range.startKey}-${range.name}`}
                       type='button'
                       className={cn(
                         'nvmd-cal-menu-item',
-                        month === view.month && 'is-active',
+                        selectedKey >= range.startKey &&
+                          selectedKey <= range.endKey &&
+                          'is-active',
                       )}
-                      onClick={() => {
-                        setView((previous) => ({ ...previous, month }));
-                        setMenu(null);
-                      }}
+                      onClick={() => goDate(range.startKey)}
                     >
-                      <span>{t('Calendar-Month', { month })}</span>
-                      {month === view.month && <Check aria-hidden='true' />}
+                      <span className='nvmd-cal-menu-name'>{range.name}</span>
+                      <span className='nvmd-cal-menu-meta'>
+                        {formatHolidayRange(range)}
+                      </span>
                     </button>
-                  ),
+                  ))
+                ) : (
+                  <p className='nvmd-cal-menu-empty'>{t('Calendar-None')}</p>
                 )}
               </div>
             )}
           </div>
+
+          <div className='nvmd-cal-nav'>
+            <button
+              type='button'
+              className='nvmd-cal-arrow'
+              aria-label={t('Calendar-Prev-Month')}
+              onClick={() => stepMonth(-1)}
+            >
+              <ChevronLeft aria-hidden='true' />
+            </button>
+            <div className='nvmd-cal-picker'>
+              <button
+                type='button'
+                className='nvmd-cal-select'
+                aria-expanded={menu === 'year'}
+                onClick={() => setMenu(menu === 'year' ? null : 'year')}
+              >
+                <span>{t('Calendar-Year', { year: view.year })}</span>
+                <ChevronDown aria-hidden='true' />
+              </button>
+              {menu === 'year' && (
+                <div className='nvmd-cal-menu nvmd-cal-menu--year'>
+                  {years.map((year) => (
+                    <button
+                      key={year}
+                      type='button'
+                      className={cn(
+                        'nvmd-cal-menu-item',
+                        year === view.year && 'is-active',
+                      )}
+                      onClick={() => {
+                        setView((previous) => ({ ...previous, year }));
+                        setMenu(null);
+                      }}
+                    >
+                      <span>{t('Calendar-Year', { year })}</span>
+                      {year === view.year && <Check aria-hidden='true' />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className='nvmd-cal-picker'>
+              <button
+                type='button'
+                className='nvmd-cal-select'
+                aria-expanded={menu === 'month'}
+                onClick={() => setMenu(menu === 'month' ? null : 'month')}
+              >
+                <span>{t('Calendar-Month', { month: view.month })}</span>
+                <ChevronDown aria-hidden='true' />
+              </button>
+              {menu === 'month' && (
+                <div className='nvmd-cal-menu'>
+                  {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                    (month) => (
+                      <button
+                        key={month}
+                        type='button'
+                        className={cn(
+                          'nvmd-cal-menu-item',
+                          month === view.month && 'is-active',
+                        )}
+                        onClick={() => {
+                          setView((previous) => ({ ...previous, month }));
+                          setMenu(null);
+                        }}
+                      >
+                        <span>{t('Calendar-Month', { month })}</span>
+                        {month === view.month && <Check aria-hidden='true' />}
+                      </button>
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type='button'
+              className='nvmd-cal-arrow'
+              aria-label={t('Calendar-Next-Month')}
+              onClick={() => stepMonth(1)}
+            >
+              <ChevronRight aria-hidden='true' />
+            </button>
+          </div>
+
+          <button type='button' className='nvmd-cal-today' onClick={goToday}>
+            {t('Calendar-Today')}
+          </button>
+        </header>
+
+        <div className='nvmd-cal-weekdays' aria-hidden='true'>
+          {weekdayLabels.map((label, index) => (
+            <span key={label} className={cn(index >= 5 && 'is-weekend')}>
+              {label}
+            </span>
+          ))}
+        </div>
+
+        <div className='nvmd-cal-grid'>
+          {cells.map((cell) => {
+            const isWeekend = cell.weekday >= 5;
+            const isRest = cell.holiday ? !cell.holiday.work : false;
+            const isWork = cell.holiday ? cell.holiday.work : false;
+            const isToday = cell.key === todayKey;
+            const isSelected = cell.key === selectedKey;
+            return (
+              <button
+                key={cell.key}
+                type='button'
+                aria-label={`${cell.year}-${cell.month}-${cell.day} ${cell.lunarLabel}`}
+                aria-pressed={isSelected}
+                className={cn(
+                  'nvmd-cal-cell',
+                  !cell.inMonth && 'is-outside',
+                  isWeekend && 'is-weekend',
+                  isRest && 'is-rest',
+                  isWork && 'is-work',
+                  isToday && 'is-today',
+                  isSelected && 'is-selected',
+                )}
+                onClick={() => selectCell(cell)}
+              >
+                <span className='nvmd-cal-day'>{cell.day}</span>
+                <span
+                  className={cn(
+                    'nvmd-cal-sub',
+                    cell.cellKind === 'festival' && 'is-festival',
+                  )}
+                  title={cell.lunarLabel}
+                >
+                  {cell.cellText}
+                </span>
+                {isToday && (
+                  <span className='nvmd-cal-mark is-today-mark'>
+                    {t('Calendar-Today-Mark')}
+                  </span>
+                )}
+                {isRest && !isToday && (
+                  <span className='nvmd-cal-mark is-rest'>
+                    {t('Calendar-Rest')}
+                  </span>
+                )}
+                {isWork && !isToday && (
+                  <span className='nvmd-cal-mark is-work'>
+                    {t('Calendar-Work')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <footer className='nvmd-cal-info'>
+          <div className='nvmd-cal-info-top'>
+            <div className='nvmd-cal-lunar'>
+              <strong>{selected.lunarLabel}</strong>
+              <span>
+                {t('Calendar-GanZhi', {
+                  ganZhi: selected.ganZhi,
+                  shengXiao: selected.shengXiao,
+                })}
+              </span>
+            </div>
+            <div className='nvmd-cal-yiji'>
+              <div className='nvmd-cal-yiji-row'>
+                <span className='nvmd-cal-yiji-tag is-yi'>
+                  {t('Calendar-Yi')}
+                </span>
+                <span
+                  className='nvmd-cal-yiji-text'
+                  title={selected.yi.join(' ')}
+                >
+                  {selected.yi.length
+                    ? selected.yi.join(' ')
+                    : t('Calendar-None')}
+                </span>
+              </div>
+              <div className='nvmd-cal-yiji-row'>
+                <span className='nvmd-cal-yiji-tag is-ji'>
+                  {t('Calendar-Ji')}
+                </span>
+                <span
+                  className='nvmd-cal-yiji-text'
+                  title={selected.ji.join(' ')}
+                >
+                  {selected.ji.length
+                    ? selected.ji.join(' ')
+                    : t('Calendar-None')}
+                </span>
+              </div>
+            </div>
+          </div>
           <button
             type='button'
-            className='nvmd-cal-arrow'
-            aria-label={t('Calendar-Next-Month')}
-            onClick={() => stepMonth(1)}
+            className='nvmd-cal-countdown'
+            onClick={() => goDate(countdown.key)}
           >
+            <Clock aria-hidden='true' />
+            <span>{countdownText}</span>
             <ChevronRight aria-hidden='true' />
           </button>
-        </div>
-
-        <button type='button' className='nvmd-cal-today' onClick={goToday}>
-          {t('Calendar-Today')}
-        </button>
-      </header>
-
-      <div className='nvmd-cal-weekdays' aria-hidden='true'>
-        {weekdayLabels.map((label, index) => (
-          <span key={label} className={cn(index >= 5 && 'is-weekend')}>
-            {label}
-          </span>
-        ))}
+        </footer>
+        <CalendarWeatherSummary weather={weatherState.weather} />
       </div>
 
-      <div className='nvmd-cal-grid'>
-        {cells.map((cell) => {
-          const isWeekend = cell.weekday >= 5;
-          const isRest = cell.holiday ? !cell.holiday.work : false;
-          const isWork = cell.holiday ? cell.holiday.work : false;
-          const isToday = cell.key === todayKey;
-          const isSelected = cell.key === selectedKey;
-          return (
-            <button
-              key={cell.key}
-              type='button'
-              aria-label={`${cell.year}-${cell.month}-${cell.day} ${cell.lunarLabel}`}
-              aria-pressed={isSelected}
-              className={cn(
-                'nvmd-cal-cell',
-                !cell.inMonth && 'is-outside',
-                isWeekend && 'is-weekend',
-                isRest && 'is-rest',
-                isWork && 'is-work',
-                isToday && 'is-today',
-                isSelected && 'is-selected',
-              )}
-              onClick={() => selectCell(cell)}
-            >
-              <span className='nvmd-cal-day'>{cell.day}</span>
-              <span
-                className={cn(
-                  'nvmd-cal-sub',
-                  cell.cellKind === 'festival' && 'is-festival',
-                )}
-                title={cell.lunarLabel}
-              >
-                {cell.cellText}
-              </span>
-              {isToday && (
-                <span className='nvmd-cal-mark is-today-mark'>
-                  {t('Calendar-Today-Mark')}
-                </span>
-              )}
-              {isRest && !isToday && (
-                <span className='nvmd-cal-mark is-rest'>
-                  {t('Calendar-Rest')}
-                </span>
-              )}
-              {isWork && !isToday && (
-                <span className='nvmd-cal-mark is-work'>
-                  {t('Calendar-Work')}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <footer className='nvmd-cal-info'>
-        <div className='nvmd-cal-info-top'>
-          <div className='nvmd-cal-lunar'>
-            <strong>{selected.lunarLabel}</strong>
-            <span>
-              {t('Calendar-GanZhi', {
-                ganZhi: selected.ganZhi,
-                shengXiao: selected.shengXiao,
-              })}
-            </span>
-          </div>
-          <div className='nvmd-cal-yiji'>
-            <div className='nvmd-cal-yiji-row'>
-              <span className='nvmd-cal-yiji-tag is-yi'>
-                {t('Calendar-Yi')}
-              </span>
-              <span
-                className='nvmd-cal-yiji-text'
-                title={selected.yi.join(' ')}
-              >
-                {selected.yi.length
-                  ? selected.yi.join(' ')
-                  : t('Calendar-None')}
-              </span>
-            </div>
-            <div className='nvmd-cal-yiji-row'>
-              <span className='nvmd-cal-yiji-tag is-ji'>
-                {t('Calendar-Ji')}
-              </span>
-              <span
-                className='nvmd-cal-yiji-text'
-                title={selected.ji.join(' ')}
-              >
-                {selected.ji.length
-                  ? selected.ji.join(' ')
-                  : t('Calendar-None')}
-              </span>
-            </div>
-          </div>
-        </div>
-        <button
-          type='button'
-          className='nvmd-cal-countdown'
-          onClick={() => goDate(countdown.key)}
-        >
-          <Clock aria-hidden='true' />
-          <span>{countdownText}</span>
-          <ChevronRight aria-hidden='true' />
-        </button>
-      </footer>
+      <WeatherPanel state={weatherState} />
     </div>
   );
 };
 
 /** 书签页固定项左侧的日历入口：图标 + 日期 / 星期 + 农历 */
-export const BookmarkCalendar: React.FC = () => {
+export const BookmarkCalendar: React.FC<{ weather: WeatherState }> = ({
+  weather,
+}) => {
   const { t } = useTranslation();
   const today = getTodayParts();
   const todayInfo = getCalendarDay(today.year, today.month, today.day);
@@ -372,9 +386,9 @@ export const BookmarkCalendar: React.FC = () => {
         align='start'
         sideOffset={12}
         collisionPadding={12}
-        className='w-[488px] max-w-[calc(100vw_-_24px)] gap-0 rounded-2xl p-4'
+        className='max-h-[calc(100vh_-_24px)] w-[920px] max-w-[calc(100vw_-_24px)] gap-0 overflow-y-auto rounded-2xl p-4'
       >
-        <CalendarPanel />
+        <CalendarPanel weatherState={weather} />
       </PopoverContent>
     </Popover>
   );

@@ -68,7 +68,9 @@ import {
 import { ImportDialog } from './import-dialog';
 import { BookmarkGlyph, BookmarkTile, FolderCard, hostOf } from './tile';
 import { BookmarkTranslator } from './translator';
+import { DockWeather, useWeather } from './weather-panel';
 import { LocalAiPanel } from './ai-panel';
+import { OverviewPanel } from './overview-panel';
 
 /** 收藏区的两种浏览方式；默认文件夹，用户可以切回平铺 */
 type BookmarkView = 'folder' | 'flat';
@@ -116,6 +118,8 @@ export const Component: React.FC = () => {
     return () =>
       document.removeEventListener('pointerdown', onPointerDown, true);
   }, [historyOpen]);
+
+  const weatherState = useWeather();
 
   const [engines, setEngines] = useState<SearchEngine[]>(loadEngines);
   const [engineId, setEngineId] = useState(() => {
@@ -715,9 +719,10 @@ export const Component: React.FC = () => {
           <BookmarkTranslator />
         </div>
 
-        {/* 搜索框下方：翻译卡片之下整块让给本地 AI；原来的书签网格挪进底部「收藏夹」弹窗 */}
-        <div className='flex min-h-0 flex-1 flex-col pt-2.5'>
+        {/* 搜索框下方：翻译卡片之下左半本地 AI、右半系统概览；书签网格在底部「收藏夹」弹窗 */}
+        <div className='nvmd-bookmarks-split'>
           <LocalAiPanel />
+          <OverviewPanel />
         </div>
       </div>
 
@@ -743,7 +748,7 @@ export const Component: React.FC = () => {
       >
         <div className='flex items-center gap-1 px-3 sm:px-4'>
           <div className='flex shrink-0 items-center gap-1'>
-            <BookmarkCalendar />
+            <BookmarkCalendar weather={weatherState} />
             {/* 收藏夹入口：和日历同款浮层，点开管理全部书签 */}
             <Popover open={favOpen} onOpenChange={handleFavOpenChange}>
               <PopoverTrigger
@@ -980,6 +985,7 @@ export const Component: React.FC = () => {
                 </div>
               </PopoverContent>
             </Popover>
+            <DockWeather state={weatherState} />
           </div>
           <div
             ref={dockRef}

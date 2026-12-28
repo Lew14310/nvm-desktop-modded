@@ -189,12 +189,12 @@ pub fn start_monitor(app: AppHandle) {
                 continue;
             }
 
-            // 从历史复制回剪贴板，不是用户的新复制
-            if let Ok(mut skip) = SKIP.lock() {
-                if skip.as_deref() == Some(text.as_str()) {
-                    *skip = None;
-                    continue;
-                }
+            // 从历史复制回剪贴板，不是用户的新复制。
+            // 只要检测到一次剪贴板变化就消费掉标记：写入的内容若和当时剪贴板相同，
+            // 监控线程看不到变化，残留的标记会把之后真正复制同一内容的操作也吞掉
+            let skipped = SKIP.lock().ok().and_then(|mut skip| skip.take());
+            if skipped.as_deref() == Some(text.as_str()) {
+                continue;
             }
 
             if text.trim().is_empty() || text.len() > MAX_TEXT {
@@ -242,6 +242,22 @@ pub fn clipboard_clear_day(day: String) -> CmdResult<()> {
     write_store(&store)
 }
 
+/// 写入剪贴板并让监控线程跳过这一次变化（不算用户的新复制）
+fn write_clipboard(text: String) -> CmdResult<()> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    if let Ok(mut skip) = SKIP.lock() {
+        *skip = Some(text.clone());
+    }
+    if let Err(err) = clipboard.set_text(text) {
+        // 写入失败时清掉标记，别让下一次正常复制被误跳过
+        if let Ok(mut skip) = SKIP.lock() {
+            *skip = None;
+        }
+        return Err(err.to_string());
+    }
+    Ok(())
+}
+
 /// 从历史复制回系统剪贴板
 #[tauri::command]
 pub fn clipboard_copy(id: String) -> CmdResult<()> {
@@ -256,10 +272,14 @@ pub fn clipboard_copy(id: String) -> CmdResult<()> {
     let Some(text) = text else {
         return Err("条目不存在".to_string());
     };
+    write_clipboard(text)
+}
 
-    if let Ok(mut skip) = SKIP.lock() {
-        *skip = Some(text.clone());
+/// 写入派生文本（如格式化后的 JSON），同样不记入历史
+#[tauri::command]
+pub fn clipboard_copy_text(text: String) -> CmdResult<()> {
+    if text.is_empty() {
+        return Err("文本为空".to_string());
     }
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
-    clipboard.set_text(text).map_err(|e| e.to_string())
+    write_clipboard(text)
 }

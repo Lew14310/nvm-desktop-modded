@@ -1,4 +1,5 @@
 import {
+  Braces,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -25,10 +26,16 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui';
+import {
+  detectClipKind,
+  formatClipJson,
+  type ClipKind,
+} from '@/lib/clipboard-kind';
 import { cn } from '@/lib/utils';
 import {
   clipboardClearDay,
   clipboardCopy,
+  clipboardCopyText,
   clipboardDelete,
   clipboardList,
   clipboardStar,
@@ -37,6 +44,20 @@ import {
 
 /** 后端每次记录都会发这个事件，页面靠它刷新，不轮询 */
 const CHANGED_EVENT = 'nvmd-clipboard-changed';
+
+/** 类型标签配色：淡底 + 对应文字色，跟随明暗主题 */
+const KIND_STYLE: Record<Exclude<ClipKind, 'text'>, string> = {
+  json: 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300',
+  url: 'bg-sky-500/12 text-sky-700 dark:bg-sky-400/12 dark:text-sky-300',
+  code: 'bg-violet-500/12 text-violet-700 dark:bg-violet-400/12 dark:text-violet-300',
+};
+
+/** 类型标签文案 key：i18n key 首字母大写，不能直接拼 ClipKind 小写值 */
+const KIND_LABEL: Record<Exclude<ClipKind, 'text'>, string> = {
+  json: 'Clipboard-Kind-Json',
+  url: 'Clipboard-Kind-Url',
+  code: 'Clipboard-Kind-Code',
+};
 
 /** 本地自然日 key，和 Rust 侧 `day_key` 对齐（额度按这个算） */
 function dayKey(ms: number) {
@@ -124,7 +145,7 @@ export const Component: React.FC = () => {
     };
   }, [refresh, t]);
 
-  /** 每个自然日有多少条（星标也占额度），左侧列表和日历上的小圆点都用它 */
+  /** 每个自然日有多少条（星标也占额度），日历上的小圆点用它 */
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of items) {
@@ -133,15 +154,6 @@ export const Component: React.FC = () => {
     }
     return map;
   }, [items]);
-
-  /** 有记录的日期，新 → 旧 */
-  const days = useMemo(
-    () =>
-      [...counts.entries()]
-        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-        .map(([key, count]) => ({ key, count })),
-    [counts],
-  );
 
   /** 日历表头跟随界面语言。i18n 存的是 zh_CN 这种下划线写法，
    *  Intl 只认 zh-CN，直接传会抛 Invalid language tag */
@@ -177,11 +189,32 @@ export const Component: React.FC = () => {
     [day, items],
   );
 
+  /** 当天条目的类型标签：JSON / URL / 代码，其余按纯文本不显示 */
+  const kinds = useMemo(
+    () => new Map(visible.map((item) => [item.id, detectClipKind(item.text)])),
+    [visible],
+  );
+
   const copyBack = useCallback(
     async (item: Nvmd.ClipItem) => {
       try {
         await clipboardCopy(item.id);
         toast.success(t('Clipboard-Copied'));
+      } catch (error) {
+        toast.error(t('Clipboard-Action-Failed', { error: String(error) }));
+      }
+    },
+    [t],
+  );
+
+  /** JSON 条目：格式化后写入剪贴板，不污染历史记录 */
+  const copyFormatted = useCallback(
+    async (item: Nvmd.ClipItem) => {
+      const formatted = formatClipJson(item.text);
+      if (!formatted) return;
+      try {
+        await clipboardCopyText(formatted);
+        toast.success(t('Clipboard-Formatted-Copied'));
       } catch (error) {
         toast.error(t('Clipboard-Action-Failed', { error: String(error) }));
       }
@@ -252,38 +285,6 @@ export const Component: React.FC = () => {
 
   return (
     <div className='flex h-full min-h-0 gap-3 overflow-hidden'>
-      {/* 左栏：按日期切换，只列有记录的日期 */}
-      <aside className='nvmd-panel-card flex min-h-0 w-40 shrink-0 flex-col'>
-        <nav className='min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 pt-1.5 pb-2'>
-          {days.map(({ key, count }) => (
-            <button
-              key={key}
-              type='button'
-              onClick={() => setDay(key)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-background/60',
-                day === key &&
-                  'bg-primary/10 font-medium text-foreground ring-1 ring-primary/15',
-              )}
-            >
-              <span className='truncate'>{dayLabel(key)}</span>
-              <span className='ml-auto shrink-0 text-[10px] text-muted-foreground/70'>
-                {count}
-              </span>
-            </button>
-          ))}
-          {!loading && days.length === 0 && (
-            <p className='px-2 py-6 text-center text-[11px] leading-5 text-muted-foreground'>
-              {t('Clipboard-Empty')}
-            </p>
-          )}
-        </nav>
-
-        <div className='flex h-8 shrink-0 items-center px-2 text-[10px] text-muted-foreground/70'>
-          {t('Clipboard-Count', { count: items.length })}
-        </div>
-      </aside>
-
       {/* 右栏：当天记录，新 → 旧 */}
       <section className='nvmd-panel-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
         <div className='flex h-10 shrink-0 items-center gap-2 px-3'>
@@ -406,79 +407,108 @@ export const Component: React.FC = () => {
         </div>
 
         <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-3'>
-          {visible.map((item) => (
-            <div key={item.id} className='nvmd-node-card group px-2.5 py-2'>
-              <div className='flex items-center gap-1'>
-                <span className='text-[10px] tabular-nums text-muted-foreground/70'>
-                  {stamp(item.at)}
-                </span>
-                <span className='ml-auto flex shrink-0 items-center gap-0.5'>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='size-6'
-                    title={
-                      item.starred ? t('Clipboard-Unstar') : t('Clipboard-Star')
-                    }
-                    onClick={() => void toggleStar(item)}
-                  >
-                    <Star
+          {visible.map((item) => {
+            const kind = kinds.get(item.id) ?? 'text';
+            return (
+              <div key={item.id} className='nvmd-node-card group px-2.5 py-2'>
+                <div className='flex items-center gap-1'>
+                  <span className='text-[10px] tabular-nums text-muted-foreground/70'>
+                    {stamp(item.at)}
+                  </span>
+                  {kind !== 'text' && (
+                    <span
                       className={cn(
-                        'size-3.5',
-                        item.starred
-                          ? 'fill-amber-400 text-amber-400'
-                          : 'text-muted-foreground',
+                        'rounded px-1 py-px text-[10px] leading-4 font-medium',
+                        KIND_STYLE[kind],
                       )}
-                      aria-hidden='true'
-                    />
-                  </Button>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='size-6'
-                    title={t('Clipboard-ToMemo')}
-                    onClick={() => void toMemo(item)}
-                  >
-                    <NotebookPen
-                      className='size-3.5 text-muted-foreground'
-                      aria-hidden='true'
-                    />
-                  </Button>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='size-6'
-                    title={t('Clipboard-Copy')}
-                    onClick={() => void copyBack(item)}
-                  >
-                    <Copy
-                      className='size-3.5 text-muted-foreground'
-                      aria-hidden='true'
-                    />
-                  </Button>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='size-6'
-                    title={t('Clipboard-Delete')}
-                    onClick={() => void remove(item)}
-                  >
-                    <Trash2
-                      className='size-3.5 text-muted-foreground'
-                      aria-hidden='true'
-                    />
-                  </Button>
-                </span>
+                    >
+                      {t(KIND_LABEL[kind])}
+                    </span>
+                  )}
+                  <span className='ml-auto flex shrink-0 items-center gap-0.5'>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='size-6'
+                      title={
+                        item.starred
+                          ? t('Clipboard-Unstar')
+                          : t('Clipboard-Star')
+                      }
+                      onClick={() => void toggleStar(item)}
+                    >
+                      <Star
+                        className={cn(
+                          'size-3.5',
+                          item.starred
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-muted-foreground',
+                        )}
+                        aria-hidden='true'
+                      />
+                    </Button>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='size-6'
+                      title={t('Clipboard-ToMemo')}
+                      onClick={() => void toMemo(item)}
+                    >
+                      <NotebookPen
+                        className='size-3.5 text-muted-foreground'
+                        aria-hidden='true'
+                      />
+                    </Button>
+                    {kind === 'json' && (
+                      <Button
+                        size='icon'
+                        variant='ghost'
+                        className='size-6'
+                        title={t('Clipboard-Format-Copy')}
+                        onClick={() => void copyFormatted(item)}
+                      >
+                        <Braces
+                          className='size-3.5 text-muted-foreground'
+                          aria-hidden='true'
+                        />
+                      </Button>
+                    )}
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='size-6'
+                      title={t('Clipboard-Copy')}
+                      onClick={() => void copyBack(item)}
+                    >
+                      <Copy
+                        className='size-3.5 text-muted-foreground'
+                        aria-hidden='true'
+                      />
+                    </Button>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='size-6'
+                      title={t('Clipboard-Delete')}
+                      onClick={() => void remove(item)}
+                    >
+                      <Trash2
+                        className='size-3.5 text-muted-foreground'
+                        aria-hidden='true'
+                      />
+                    </Button>
+                  </span>
+                </div>
+                <button
+                  type='button'
+                  onClick={() => void copyBack(item)}
+                  className='mt-1 line-clamp-15 w-full text-left text-xs leading-5 break-words whitespace-pre-wrap overflow-auto'
+                >
+                  {item.text}
+                </button>
               </div>
-              <button
-                type='button'
-                onClick={() => void copyBack(item)}
-                className='mt-1 line-clamp-3 w-full text-left text-xs leading-5 break-words whitespace-pre-wrap'
-              >
-                {item.text}
-              </button>
-            </div>
-          ))}
+            );
+          })}
 
           {!loading && visible.length === 0 && (
             <p className='px-3 py-12 text-center text-xs leading-6 text-muted-foreground'>
