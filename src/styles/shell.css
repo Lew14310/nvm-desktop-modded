@@ -1999,6 +1999,118 @@ html[data-theme='dark'] .nvmd-only-light {
   }
 }
 
+/* 网页预览：侧栏整条隐藏、不占列宽，只浮着左上角 N 图标；悬停图标浮出完整菜单盖在内容上 */
+html[data-nvmd-preview='true'] .nvmd-app {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  width: 48px;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  border-right-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+  transition:
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.24s ease,
+    box-shadow 0.24s ease,
+    background 0.25s ease,
+    border-color 0.25s ease;
+}
+
+/* 透明状态下只有图标区域接收悬停，不挡住内容区点击 */
+html[data-nvmd-preview='true'] .nvmd-sidebar .nvmd-brand-row {
+  pointer-events: auto;
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar:hover,
+html[data-nvmd-preview='true'] .nvmd-sidebar:has(:focus-visible) {
+  width: 224px;
+  pointer-events: auto;
+  background: var(--glass-side);
+  border-right-color: var(--line);
+  border-radius: 0 16px 16px 0;
+  backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px)) saturate(1.3);
+  -webkit-backdrop-filter: blur(calc(18px + var(--nvmd-blur, 0) * 1px))
+    saturate(1.3);
+  box-shadow:
+    18px 0 44px -18px rgba(15, 18, 28, 0.4),
+    inset -1px 0 0 rgba(255, 255, 255, 0.24);
+}
+
+/* 给悬浮的 N 图标让出位置，搜索框不被压住 */
+html[data-nvmd-preview='true'] .nvmd-launcher {
+  padding-left: 54px;
+}
+
+html[data-nvmd-preview='true'] .nvmd-brand-row {
+  padding: 0;
+  justify-content: center;
+  border-bottom-color: transparent;
+  transition: border-color 0.2s ease;
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar:hover .nvmd-brand-row,
+html[data-nvmd-preview='true']
+  .nvmd-sidebar:has(:focus-visible)
+  .nvmd-brand-row {
+  padding: 0 18px;
+  justify-content: flex-start;
+  border-bottom-color: var(--line);
+}
+
+html[data-nvmd-preview='true'] .nvmd-brand-text,
+html[data-nvmd-preview='true'] .nvmd-nav,
+html[data-nvmd-preview='true'] .nvmd-update-card {
+  display: none;
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar:hover .nvmd-brand-text,
+html[data-nvmd-preview='true']
+  .nvmd-sidebar:has(:focus-visible)
+  .nvmd-brand-text {
+  display: block;
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar:hover .nvmd-nav,
+html[data-nvmd-preview='true'] .nvmd-sidebar:has(:focus-visible) .nvmd-nav {
+  display: flex;
+}
+
+html[data-nvmd-preview='true'] .nvmd-sidebar:hover .nvmd-update-card,
+html[data-nvmd-preview='true']
+  .nvmd-sidebar:has(:focus-visible)
+  .nvmd-update-card {
+  display: flex;
+}
+
+html[data-nvmd-preview='true'] .nvmd-nav-item {
+  justify-content: flex-start;
+  padding: 0 9px;
+}
+
+html[data-nvmd-preview='true'] .nvmd-nav-item.active::before {
+  left: 0;
+}
+
+html[data-nvmd-preview='true'] .nvmd-update-card {
+  justify-content: flex-start;
+  padding: 8px 9px;
+}
+
+html[data-nvmd-preview='true'] .nvmd-update-dot {
+  margin-left: 2px;
+}
+
 @media (max-width: 680px) {
   .nvmd-topbar {
     padding: 0 10px 0 14px;
