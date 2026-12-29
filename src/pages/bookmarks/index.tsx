@@ -36,6 +36,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui';
+import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
 import { cn } from '@/lib/utils';
 import {
   bookmarkDelete,
@@ -988,45 +989,50 @@ export const Component: React.FC = () => {
             <DockWeather state={weatherState} />
           </div>
           <div
-            ref={dockRef}
-            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-10 flex-1 items-center justify-center gap-1 overflow-x-auto px-2 py-1.5'
+            ref={(element) => {
+              dockRef.current = element;
+              return attachHorizontalWheel(element);
+            }}
+            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-10 min-w-0 flex-1 items-center overflow-x-auto px-2 py-1.5'
           >
-            {pinned.length ? (
-              pinned.map((item) => (
-                <button
-                  key={item.id}
-                  type='button'
-                  draggable
-                  data-pin-id={item.id}
-                  title={item.title || item.url}
-                  onClick={() => void launch(item.url)}
-                  onDragStart={(event) => startDrag(event, item.id, true)}
-                  onDragEnd={() => void endDockDrag()}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    dockDroppedRef.current = true;
-                    void dropOnDockItem(item.id);
-                  }}
-                  className={cn(
-                    'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2',
-                    'bg-card/55 text-muted-foreground transition-colors hover:bg-card hover:text-foreground',
-                    dragId === item.id && 'opacity-40',
-                  )}
-                >
-                  <span className='grid size-4 shrink-0 place-items-center overflow-hidden rounded'>
-                    <BookmarkGlyph item={item} />
-                  </span>
-                  <span className='max-w-[84px] truncate text-[11px] leading-none'>
-                    {item.title || hostOf(item.url)}
-                  </span>
-                </button>
-              ))
-            ) : (
-              <span className='px-1 text-[11px] text-muted-foreground'>
-                {t('Bookmark-Dock-Empty')}
-              </span>
-            )}
+            <div className='m-auto flex items-center gap-1'>
+              {pinned.length ? (
+                pinned.map((item) => (
+                  <button
+                    key={item.id}
+                    type='button'
+                    draggable
+                    data-pin-id={item.id}
+                    title={item.title || item.url}
+                    onClick={() => void launch(item.url)}
+                    onDragStart={(event) => startDrag(event, item.id, true)}
+                    onDragEnd={() => void endDockDrag()}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      dockDroppedRef.current = true;
+                      void dropOnDockItem(item.id);
+                    }}
+                    className={cn(
+                      'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2',
+                      'bg-card/55 text-muted-foreground transition-colors hover:bg-card hover:text-foreground',
+                      dragId === item.id && 'opacity-40',
+                    )}
+                  >
+                    <span className='grid size-4 shrink-0 place-items-center overflow-hidden rounded'>
+                      <BookmarkGlyph item={item} />
+                    </span>
+                    <span className='max-w-[84px] truncate text-[11px] leading-none'>
+                      {item.title || hostOf(item.url)}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <span className='px-1 text-[11px] text-muted-foreground'>
+                  {t('Bookmark-Dock-Empty')}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </footer>
