@@ -70,11 +70,14 @@ import { useAntdTheme } from '@/lib/antd-theme';
 import {
   LOCAL_LLM_PARAMS,
   buildLocalLlmMessages,
+  getLlmEngineState,
   getLlmModelStatus,
   localLlmFetch,
   mountLocalLlm,
   stopLocalLlm,
+  subscribeLlmEngine,
   subscribeLlmModelChange,
+  type LlmEngineState,
 } from '@/lib/llm-engine';
 import {
   MAX_ENABLED_SKILLS,
@@ -498,9 +501,6 @@ export type AiChatSessionHandle = {
   clear: () => void;
   stop: () => void;
 };
-
-/** 本地引擎的挂载状态：默认停用，挂载后才加载模型占内存 */
-type EngineState = 'stopped' | 'starting' | 'mounted';
 
 type QueuedMessage = {
   id: string;
@@ -1408,13 +1408,11 @@ export const LocalAiPanel: FC = () => {
   const [skills, setSkills] = useState<LlmSkill[]>(loadSkills);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [skillError, setSkillError] = useState('');
-  const [engine, setEngine] = useState<EngineState>('stopped');
+  const [engine, setEngine] = useState<LlmEngineState>(getLlmEngineState);
   const [engineError, setEngineError] = useState('');
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
   const aliveRef = useRef(true);
-  const engineRef = useRef<EngineState>('stopped');
-  engineRef.current = engine;
   const sessionRef = useRef<AiChatSessionHandle>(null);
 
   /** 每次请求前按最新已启用技能拼系统提示词（技能开关变化不重建 provider） */
@@ -1462,54 +1460,35 @@ export const LocalAiPanel: FC = () => {
   useEffect(() => {
     aliveRef.current = true;
     syncStatus();
-    const unsubscribe = subscribeLlmModelChange(() => {
-      // 模型被更换 / 移除后后端会停掉引擎，挂载状态同步回停用
-      if (engineRef.current !== 'stopped') {
-        engineRef.current = 'stopped';
-        setEngine('stopped');
-        setSkillsOpen(false);
-      }
+    const unsubscribeModel = subscribeLlmModelChange(() => {
+      // 模型被更换 / 移除后后端会停掉引擎（引擎状态由共享状态与事件同步）
+      setSkillsOpen(false);
       syncStatus(true);
+    });
+    const unsubscribeEngine = subscribeLlmEngine(() => {
+      setEngine(getLlmEngineState());
     });
     return () => {
       aliveRef.current = false;
-      unsubscribe();
-      // 离开收藏夹页时一并停用引擎，不在后台占着模型内存
-      if (engineRef.current !== 'stopped') {
-        engineRef.current = 'stopped';
-        void stopLocalLlm().catch(() => undefined);
-      }
+      unsubscribeModel();
+      unsubscribeEngine();
+      // 切换页面不停用引擎：挂载状态由模块级共享状态保持，可随时从其它页面 / 网页继续使用
     };
   }, [syncStatus]);
 
   const mountEngine = useCallback(() => {
-    if (engineRef.current !== 'stopped') return;
-    engineRef.current = 'starting';
-    setEngine('starting');
     setEngineError('');
-    mountLocalLlm()
-      .then(() => {
-        if (!aliveRef.current) {
-          void stopLocalLlm().catch(() => undefined);
-          return;
-        }
-        engineRef.current = 'mounted';
-        setEngine('mounted');
-      })
-      .catch((err: unknown) => {
-        if (!aliveRef.current) return;
-        engineRef.current = 'stopped';
-        setEngine('stopped');
+    mountLocalLlm().catch((err: unknown) => {
+      if (aliveRef.current) {
         setEngineError(err instanceof Error ? err.message : String(err));
-      });
+      }
+    });
   }, []);
 
   const stopEngine = useCallback(() => {
-    if (engineRef.current === 'stopped') return;
+    if (getLlmEngineState() === 'stopped') return;
     sessionRef.current?.stop();
     setSkillsOpen(false);
-    engineRef.current = 'stopped';
-    setEngine('stopped');
     setEngineError('');
     stopLocalLlm().catch((err: unknown) => {
       if (aliveRef.current) {

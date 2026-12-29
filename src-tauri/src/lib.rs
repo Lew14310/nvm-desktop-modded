@@ -305,6 +305,7 @@ pub fn run() {
             cmd::llm::llm_model_remove,
             cmd::llm::llm_server_start,
             cmd::llm::llm_server_stop,
+            cmd::llm::llm_server_status,
             // netlog
             cmd::netlog::netlog_port,
             cmd::netlog::netlog_projects,

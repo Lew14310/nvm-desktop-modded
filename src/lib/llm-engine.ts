@@ -5,9 +5,15 @@
  *   收藏夹页通过 Ant Design X 的 XRequest 调用这里提供的 localLlmFetch 流式读 SSE
  * - 模型变更（导入 / 移除）发事件，这里清缓存并通知订阅者；通讯全部在本机，不经过网络
  */
-import { llmModelStatus, llmServerStart, llmServerStop } from '@/services/cmds';
+import {
+  llmModelStatus,
+  llmServerStart,
+  llmServerStatus,
+  llmServerStop,
+} from '@/services/cmds';
 
 const LLM_CHANGED_EVENT = 'nvmd-llm-changed';
+const LLM_ENGINE_EVENT = 'nvmd-llm-engine-changed';
 
 export type LlmChatMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -101,12 +107,79 @@ function isLlmRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+// ---------------------------- 引擎状态（模块级，跨页面 / 跨端共享） ----------------------------
+
+/** 本地引擎的挂载状态：默认停用，挂载后才加载模型占内存 */
+export type LlmEngineState = 'stopped' | 'starting' | 'mounted';
+
+let serverPromise: Promise<Nvmd.LlmServerInfo> | null = null;
+let engineState: LlmEngineState = 'stopped';
+const engineListeners = new Set<() => void>();
+let engineListening = false;
+let engineSyncing: Promise<void> | null = null;
+let mountPromise: Promise<void> | null = null;
+
+export function getLlmEngineState(): LlmEngineState {
+  return engineState;
+}
+
+function setEngineState(next: LlmEngineState): void {
+  if (engineState === next) return;
+  engineState = next;
+  engineListeners.forEach((listener) => listener());
+}
+
+/** 订阅引擎状态：首次订阅时向后端查询真实状态并监听启停事件，桌面端 / 网页预览保持一致 */
+export function subscribeLlmEngine(listener: () => void): () => void {
+  engineListeners.add(listener);
+  ensureEngineSync();
+  return () => {
+    engineListeners.delete(listener);
+  };
+}
+
+function ensureEngineSync(): void {
+  if (!isLlmRuntime()) return;
+  if (!engineListening) {
+    engineListening = true;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<boolean>(LLM_ENGINE_EVENT, ({ payload }) => {
+          if (payload) {
+            setEngineState('mounted');
+          } else {
+            serverPromise = null;
+            setEngineState('stopped');
+          }
+        }),
+      )
+      .catch(() => {
+        engineListening = false;
+      });
+  }
+  if (engineSyncing || engineState === 'starting') return;
+  engineSyncing = llmServerStatus()
+    .then((status) => {
+      // 查询期间本地已开始挂载：以本地流程为准
+      if (engineState === 'starting') return;
+      if (status?.running) {
+        setEngineState('mounted');
+      } else {
+        serverPromise = null;
+        setEngineState('stopped');
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      engineSyncing = null;
+    });
+}
+
 // ---------------------------- 状态与变更通知 ----------------------------
 
 let statusPromise: Promise<Nvmd.LlmModelStatus> | null = null;
 let statusSeq = 0;
 let statusListening = false;
-let serverPromise: Promise<Nvmd.LlmServerInfo> | null = null;
 const changeListeners = new Set<() => void>();
 
 function ensureLlmListener(): void {
@@ -146,6 +219,7 @@ export function getLlmModelStatus(force = false): Promise<Nvmd.LlmModelStatus> {
 /** 导入 / 移除模型后立即生效：丢掉已启动的引擎信息、清状态缓存并通知订阅者 */
 export function refreshLlmModel(): void {
   serverPromise = null;
+  setEngineState('stopped');
   statusPromise = null;
   statusSeq += 1;
   changeListeners.forEach((listener) => listener());
@@ -174,17 +248,33 @@ function ensureServer(): Promise<Nvmd.LlmServerInfo> {
   return serverPromise;
 }
 
-/** 挂载本地引擎：拉起 llama-server 并加载模型（占用内存） */
+/** 挂载本地引擎：拉起 llama-server 并加载模型（占用内存）；重复调用复用同一次挂载 */
 export async function mountLocalLlm(): Promise<void> {
   if (!isLlmRuntime()) throw new Error('LLM_NOT_AVAILABLE');
-  const status = await getLlmModelStatus(true);
-  if (!status.installed) throw new Error('LLM_NOT_INSTALLED');
-  await ensureServer();
+  if (mountPromise) return mountPromise;
+  if (engineState === 'mounted') return;
+  setEngineState('starting');
+  const promise = (async () => {
+    const status = await getLlmModelStatus(true);
+    if (!status.installed) throw new Error('LLM_NOT_INSTALLED');
+    await ensureServer();
+  })();
+  mountPromise = promise;
+  try {
+    await promise;
+    setEngineState('mounted');
+  } catch (err) {
+    setEngineState('stopped');
+    throw err;
+  } finally {
+    if (mountPromise === promise) mountPromise = null;
+  }
 }
 
 /** 停用本地引擎：结束 llama-server 进程释放内存；下次显式挂载或提问时才会重新加载 */
 export async function stopLocalLlm(): Promise<void> {
   serverPromise = null;
+  setEngineState('stopped');
   if (!isLlmRuntime()) return;
   await llmServerStop();
 }

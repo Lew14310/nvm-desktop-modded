@@ -1490,3 +1490,10 @@ export function llmServerStart() {
 export function llmServerStop() {
   return invoke<null>('llm_server_stop');
 }
+
+/**
+ * @description: 查询本地大模型推理服务是否在运行（跨窗口 / 网页共享挂载状态）
+ */
+export function llmServerStatus() {
+  return invoke<Nvmd.LlmEngineStatus>('llm_server_status');
+}

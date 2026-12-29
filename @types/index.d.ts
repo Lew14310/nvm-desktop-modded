@@ -207,6 +207,11 @@ declare global {
       apiKey: string;
     }
 
+    /** 本地大模型推理服务运行状态（跨窗口 / 网页共享） */
+    interface LlmEngineStatus {
+      running: boolean;
+    }
+
     /** 启动器搜索结果：程序/快捷方式优先，文档为辅 */
     interface LauncherHit {
       name: string;

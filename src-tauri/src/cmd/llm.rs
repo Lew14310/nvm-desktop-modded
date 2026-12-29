@@ -32,6 +32,8 @@ const MAX_MODEL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 const SERVER_CTX: &str = "4096";
 
 pub const LLM_CHANGED_EVENT: &str = "nvmd-llm-changed";
+/// 本地推理服务启停广播：让桌面端与网页预览的挂载状态实时一致
+pub const LLM_ENGINE_EVENT: &str = "nvmd-llm-engine-changed";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +69,13 @@ struct RunningServer {
     child: Child,
     port: u16,
     api_key: String,
+}
+
+/// 本地推理服务当前是否在运行（跨窗口 / 网页共享）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmEngineStatus {
+    pub running: bool,
 }
 
 static SERVER: OnceLock<Mutex<Option<RunningServer>>> = OnceLock::new();
@@ -509,6 +518,7 @@ pub async fn llm_model_import(app: tauri::AppHandle, path: String) -> CmdResult<
         .map_err(|err| err.to_string())?;
     if let Ok(status) = &result {
         let _ = app.emit(LLM_CHANGED_EVENT, status);
+        let _ = app.emit(LLM_ENGINE_EVENT, false);
     }
     result
 }
@@ -521,6 +531,7 @@ pub async fn llm_model_remove(app: tauri::AppHandle) -> CmdResult<LlmModelStatus
         .map_err(|err| err.to_string())?;
     if let Ok(status) = &result {
         let _ = app.emit(LLM_CHANGED_EVENT, status);
+        let _ = app.emit(LLM_ENGINE_EVENT, false);
     }
     result
 }
@@ -528,15 +539,30 @@ pub async fn llm_model_remove(app: tauri::AppHandle) -> CmdResult<LlmModelStatus
 /// 启动本地大模型服务（已启动则复用），返回前端要访问的本地端口
 #[tauri::command]
 pub async fn llm_server_start(app: tauri::AppHandle) -> CmdResult<LlmServerInfo> {
-    tauri::async_runtime::spawn_blocking(move || start_server_sync(&app))
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || start_server_sync(&handle))
         .await
-        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())?;
+    if result.is_ok() {
+        let _ = app.emit(LLM_ENGINE_EVENT, true);
+    }
+    result
 }
 
 /// 停止本地大模型服务，释放模型占用的内存
 #[tauri::command]
-pub async fn llm_server_stop() -> CmdResult<()> {
+pub async fn llm_server_stop(app: tauri::AppHandle) -> CmdResult<()> {
     tauri::async_runtime::spawn_blocking(stop_server)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?;
+    let _ = app.emit(LLM_ENGINE_EVENT, false);
+    Ok(())
+}
+
+/// 查询本地大模型服务是否在运行；网页预览与桌面端用来对齐挂载状态
+#[tauri::command]
+pub async fn llm_server_status() -> CmdResult<LlmEngineStatus> {
+    Ok(LlmEngineStatus {
+        running: running_server().is_some(),
+    })
 }
