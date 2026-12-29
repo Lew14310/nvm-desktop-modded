@@ -7,6 +7,7 @@ import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { useAppContext } from '@/app-context';
+import { FlowBackground } from '@/components/flow-background';
 import { Snow } from '@/components/snow';
 import { TerminalDock } from '@/components/terminal-dock';
 import { attachHorizontalWheel } from '@/lib/horizontal-wheel';
@@ -507,6 +508,7 @@ const Home: React.FC = () => {
         isWebIde && 'is-web-ide-open',
       )}
     >
+      {!isWebIde && <FlowBackground />}
       <div className='nvmd-app'>
         <aside className='nvmd-sidebar' data-tauri-drag-region>
           <div className='nvmd-brand-row' data-tauri-drag-region>
