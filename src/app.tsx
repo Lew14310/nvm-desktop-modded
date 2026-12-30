@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AppProvider } from '@/app-context';
+import { DesktopPet } from '@/components/desktop-pet';
 import { SelectionTranslator } from '@/components/selection-translator';
 import { TerminalDockProvider } from '@/components/terminal-dock';
 import { usePanelMotion } from '@/hooks/use-panel-motion';
@@ -61,6 +62,8 @@ export default function App({
         offset={22}
         gap={8}
       />
+      {/* 桌面宠物：应用最外层的悬浮层，所有页面都能看到（可拖动 / 右键菜单 / 藏起来） */}
+      <DesktopPet />
     </AppProvider>
   );
 }

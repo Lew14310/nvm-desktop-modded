@@ -1,0 +1,2523 @@
+/* ============================================================
+   v4 · unslop V2 改版：石墨台面 + 左上角一盏暖橙台灯
+   - 颜色全部来自 design.css 的暖色 token（暗：石墨，亮：暖纸）
+   - 签名：细刻度 + 等宽数字 + 6px 状态点，只出现在数据与状态处
+   - 本文件只覆盖视觉，不改功能；首页结构见 bookmarks/*.tsx
+   ============================================================ */
+
+/* ---------- 台面：台灯 + 切割垫点阵 ---------- */
+/* 根底色对齐台面基色：主题类落下去的那一帧就换色，不给白屏可乘之机 */
+html,
+body {
+  background-color: var(--panel-2);
+}
+
+.nvmd-home,
+html[data-theme='light'] .nvmd-home,
+html.dark .nvmd-home,
+html[data-theme='dark'] .nvmd-home {
+  background: var(--desk-bg);
+}
+
+.nvmd-home::before,
+html.dark .nvmd-home::before,
+html[data-theme='dark'] .nvmd-home::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  mix-blend-mode: normal;
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 236, 210, 0.13) 1px,
+    transparent 1.4px
+  );
+  background-size: 30px 30px;
+  -webkit-mask-image: radial-gradient(
+    82% 78% at 24% 24%,
+    #000 10%,
+    transparent 84%
+  );
+  mask-image: radial-gradient(82% 78% at 24% 24%, #000 10%, transparent 84%);
+}
+
+html[data-theme='light'] .nvmd-home::before {
+  background-image: radial-gradient(
+    circle,
+    rgba(90, 62, 28, 0.15) 1px,
+    transparent 1.4px
+  );
+}
+
+/* 多色流光退场：台灯已经承担了氛围，保留 canvas 只白白耗电 */
+.nvmd-flow-bg {
+  display: none !important;
+}
+
+/* 内容列不再叠一层玻璃：卡片直接落在台面上，底色才统一 */
+.nvmd-content {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.dark .nvmd-content,
+html[data-theme='dark'] .nvmd-content {
+  box-shadow: none;
+}
+
+/* ---------- 顶栏：48px 高，应用压成 24px 单色字标 ---------- */
+.nvmd-launcher {
+  height: 48px;
+  gap: 6px;
+  padding: 0 12px 0 54px;
+}
+
+.nvmd-launcher-theme {
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.nvmd-launcher-theme:hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-search-box {
+  width: auto;
+  min-width: 132px;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.nvmd-search-box > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-search-input {
+  font-size: 12px;
+}
+
+.nvmd-search-input::placeholder {
+  color: var(--ink-3);
+}
+
+.nvmd-pinned-apps {
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.nvmd-pinned {
+  width: auto;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  gap: 6px;
+  justify-content: flex-start;
+  border-radius: 8px;
+}
+
+.nvmd-pinned:hover {
+  background: var(--hover);
+  box-shadow: none;
+}
+
+.nvmd-pin-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.nvmd-pin-ext {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.nvmd-pinned:hover .nvmd-pin-name {
+  color: var(--ink);
+}
+
+.nvmd-pin-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  box-shadow: none;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.nvmd-pin-ico.nvmd-tile-img {
+  background: var(--panel-3);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.nvmd-pin-ico.nvmd-tile-img img {
+  width: 14px;
+  height: 14px;
+}
+
+.nvmd-pinned:hover .nvmd-pin-ico {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+  transform: none;
+  box-shadow: none;
+}
+
+/* ---------- 侧栏：232px 实底抽屉，撑开时盖在内容上 ---------- */
+.nvmd-sidebar:hover,
+.nvmd-sidebar:has(:focus-visible) {
+  width: 232px;
+  padding: 12px 10px 10px;
+  border-radius: 0;
+  background: var(--side-bg);
+  box-shadow: var(--shadow-float);
+  border-right-color: var(--line);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nvmd-brand-row {
+  height: 44px;
+}
+
+.nvmd-sidebar:hover .nvmd-brand-row,
+.nvmd-sidebar:has(:focus-visible) .nvmd-brand-row {
+  padding: 0 8px;
+  border-bottom-color: transparent;
+  gap: 9px;
+}
+
+.nvmd-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--nv-accent);
+  color: var(--nv-accent-contrast);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.nvmd-brand-mark svg {
+  display: none;
+}
+
+.nvmd-brand-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nvmd-brand-text span {
+  font-size: 10.5px;
+}
+
+.nvmd-nav-label {
+  margin: 12px 0 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+}
+
+.nvmd-nav-item {
+  height: 32px;
+  padding: 0 8px;
+  gap: 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+
+.nvmd-nav-item svg {
+  width: 15px;
+  height: 15px;
+}
+
+.nvmd-nav-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-nav-item:hover svg {
+  transform: none;
+  color: var(--ink-2);
+}
+
+.nvmd-nav-item.active {
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  font-weight: 550;
+  box-shadow: none;
+}
+
+.nvmd-nav-item.active::before {
+  top: 8px;
+  bottom: 8px;
+  height: auto;
+  margin-top: 0;
+  width: 2px;
+}
+
+.nvmd-nav-item.active svg {
+  color: var(--nv-accent);
+}
+
+.nvmd-nav-count,
+.nvmd-nav-pill {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.nvmd-nav-pill {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 500;
+}
+
+.nvmd-nav-item.active .nvmd-nav-pill {
+  background: transparent;
+  color: var(--nv-accent);
+}
+
+.nvmd-update-card {
+  border-radius: 10px;
+  border-color: var(--line);
+  background: var(--nv-card);
+}
+
+.nvmd-update-card:hover {
+  border-color: var(--line-2);
+  background: var(--nv-card);
+}
+
+/* 通用等宽数字 */
+.nvmd-num,
+.nvmd-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 通用小节标题：翻译 / 系统概览 / 本地 AI */
+.nvmd-seclab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 18px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.nvmd-seclab .rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.nvmd-seclab .more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.nvmd-seclab .more:hover {
+  color: var(--ink);
+}
+
+.nvmd-seclab .more svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ============================================================
+   首页：1060px 不对称工作台
+   左：144px 等宽大钟 + 天气 / 右：搜索命令条 + 01 翻译
+   中下：02 系统仪表带 / 底：03 本地 AI 一行 / Dock
+   ============================================================ */
+.nvmd-desk-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 24px;
+  scrollbar-width: none;
+}
+
+.nvmd-desk-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-bench {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0;
+  width: 1060px;
+  max-width: 100%;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 28px 0 20px;
+}
+
+/* 收紧纵向留白：三组模块贴近排布，剩余高度留在桌台下沿（桌宠活动区） */
+.nvmd-desk-scroll > .nvmd-bench > .nvmd-sys {
+  margin-top: clamp(28px, 5vh, 56px);
+}
+
+.nvmd-desk-scroll > .nvmd-bench > .nvmd-airow {
+  margin-top: clamp(28px, 5vh, 56px);
+}
+
+.nvmd-bench-hero {
+  display: grid;
+  grid-template-columns: 480px minmax(0, 1fr);
+  gap: 56px;
+  align-items: stretch;
+}
+
+.nvmd-hero-l,
+.nvmd-hero-r {
+  min-width: 0;
+}
+
+.nvmd-hero-r {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- 左：大钟直接落在台面上 ---- */
+.nvmd-bookmarks-page .nvmd-start-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock:hover,
+.nvmd-bookmarks-page .nvmd-start-clock[data-popup-open] {
+  background: transparent;
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-date {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-date .nvmd-mono {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-date i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  opacity: 0.7;
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-time {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  margin-top: 6px;
+  padding: 0;
+  font-family: var(--font-mono);
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-time .hm {
+  font-size: clamp(88px, 10.4vw, 144px);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-bookmarks-page .nvmd-start-clock-time .ss {
+  margin-left: 12px;
+  font-size: clamp(28px, 3.2vw, 42px);
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 左：天气收进大钟下方一行 ---- */
+.nvmd-bookmarks-page .nvmd-start-wx {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  margin-top: 24px;
+  padding: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-big {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--nv-accent);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-temp {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  line-height: 1;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-temp strong {
+  font-family: var(--font-mono);
+  font-size: 54px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-temp em {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 12px;
+  padding-top: 12px;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-temp em b {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-place {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  margin-left: auto;
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-city svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-air {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-air i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--aqi, var(--ink-3));
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-air svg {
+  width: 11px;
+  height: 11px;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-days {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-day {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 18px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-day:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-day b {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-day .nvmd-ov-wicon {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-day em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-empty {
+  min-height: 88px;
+  padding: 0;
+}
+
+/* ---- 右：56px 搜索命令条 ---- */
+.nvmd-bookmarks-page .nvmd-cmd {
+  width: 100%;
+  padding-top: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search {
+  width: 100%;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search::before {
+  display: none;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input,
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input:hover,
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input:focus,
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input:focus-visible {
+  height: 56px;
+  padding: 0 102px 0 92px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel-3);
+  box-shadow: 0 20px 40px -34px rgba(0, 0, 0, 0.9);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+  transform: none;
+  outline: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input:focus,
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-search-input:focus-visible {
+  border-color: color-mix(in srgb, var(--nv-accent) 52%, transparent);
+  box-shadow: 0 0 0 3px var(--nv-accent-soft);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-engine {
+  top: 0;
+  left: 0;
+  height: 100%;
+  max-width: 90px;
+  padding: 0 16px 0 18px;
+  gap: 5px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 12px 0 0 12px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 400;
+  transform: none;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-engine:hover,
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-engine[data-popup-open] {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-engine svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-tools {
+  right: 9px;
+  gap: 5px;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-tool {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-tool:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-tool.is-active {
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-tools-sep {
+  height: 22px;
+  margin: 0 2px;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-go {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--nv-accent);
+  color: var(--nv-accent-contrast);
+  box-shadow: none;
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-start-go:hover {
+  transform: none;
+  filter: brightness(1.06);
+}
+
+.nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-history,
+html.dark .nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-history,
+html[data-theme='dark'] .nvmd-bookmarks-page .nvmd-cmd .nvmd-bookmark-history {
+  border: 1px solid var(--float-line);
+  border-radius: 14px;
+  background: var(--float-bg);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+
+/* ---- 右：01 翻译（无卡片，两列） ---- */
+.nvmd-bookmarks-page .nvmd-tr {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 30px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen,
+html.dark .nvmd-bookmarks-page .nvmd-tr .nvmd-zhen,
+html[data-theme='dark'] .nvmd-bookmarks-page .nvmd-tr .nvmd-zhen {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+  gap: 28px;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 15px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-pane {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-source {
+  flex: none;
+  padding-right: 0;
+  border-right: 0;
+  background: transparent;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-bar {
+  min-height: 18px;
+  gap: 6px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-lang {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-input {
+  margin-top: 7px;
+  font-size: 16.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-input::placeholder {
+  font-size: 16.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+  letter-spacing: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-result-bar {
+  gap: 8px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-source-tag {
+  font-size: 11.5px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-body {
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-empty {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-chips {
+  gap: 5px;
+  margin-top: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-hint {
+  font-size: 11px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-chip {
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-3);
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-chip:hover {
+  border-color: var(--accent-line, var(--line-2));
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-word {
+  font-size: 16.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.nvmd-bookmarks-page .nvmd-tr .nvmd-zhen-def.is-zh {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* ---- 02 系统：仪表带 ---- */
+.nvmd-sys {
+  margin-top: 0;
+}
+
+.nvmd-sys-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.nvmd-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.nvmd-dot.is-ok {
+  background: var(--ok);
+}
+
+.nvmd-dot.is-warn {
+  background: var(--nv-accent);
+}
+
+.nvmd-gauges {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-top: 16px;
+}
+
+.nvmd-g {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 18px;
+  border-left: 1px solid var(--line);
+}
+
+.nvmd-g:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.nvmd-g:last-child {
+  padding-right: 0;
+}
+
+.nvmd-g-k {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.nvmd-g-v {
+  font-family: var(--font-mono);
+  font-size: 27px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nvmd-g-v small {
+  font-size: 11.5px;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.nvmd-g--net {
+  flex: 1.3;
+}
+
+.nvmd-g--net .nvmd-g-v {
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.nvmd-g-gap {
+  display: inline-block;
+  width: 12px;
+}
+
+.nvmd-ticks {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 11px;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line-2) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.nvmd-ticks i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--p, 0%);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--nv-accent) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+/* ---- 03 本地 AI：一行状态 ---- */
+.nvmd-airow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.nvmd-airow-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+
+.nvmd-airow-main .idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--nv-accent);
+}
+
+.nvmd-airow-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.nvmd-airow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.nvmd-airow-note {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nvmd-airow-error {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--danger);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nvmd-airow-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.nvmd-airow-panel {
+  height: min(460px, 48vh);
+  min-height: 260px;
+  margin-top: 12px;
+}
+
+/* 通用按钮 */
+.nvmd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.nvmd-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.nvmd-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.nvmd-btn-soft {
+  border-color: var(--accent-line, var(--line-2));
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+
+.nvmd-btn-soft:hover:not(:disabled) {
+  border-color: var(--nv-accent);
+}
+
+.nvmd-btn-ghost {
+  border-color: var(--line-2);
+  color: var(--ink-2);
+}
+
+.nvmd-btn-ghost:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-btn-primary {
+  background: var(--nv-accent);
+  color: var(--nv-accent-contrast);
+}
+
+.nvmd-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.nvmd-btn-danger {
+  color: var(--danger);
+}
+
+/* ---- 底部 Dock：与内容列同宽，上沿细刻度尺 ---- */
+.nvmd-bookmarks-dock {
+  position: relative;
+  height: 48px;
+  flex: none;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+
+.nvmd-bookmarks-dock::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: min(1060px, calc(100% - 48px));
+  height: 5px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line-2) 0 1px,
+    transparent 1px 14px
+  );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.nvmd-dock-row {
+  width: 1060px;
+  max-width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0;
+  gap: 26px;
+}
+
+.nvmd-fav-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nvmd-fav-trigger-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--nv-accent);
+}
+
+.nvmd-fav-trigger-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.nvmd-fav-trigger-text strong {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.nvmd-fav-trigger-text small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.nvmd-marks {
+  padding: 0;
+}
+
+.nvmd-marks > div {
+  margin: 0;
+  gap: 0;
+}
+
+.nvmd-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  flex: none;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.nvmd-mark:first-child {
+  padding-left: 0;
+  color: var(--ink);
+}
+
+.nvmd-mark + .nvmd-mark::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 10px;
+  margin-top: -5px;
+  background: var(--line-2);
+}
+
+.nvmd-mark:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+.nvmd-mark-glyph {
+  display: none !important;
+}
+
+.nvmd-mark-name {
+  display: block;
+  overflow: hidden;
+  max-width: 168px;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+}
+
+/* ---- 响应：窗口变窄时单列堆叠 ---- */
+@media (max-width: 1180px) {
+  .nvmd-bench-hero {
+    grid-template-columns: 420px minmax(0, 1fr);
+    gap: 36px;
+  }
+}
+
+@media (max-width: 980px) {
+  .nvmd-bench-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .nvmd-gauges {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 16px 0;
+  }
+}
+
+/* ============================================================
+   设置类页面（设置 / 翻译 / 主题 / 提示 / 配置 / MCP / 收藏夹配置 / 菜单）
+   1040px 内容列：面包屑 + 标题 + 下划线标签；卡片实底 + 编号小节
+   ============================================================ */
+.nvmd-page:has(.nvmd-page-shell) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.nvmd-page-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 12px max(40px, calc((100% - 1040px) / 2)) 0;
+}
+
+.nvmd-page-head {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nvmd-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.nvmd-crumb i {
+  font-style: normal;
+  color: var(--nv-accent);
+}
+
+.nvmd-page-head h1 {
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.nvmd-page-head p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.nvmd-page-head-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.nvmd-tabs2 {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nvmd-tabs2::-webkit-scrollbar {
+  display: none;
+}
+
+.nvmd-tab2 {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.16s ease;
+}
+
+.nvmd-tab2:hover {
+  color: var(--ink);
+}
+
+.nvmd-tab2.on {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.nvmd-tab2.on::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--nv-accent);
+}
+
+/* 滚动区：与内容列同宽，小节编号计数器挂这一层 */
+.nvmd-page-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  counter-reset: sec;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.nvmd-page-scroll > * {
+  margin-block: 0;
+}
+
+.nvmd-page-scroll form {
+  margin: 0;
+}
+
+.nvmd-page-scroll fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nvmd-page-scroll section.rounded-xl,
+.nvmd-page-scroll .nvmd-card {
+  position: relative;
+  margin: 0;
+  padding: 12px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--nv-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* 卡片内部的 Tailwind space-y 统一换成 8px 节奏 */
+.nvmd-page-scroll .space-y-5,
+.nvmd-page-scroll .space-y-4,
+.nvmd-page-scroll .space-y-3,
+.nvmd-page-scroll [data-slot='field-group'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nvmd-page-scroll .space-y-5 > *,
+.nvmd-page-scroll .space-y-4 > *,
+.nvmd-page-scroll .space-y-3 > * {
+  margin-block: 0;
+}
+
+/* 编号小节标题：01 / 02 … */
+.nvmd-gh,
+.nvmd-page-scroll section > h3,
+.nvmd-page-scroll section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.nvmd-gh::before,
+.nvmd-page-scroll section > h3::before,
+.nvmd-page-scroll section h3::before {
+  counter-increment: sec;
+  content: counter(sec, decimal-leading-zero);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--nv-accent);
+}
+
+.nvmd-gh > svg,
+.nvmd-page-scroll section h3 > svg {
+  display: none;
+}
+
+.nvmd-gh h3 {
+  margin: 0;
+  font: inherit;
+}
+
+.nvmd-gh h3::before {
+  content: none;
+}
+
+.nvmd-gh .cur {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.nvmd-gh .cur b {
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.nvmd-chip-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card-hover);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.nvmd-gdesc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.nvmd-hint {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* 内嵌信息块 */
+.nvmd-kv {
+  margin-top: 9px;
+  padding: 9px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-hover);
+}
+
+.nvmd-kv > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+
+.nvmd-kv-row {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.nvmd-kv-row > span {
+  flex: none;
+  width: 64px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.nvmd-kv-row > em {
+  min-width: 0;
+  font-style: normal;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.nvmd-kv-row > em.is-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+.nvmd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* 设置页底部操作条 */
+.nvmd-page-foot {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  margin: 0 calc(-1 * max(40px, calc((100% - 1040px) / 2)));
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-page-foot-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(1040px, calc(100% - 80px));
+  height: 56px;
+  margin: 0 auto;
+}
+
+.nvmd-page-foot .sp {
+  flex: 1;
+}
+
+.nvmd-btn.is-danger {
+  color: var(--danger);
+}
+
+.nvmd-btn.is-danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+/* 设置表单里的基础控件统一成 V2 尺寸 */
+.nvmd-page-scroll [data-slot='field'] {
+  gap: 5px;
+  margin-top: 0;
+}
+
+.nvmd-page-scroll [data-slot='field-label'] {
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+
+.nvmd-page-scroll [data-slot='field-description'] {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.nvmd-page-scroll
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not(
+    [type='file']
+  ),
+.nvmd-page-scroll textarea {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-hover);
+  box-shadow: none;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.nvmd-page-scroll
+  input:not([type='checkbox']):not([type='radio']):not(
+    [type='range']
+  ):focus-visible,
+.nvmd-page-scroll textarea:focus-visible {
+  border-color: var(--nv-accent);
+  box-shadow: 0 0 0 3px var(--nv-accent-soft);
+  outline: none;
+}
+
+.nvmd-page-scroll input::placeholder,
+.nvmd-page-scroll textarea::placeholder {
+  color: var(--ink-3);
+  opacity: 0.8;
+}
+
+/* 开关：34×20 细轨 + 14px 圆点 */
+.nvmd-page-scroll [data-slot='switch'] {
+  width: 34px;
+  height: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-3);
+  box-shadow: none;
+}
+
+.nvmd-page-scroll [data-slot='switch'][data-checked] {
+  border-color: var(--nv-accent);
+  background: var(--nv-accent);
+}
+
+.nvmd-page-scroll [data-slot='switch-thumb'] {
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  background: var(--ink-3);
+  box-shadow: none;
+}
+
+.nvmd-page-scroll
+  [data-slot='switch'][data-checked]
+  [data-slot='switch-thumb'] {
+  translate: 14px 0;
+  background: var(--nv-accent-contrast);
+}
+
+/* 单选卡：细边 + 暖橙选中态 */
+.nvmd-page-scroll [data-slot='radio-group'] {
+  gap: 8px;
+}
+
+.nvmd-page-scroll [data-slot='radio-group'] > [data-slot='field-label'] {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-hover);
+}
+
+.nvmd-page-scroll
+  [data-slot='radio-group']
+  > [data-slot='field-label']:has([data-checked]) {
+  border-color: var(--accent-line, var(--line-2));
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+
+.nvmd-page-scroll [data-slot='radio-group'] [data-slot='field'] {
+  padding: 0 4px;
+}
+
+/* 设置表单里的按钮（"下载扩展安装包"、"打开环境变量" 等）走 V2 按钮 */
+.nvmd-page-scroll [data-slot='button'] {
+  border-radius: 9px;
+}
+
+/* 小图标按钮（重置快捷键、选择目录、重置主题） */
+.nvmd-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.nvmd-iconbtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-iconbtn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 代码片段（MCP / 提示页） */
+.nvmd-page-scroll pre {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-hover);
+  color: var(--ink-2);
+}
+
+@media (max-width: 1180px) {
+  .nvmd-page-shell {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+
+  .nvmd-page-foot {
+    margin-left: -28px;
+    margin-right: -28px;
+  }
+
+  .nvmd-page-foot-in {
+    width: calc(100% - 56px);
+  }
+}
+
+/* ---- 主题页：外观分段 / 窗口 / 配色 / 圆角 / 滑块 ---- */
+.nvmd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nvmd-field-label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.nvmd-trow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.nvmd-trow + .nvmd-trow {
+  margin-top: 8px;
+}
+
+.nvmd-trow-lab {
+  flex: none;
+  width: 58px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.nvmd-seg {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nvmd-seg-item {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-hover);
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.nvmd-seg-item:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.nvmd-seg-item.on {
+  border-color: var(--accent-line, var(--line-2));
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  font-weight: 550;
+}
+
+.nvmd-seg-item svg {
+  width: 14px;
+  height: 14px;
+}
+
+.nvmd-tone-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.nvmd-win-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.nvmd-pal {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 7px 0;
+  margin-top: 2px;
+}
+
+.nvmd-swi {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nvmd-sw2 {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: transform 0.14s ease;
+}
+
+html[data-theme='light'] .nvmd-sw2,
+html.light .nvmd-sw2 {
+  box-shadow: inset 0 0 0 1px rgba(20, 15, 10, 0.1);
+}
+
+.nvmd-swi:hover .nvmd-sw2 {
+  transform: scale(1.1);
+}
+
+.nvmd-swi.on .nvmd-sw2 {
+  box-shadow:
+    0 0 0 2px var(--nv-card),
+    0 0 0 4px var(--nv-accent);
+}
+
+.nvmd-swi::after {
+  content: attr(data-name);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 3px);
+  z-index: 9;
+  width: max-content;
+  max-width: 160px;
+  margin: 0 auto;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--panel-2);
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.nvmd-swi:hover::after {
+  opacity: 1;
+}
+
+.nvmd-radii {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.nvmd-rad {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-hover);
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.nvmd-rad i {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: var(--r);
+}
+
+.nvmd-rad:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.nvmd-rad.on {
+  border-color: var(--accent-line, var(--line-2));
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  font-weight: 550;
+}
+
+.nvmd-rad.on i {
+  border-color: var(--nv-accent);
+}
+
+.nvmd-srow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 0;
+}
+
+.nvmd-srow + .nvmd-srow {
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-srow-lab {
+  flex: none;
+  width: 104px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.nvmd-track {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  min-width: 0;
+}
+
+.nvmd-track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line-2) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.nvmd-track i {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: var(--p);
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--nv-accent) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.nvmd-track b {
+  position: absolute;
+  left: var(--p);
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid var(--nv-card);
+  border-radius: 50%;
+  background: var(--nv-accent);
+  box-shadow: 0 0 0 1px var(--accent-line, var(--line-2));
+}
+
+.nvmd-srow-val {
+  flex: none;
+  width: 36px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-range {
+  position: absolute;
+  left: 118px;
+  right: 50px;
+  top: 0;
+  width: auto;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.nvmd-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.nvmd-row:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.nvmd-row:last-child {
+  padding-bottom: 0;
+}
+
+.nvmd-row.is-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.nvmd-row-b {
+  flex: 1;
+  min-width: 0;
+}
+
+.nvmd-row-b b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.nvmd-row-b span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* ---- 翻译页补充：加载态 / 划词替换 ---- */
+.nvmd-inline-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.nvmd-row.nvmd-replace-first {
+  margin-top: 8px;
+}
+
+.nvmd-row.is-dim {
+  opacity: 0.55;
+}
+
+.nvmd-seg-wrap {
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+}
+
+.nvmd-seg-wrap .nvmd-seg-item {
+  flex: none;
+  min-width: 44px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.nvmd-sep-custom {
+  width: 132px !important;
+  height: 28px !important;
+  flex: none;
+  font-size: 12px !important;
+}
+
+.nvmd-row-label {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.nvmd-preview-code {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card-hover);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.nvmd-hint.nvmd-inline-hint {
+  margin: 0;
+}
+
+/* .nvmd-gh 包着的 h3 不再重复计数（编号挂在 .nvmd-gh 上） */
+.nvmd-page-scroll .nvmd-gh h3::before {
+  content: none;
+  counter-increment: none;
+}
+
+.nvmd-page-scroll .nvmd-gh h3 {
+  display: block;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+/* 原生按钮（设置底栏/翻译页卡片操作）默认文字色与悬停 */
+.nvmd-btn {
+  color: var(--ink-2);
+}
+
+.nvmd-btn:not(.nvmd-btn-soft):not(.nvmd-btn-primary):not(.is-danger):hover:not(
+    :disabled
+  ) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.nvmd-btn-soft {
+  color: var(--nv-accent);
+}
+
+.nvmd-btn-primary {
+  color: var(--nv-accent-contrast);
+}
+
+.nvmd-btn.is-danger {
+  color: var(--danger);
+}
+
+/* 单选卡里 Tailwind 的 border-0! / py-3! 带 important，需要同级压过 */
+.nvmd-page-scroll [data-slot='radio-group'] > [data-slot='field-label'] {
+  padding: 0 11px;
+  border: 1px solid var(--line) !important;
+  border-radius: 9px;
+  background: var(--card-hover);
+}
+
+.nvmd-page-scroll
+  [data-slot='radio-group']
+  > [data-slot='field-label']:has([data-checked]) {
+  border-color: var(--accent-line, var(--line-2)) !important;
+  background: var(--nv-accent-soft) !important;
+  color: var(--nv-accent);
+}
+
+.nvmd-page-scroll [data-slot='radio-group'] [data-slot='field'] {
+  padding: 0 4px !important;
+  min-height: 32px;
+}
+
+/* ============================================================
+   首页进场：页面加载完立即错峰入场（无等待、无全屏遮罩）
+   各模块自己淡入 + 轻位移，320ms 内全部启动
+   ============================================================ */
+.nvmd-home.is-ready .nvmd-app {
+  animation: none;
+}
+
+.nvmd-home.is-ready::after {
+  content: none;
+}
+
+.nvmd-home.is-ready .nvmd-sidebar {
+  animation: nvmd-enter-slide 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nvmd-home.is-ready .nvmd-launcher {
+  animation: nvmd-enter-drop 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nvmd-home.is-ready .nvmd-start-clock {
+  animation: nvmd-enter-rise 0.58s cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.nvmd-home.is-ready .nvmd-start-wx {
+  animation: nvmd-enter-rise 0.58s cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.nvmd-home.is-ready .nvmd-cmd {
+  animation: nvmd-enter-drop 0.56s cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.nvmd-home.is-ready .nvmd-tr {
+  animation: nvmd-enter-rise 0.56s cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.nvmd-home.is-ready .nvmd-sys {
+  animation: nvmd-enter-rise 0.56s cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+
+.nvmd-home.is-ready .nvmd-airow {
+  animation: nvmd-enter-rise 0.56s cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.nvmd-home.is-ready .nvmd-bookmarks-dock {
+  animation: nvmd-enter-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) 320ms both;
+}
+
+@keyframes nvmd-enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nvmd-enter-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nvmd-enter-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 终端胶囊：V2 软按钮（强调色浅底 + 发丝边） ---------- */
+.nvmd-terminal-fab {
+  height: 30px;
+  gap: 5px;
+  padding: 0 11px 0 5px;
+  border: 1px solid var(--accent-line, var(--line-2));
+  border-radius: 8px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0;
+  box-shadow: none;
+}
+
+.nvmd-terminal-fab::before {
+  content: none;
+}
+
+.nvmd-terminal-fab:hover {
+  border-color: color-mix(in oklab, var(--nv-accent) 58%, transparent);
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  box-shadow: 0 10px 22px -16px rgba(0, 0, 0, 0.55);
+}
+
+.nvmd-terminal-fab-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nv-accent);
+  box-shadow: none;
+}
+
+.nvmd-terminal-fab-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nvmd-terminal-fab-count {
+  border-color: var(--panel-3);
+  background: var(--nv-accent);
+  color: var(--nv-accent-contrast);
+}
+
+/* ---------- 首页：天气详情行（体感 / 风向风速 / 湿度） ---------- */
+.nvmd-bookmarks-page .nvmd-start-wx-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-start-wx-meta svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---------- 首页：翻译下方黄历标签（与左侧日历底部栏一致） ---------- */
+.nvmd-bookmarks-page .nvmd-almanac {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 11px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--nv-card);
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-lunar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-lunar strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-lunar span {
+  color: var(--ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 9px;
+  border: 1px solid var(--accent-line, var(--line-2));
+  border-radius: 7px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-count svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-count span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-tag {
+  display: inline-grid;
+  place-items: center;
+  height: 17px;
+  flex: none;
+  margin-top: 1px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-tag.is-yi {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-tag.is-ji {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: var(--danger);
+}
+
+.nvmd-bookmarks-page .nvmd-almanac-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

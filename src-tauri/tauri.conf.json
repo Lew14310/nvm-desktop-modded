@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "NVM Desktop",
-  "version": "4.1.6",
+  "version": "4.1.7",
   "identifier": "io.github.1111mp.nvm-desktop",
   "build": {
     "beforeDevCommand": "pnpm ui:dev",
@@ -39,8 +39,7 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
-      "icons/icon.ico",
-      "icons/IconAssets.car"
+      "icons/icon.ico"
     ],
     "resources": [
       "resources",

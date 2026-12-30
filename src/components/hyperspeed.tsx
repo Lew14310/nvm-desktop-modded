@@ -538,8 +538,8 @@ const Hyperspeed = ({
     const container = containerRef.current;
     if (!container) return undefined;
 
-    const reduce =
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // 不做 prefers-reduced-motion 降级：Windows 关闭动画效果时 WebView 也报 reduce，
+    // 跟着它走流光会慢成静止；首页开场要求流光全程正常速度
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -999,8 +999,7 @@ const Hyperspeed = ({
       state.boost +=
         (wanted - state.boost) *
         (1 - Math.exp(-dt / (wanted > state.boost ? 0.28 : 0.85)));
-      const pace =
-        s.speed * (reduce ? 0.3 : 1) * (1 + (s.boost - 1) * state.boost);
+      const pace = s.speed * (1 + (s.boost - 1) * state.boost);
       shared.uTime.value += dt * pace;
       shared.uStretch.value = state.boost * 1.1;
       shared.uCurvature.value = s.curvature;
@@ -1057,9 +1056,7 @@ const Hyperspeed = ({
       roadUniforms.uOpacity.value = s.roadOpacity;
       roadMaterial.depthWrite = s.roadOpacity > 0.5;
 
-      const fovTarget = reduce
-        ? s.fov
-        : s.fov + (s.boostFov - s.fov) * state.boost;
+      const fovTarget = s.fov + (s.boostFov - s.fov) * state.boost;
       state.fovVelocity +=
         ((fovTarget - state.fov) * 90 - state.fovVelocity * 13) * dt;
       state.fov += state.fovVelocity * dt;

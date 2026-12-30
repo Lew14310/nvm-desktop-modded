@@ -28,18 +28,12 @@ import {
   Check,
   Download,
   FileCode2,
-  FileText,
-  Folder,
   Globe2,
-  HardDrive,
-  Home,
   InfoIcon,
   LoaderCircle,
-  Network,
   Power,
   RotateCcw,
   SettingsIcon,
-  SlidersHorizontal,
   SquarePenIcon,
   Variable,
   X,
@@ -581,19 +575,13 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
       },
     ];
   return (
-    <div className='flex h-full min-h-0 flex-col gap-2.5'>
+    <div className='nvmd-page-shell'>
       <SettingTabs />
-      <div
-        ref={drawerContent}
-        className='scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2'
-      >
+      <div ref={drawerContent} className='nvmd-page-scroll scrollbar-hidden'>
         <form id='form-setting' onSubmit={form.handleSubmit(onSubmit)}>
           <fieldset disabled={loading} className='space-y-5'>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <FileText className='size-3.5 text-muted-foreground' />
-                {t('Settings-Comment')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Comment')}</h3>
               <FieldGroup className='gap-4'>
                 <Field>
                   <FieldLabel
@@ -681,10 +669,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </FieldDescription>
             </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <SquarePenIcon className='size-3.5 text-muted-foreground' />
-                {t('Settings-Window')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Window')}</h3>
               <FieldGroup className='gap-4'>
                 <Controller
                   name='enable_autostart'
@@ -845,10 +830,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
             </section>
             {previewUrl && (
               <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-                <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                  <Home className='size-3.5 text-muted-foreground' />
-                  {t('Settings-Browser-Home')}
-                </h3>
+                <h3 className='nvmd-gh'>{t('Settings-Browser-Home')}</h3>
                 <Field>
                   <FieldLabel className='text-xs font-medium'>
                     {t('Settings-Browser-Url')}
@@ -934,10 +916,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </section>
             )}
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <Folder className='size-3.5 text-muted-foreground' />
-                {t('Settings-Projects')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Projects')}</h3>
               <FieldGroup className='gap-4'>
                 <Controller
                   name='coder'
@@ -1100,10 +1079,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </FieldGroup>
             </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <HardDrive className='size-3.5 text-muted-foreground' />
-                {t('Settings-Storage')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Storage')}</h3>
 
               {/* Data root — managed by dedicated commands, not the form */}
               <Field>
@@ -1291,10 +1267,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </FieldGroup>
             </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <Network className='size-3.5 text-muted-foreground' />
-                {t('Settings-Network')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Network')}</h3>
               {installBusy && (
                 <p role='status' className='text-xs text-muted-foreground'>
                   {t('Batch-Settings-Locked')}
@@ -1433,10 +1406,7 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
               </FieldGroup>
             </section>
             <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-              <h3 className='flex items-center gap-2 text-xs font-semibold'>
-                <SlidersHorizontal className='size-3.5 text-muted-foreground' />
-                {t('Settings-Advanced')}
-              </h3>
+              <h3 className='nvmd-gh'>{t('Settings-Advanced')}</h3>
               <FieldGroup className='gap-4'>
                 <Controller
                   name='embed_server_port'
@@ -1499,29 +1469,25 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
             </section>
           </fieldset>
         </form>
-        <div className='mt-5'>
+        <div className='pt-2'>
           <UpdatePanel />
         </div>
       </div>
-      <footer className='mt-auto flex shrink-0 flex-row items-center justify-between gap-2 border-t border-border/50 pt-3 pb-2'>
-        <div className='flex items-center gap-1'>
-          <Button
+      <footer className='nvmd-page-foot'>
+        <div className='nvmd-page-foot-in'>
+          <button
             type='button'
-            variant='ghost'
-            size='sm'
-            className='gap-1.5 px-2 text-xs'
+            className='nvmd-btn'
             title={t('Restart-App')}
             aria-label={t('Restart-App')}
             onClick={() => void relaunch()}
           >
             <RotateCcw className='size-3.5' />
             {t('Restart-App')}
-          </Button>
-          <Button
+          </button>
+          <button
             type='button'
-            variant='ghost'
-            size='sm'
-            className='gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+            className='nvmd-btn is-danger'
             title={t('Quit-App-Now')}
             aria-label={t('Quit-App-Now')}
             onClick={() => {
@@ -1530,19 +1496,21 @@ function SettingBody({ onSaved }: { onSaved?: () => void }) {
           >
             <Power className='size-3.5' />
             {t('Quit-App-Now')}
-          </Button>
-        </div>
-        <div className='flex items-center gap-2'>
-          {/* page mode has no close button */}
-          <Button
+          </button>
+          <span className='sp' />
+          <button
             disabled={loading}
             type='submit'
             form='form-setting'
-            className='min-w-28 border-0'
+            className='nvmd-btn nvmd-btn-primary'
           >
-            {loading ? <LoaderCircle className='animate-spin' /> : <Check />}
+            {loading ? (
+              <LoaderCircle className='size-3.5 animate-spin' />
+            ) : (
+              <Check className='size-3.5' />
+            )}
             {t('Settings-Save')}
-          </Button>
+          </button>
         </div>
       </footer>
     </div>

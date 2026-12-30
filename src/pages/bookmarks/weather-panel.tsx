@@ -37,6 +37,23 @@ const AQI_KEYS = [
   'Overview-Aqi-Severe',
 ];
 
+/** 8 方位风向，按顺时针每 45° 一档；0° 为北风 */
+const WIND_DIR_KEYS = [
+  'Wind-Dir-N',
+  'Wind-Dir-NE',
+  'Wind-Dir-E',
+  'Wind-Dir-SE',
+  'Wind-Dir-S',
+  'Wind-Dir-SW',
+  'Wind-Dir-W',
+  'Wind-Dir-NW',
+];
+
+function windDirKey(deg: number) {
+  const norm = ((deg % 360) + 360) % 360;
+  return WIND_DIR_KEYS[Math.round(norm / 45) % 8];
+}
+
 type WeatherTone = 'sun' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
 
 function loadCity() {
@@ -498,6 +515,121 @@ export function DockWeather({ state }: { state: WeatherState }) {
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** 起始页天气卡片：当前天气 + 今日温度区间 + 今明后三日预报 */
+export function StartWeatherCard({ state }: { state: WeatherState }) {
+  const { t, i18n } = useTranslation();
+  const { weather, weatherFailed, weatherError } = state;
+  const current = weather?.current;
+  const lang = (i18n.language || 'zh_CN').replace('_', '-');
+  const dayLabel = (date: string, index: number) => {
+    if (index === 0) return t('Overview-Today');
+    if (index === 1) return t('Overview-Tomorrow');
+    const [year, month, day] = date.split('-').map(Number);
+    if (!year || !month || !day) return date;
+    try {
+      return new Date(year, month - 1, day).toLocaleDateString(lang, {
+        weekday: 'short',
+      });
+    } catch {
+      return date;
+    }
+  };
+
+  const today = weather?.daily[0];
+  const precip = today?.precip ?? null;
+  const aqi = weather?.air?.aqi ?? null;
+  const level = aqi === null ? null : aqiLevel(aqi);
+  const region = weather ? weather.province.trim() || weather.city : '';
+  const windDir =
+    typeof current?.wind_dir === 'number' && current.wind > 0.5
+      ? t(windDirKey(current.wind_dir))
+      : null;
+
+  return (
+    <section className='nvmd-start-wx' aria-label={t('Overview-Weather')}>
+      {weather && current ? (
+        <>
+          <div className='nvmd-start-wx-now'>
+            <WeatherGlyph
+              code={current.code}
+              isDay={current.is_day}
+              className='nvmd-start-wx-big'
+            />
+            <span className='nvmd-start-wx-temp'>
+              <strong>{Math.round(current.temp)}°</strong>
+              <em>
+                {t(weatherKey(current.code))}
+                <b>
+                  {today
+                    ? `${Math.round(today.min)}° ~ ${Math.round(today.max)}°`
+                    : '—'}
+                </b>
+              </em>
+            </span>
+            <span className='nvmd-start-wx-place'>
+              <span className='nvmd-start-wx-city' title={weather.city}>
+                <MapPin aria-hidden='true' />
+                <span>{region}</span>
+              </span>
+              {level !== null && aqi !== null ? (
+                <span
+                  className={cn('nvmd-start-wx-air', `nvmd-ov-aqi--${level}`)}
+                >
+                  <i aria-hidden='true' />
+                  <span className='nvmd-mono'>{Math.round(aqi)}</span>
+                  {t(AQI_KEYS[level])}
+                </span>
+              ) : null}
+              {precip !== null && precip >= 10 ? (
+                <span
+                  className='nvmd-start-wx-air'
+                  title={t('Overview-Precip')}
+                >
+                  <Droplets aria-hidden='true' />
+                  <span className='nvmd-mono'>{Math.round(precip)}%</span>
+                </span>
+              ) : null}
+            </span>
+          </div>
+          {current ? (
+            <div className='nvmd-start-wx-meta'>
+              <span>
+                <Thermometer aria-hidden='true' />
+                {t('Overview-Feels')} {Math.round(current.feels)}°
+              </span>
+              <span>
+                <Wind aria-hidden='true' />
+                {windDir ?? t('Overview-Wind')} {Math.round(current.wind)} km/h
+              </span>
+              <span>
+                <Droplets aria-hidden='true' />
+                {t('Overview-Humidity')} {Math.round(current.humidity)}%
+              </span>
+            </div>
+          ) : null}
+          <div className='nvmd-start-wx-days'>
+            {weather.daily.slice(0, 3).map((day, index) => (
+              <span key={day.date} className='nvmd-start-wx-day'>
+                <b>{dayLabel(day.date, index)}</b>
+                <WeatherGlyph code={day.code} />
+                <em className='nvmd-mono'>
+                  {Math.round(day.min)}° ~ {Math.round(day.max)}°
+                </em>
+              </span>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className='nvmd-start-wx-empty' title={weatherError || undefined}>
+          {weatherFailed
+            ? t('Overview-Weather-Failed')
+            : t('Overview-Weather-Loading')}
+        </div>
+      )}
+    </section>
   );
 }
 

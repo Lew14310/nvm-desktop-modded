@@ -1,5 +1,5 @@
-import { Check, Palette, RotateCcw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
@@ -131,10 +131,8 @@ function SizeInput({
   onCommit: (next: number) => void;
 }) {
   return (
-    <label className='min-w-0 space-y-1.5' htmlFor={id}>
-      <span className='block text-[0.6875rem] text-muted-foreground'>
-        {label}
-      </span>
+    <label className='nvmd-field min-w-0' htmlFor={id}>
+      <span className='nvmd-field-label'>{label}</span>
       <Input
         key={value}
         id={id}
@@ -143,7 +141,7 @@ function SizeInput({
         max={max}
         step={1}
         defaultValue={value}
-        className='h-8 bg-surface-40 text-xs'
+        className='nvmd-inp'
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
@@ -201,12 +199,10 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
     }
   };
 
-  const selectionClassName =
-    'outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover';
   const resetButton = (
-    <Button
-      variant='ghost'
-      size='icon-xs'
+    <button
+      type='button'
+      className='nvmd-iconbtn'
       title={t('Theme-Reset')}
       aria-label={t('Theme-Reset')}
       onClick={() => {
@@ -217,33 +213,58 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
         toast.success(t('Theme-Reset-Done'));
       }}
     >
-      <RotateCcw className='size-3.5' />
-    </Button>
+      <RotateCcw />
+    </button>
   );
-  return (
-    <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
-      {tabs ? (
-        <div className='flex shrink-0 items-center gap-2'>
-          <div className='min-w-0 flex-1'>{tabs}</div>
-          <div className='ml-auto shrink-0'>{resetButton}</div>
-        </div>
-      ) : (
-        <PageHeader
-          icon={Palette}
-          title={t('Theme')}
-          description={t('Theme-Tip')}
-          actions={resetButton}
-        />
-      )}
-      <div
-        data-slot='panel-scroller'
-        className='scrollbar-hidden @container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-2'
+
+  const activePalette =
+    PALETTES.find(
+      (palette) => palette.id === (color.palette ?? DEFAULT_PALETTE_ID),
+    ) ?? PALETTES[0];
+
+  /** 滑块轨道：细刻度底 + 已选段 + 圆点 */
+  const slider = (
+    value: number,
+    min: number,
+    max: number,
+    label: string,
+    onChange: (next: number) => void,
+    display: string,
+  ) => (
+    <div className='nvmd-srow'>
+      <span className='nvmd-srow-lab'>{label}</span>
+      <span
+        className='nvmd-track'
+        style={
+          { '--p': `${((value - min) / (max - min)) * 100}%` } as CSSProperties
+        }
       >
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>
-            {t('Settings-Appearance')}
-          </legend>
-          <div className='grid grid-cols-3 gap-1.5'>
+        <i />
+        <b />
+      </span>
+      <span className='nvmd-srow-val'>{display}</span>
+      <input
+        type='range'
+        min={min}
+        max={max}
+        value={value}
+        aria-label={label}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className='nvmd-range'
+      />
+    </div>
+  );
+
+  const body = (
+    <div className='nvmd-page-scroll scrollbar-hidden'>
+      {/* 01 外观与行为 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Settings-Appearance')}</h3>
+        </div>
+        <div className='nvmd-trow'>
+          <span className='nvmd-trow-lab'>{t('Language')}</span>
+          <div className='nvmd-seg'>
             {LANGUAGE_OPTIONS.map(({ value, label }) => {
               const isActive = settings.locale === value;
               return (
@@ -252,24 +273,26 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
                   type='button'
                   aria-pressed={isActive}
                   onClick={() => applySetting({ locale: value })}
-                  className={cn(
-                    selectionClassName,
-                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
-                    isActive &&
-                      'border-primary/50 bg-primary/10 font-medium text-primary',
-                  )}
+                  className={cn('nvmd-seg-item', isActive && 'on')}
                 >
                   {label}
                 </button>
               );
             })}
           </div>
-          <div className='grid grid-cols-3 gap-1.5'>
+        </div>
+        <div className='nvmd-trow'>
+          <span className='nvmd-trow-lab'>{t('Appearance')}</span>
+          <div className='nvmd-seg'>
             {[
-              { value: Themes.System, label: t('System-Default') },
-              { value: Themes.Light, label: t('Light') },
-              { value: Themes.Dark, label: t('Dark') },
-            ].map(({ value, label }) => {
+              {
+                value: Themes.System,
+                label: t('System-Default'),
+                Icon: Monitor,
+              },
+              { value: Themes.Light, label: t('Light'), Icon: Sun },
+              { value: Themes.Dark, label: t('Dark'), Icon: Moon },
+            ].map(({ value, label, Icon }) => {
               const isActive = settings.theme === value;
               return (
                 <button
@@ -277,308 +300,276 @@ export function ThemeBody({ tabs }: { tabs?: ReactNode } = {}) {
                   type='button'
                   aria-pressed={isActive}
                   onClick={() => applySetting({ theme: value })}
-                  className={cn(
-                    selectionClassName,
-                    'h-8 cursor-pointer truncate rounded-lg border border-border/60 bg-surface-40 text-[0.6875rem] transition-colors hover:bg-surface-60',
-                    isActive &&
-                      'border-primary/50 bg-primary/10 font-medium text-primary',
-                  )}
+                  className={cn('nvmd-seg-item', isActive && 'on')}
                 >
+                  <Icon className='size-3.5' aria-hidden='true' />
                   {label}
                 </button>
               );
             })}
           </div>
-        </fieldset>
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>
-            {t('Settings-Window')}
-          </legend>
-          <div className='grid grid-cols-2 gap-1.5'>
-            <SizeInput
-              id='theme-window-width'
-              label={t('Window-Width')}
-              value={settings.window_width ?? 800}
-              min={400}
-              max={2000}
-              onCommit={(next) => void commitSize({ window_width: next })}
-            />
-            <SizeInput
-              id='theme-window-height'
-              label={t('Window-Height')}
-              value={settings.window_height ?? 600}
-              min={300}
-              max={1400}
-              onCommit={(next) => void commitSize({ window_height: next })}
-            />
-          </div>
-        </fieldset>
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>{t('Palette')}</legend>
-          <div className='grid grid-cols-5 gap-1.5 @min-[28rem]:grid-cols-8 @min-[46rem]:grid-cols-10'>
-            {PALETTES.map((palette) => {
-              const isActive =
-                (color.palette ?? DEFAULT_PALETTE_ID) === palette.id;
-              return (
-                <button
-                  key={palette.id}
-                  type='button'
-                  title={palette.name}
-                  aria-label={palette.name}
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    updateColor({
-                      palette: palette.id,
-                      theme: '',
-                    })
-                  }
-                  className={cn(
-                    selectionClassName,
-                    'group flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1.5 hover:bg-muted',
-                    isActive && 'bg-primary/8',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'grid size-7 place-items-center rounded-full text-white shadow-xs transition-transform group-hover:scale-110 motion-reduce:transition-none',
-                      isActive &&
-                        'ring-2 ring-foreground/60 ring-offset-2 ring-offset-background',
-                    )}
-                    style={{ backgroundColor: palette.color }}
-                  >
-                    {isActive && <Check className='size-3' strokeWidth={3} />}
-                  </span>
-                  <span
-                    className={cn(
-                      'w-full truncate text-center text-[0.5625rem] text-muted-foreground',
-                      isActive && 'font-medium text-foreground',
-                    )}
-                  >
-                    {palette.name}
-                  </span>
-                </button>
-              );
+        </div>
+      </section>
+
+      {/* 02 窗口 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Settings-Window')}</h3>
+        </div>
+        <div className='nvmd-win-grid'>
+          <SizeInput
+            id='theme-window-width'
+            label={t('Window-Width')}
+            value={settings.window_width ?? 800}
+            min={400}
+            max={2000}
+            onCommit={(next) => void commitSize({ window_width: next })}
+          />
+          <SizeInput
+            id='theme-window-height'
+            label={t('Window-Height')}
+            value={settings.window_height ?? 600}
+            min={300}
+            max={1400}
+            onCommit={(next) => void commitSize({ window_height: next })}
+          />
+        </div>
+      </section>
+
+      {/* 03 配色 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Palette')}</h3>
+          <span className='cur'>
+            {t('Palette-Current', {
+              name: `${activePalette.zh} ${activePalette.name}`,
+              count: PALETTES.length,
             })}
-          </div>
-        </fieldset>
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>{t('Radius')}</legend>
-          <div className='grid grid-cols-5 gap-1 rounded-xl bg-surface-60 p-1'>
-            {RADII.map(({ name, label, value }) => {
-              const isActive = (color.radius || 'default') === name;
-              return (
-                <button
-                  key={name}
-                  type='button'
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    updateColor({
-                      radius: name,
-                    })
-                  }
-                  className={cn(
-                    selectionClassName,
-                    'flex cursor-pointer flex-col items-center gap-2 rounded-lg px-1 py-2.5 text-muted-foreground hover:text-foreground',
-                    isActive && 'bg-background text-foreground shadow-xs',
-                  )}
-                >
-                  <span
-                    aria-hidden='true'
-                    className='size-5 bg-current/15'
-                    style={{
-                      borderRadius: value || '0.625rem',
-                    }}
-                  />
-                  <span className='text-[0.625rem]'>{t(label)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+          </span>
+          {resetButton}
+        </div>
+        <div className='nvmd-pal'>
+          {PALETTES.map((palette) => {
+            const isActive =
+              (color.palette ?? DEFAULT_PALETTE_ID) === palette.id;
+            return (
+              <button
+                key={palette.id}
+                type='button'
+                title={`${palette.zh} ${palette.name}`}
+                aria-label={`${palette.zh} ${palette.name}`}
+                aria-pressed={isActive}
+                data-name={`${palette.zh} ${palette.name}`}
+                onClick={() =>
+                  updateColor({
+                    palette: palette.id,
+                    theme: '',
+                  })
+                }
+                className={cn('nvmd-swi', isActive && 'on')}
+              >
+                <span
+                  className='nvmd-sw2'
+                  style={{ '--c': palette.color } as CSSProperties}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-        {/* 面板与卡片：透明度 / 模糊度 */}
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>
-            {t('Surface-Settings')}
-          </legend>
-          <div className='space-y-1.5 rounded-lg bg-surface-40 px-3 py-2.5'>
-            <label className='flex items-center justify-between text-xs'>
-              <span>{t('Surface-Panel')}</span>
-              <span className='tabular-nums text-muted-foreground'>
-                {surface.panelAlpha}%
-              </span>
-            </label>
-            <input
-              type='range'
-              min={0}
-              max={100}
-              value={surface.panelAlpha}
-              aria-label={t('Surface-Panel')}
-              onChange={(event) => {
-                setPanelAlpha(Number(event.target.value));
-                setSurface(surfaceState());
-              }}
-              className='w-full accent-[var(--primary)]'
-            />
-            <label className='flex items-center justify-between text-xs'>
-              <span>{t('Surface-Card')}</span>
-              <span className='tabular-nums text-muted-foreground'>
-                {surface.cardAlpha}%
-              </span>
-            </label>
-            <input
-              type='range'
-              min={0}
-              max={100}
-              value={surface.cardAlpha}
-              aria-label={t('Surface-Card')}
-              onChange={(event) => {
-                setCardAlpha(Number(event.target.value));
-                setSurface(surfaceState());
-              }}
-              className='w-full accent-[var(--primary)]'
-            />
-            <label className='flex items-center justify-between text-xs'>
-              <span>{t('Surface-Blur')}</span>
-              <span className='tabular-nums text-muted-foreground'>
-                {surface.blur}px
-              </span>
-            </label>
-            <input
-              type='range'
-              min={0}
-              max={60}
-              value={surface.blur}
-              aria-label={t('Surface-Blur')}
-              onChange={(event) => {
-                setBlur(Number(event.target.value));
-                setSurface(surfaceState());
-              }}
-              className='w-full accent-[var(--primary)]'
-            />
+      {/* 04 圆角 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Radius')}</h3>
+        </div>
+        <div className='nvmd-radii'>
+          {RADII.map(({ name, label, value }) => {
+            const isActive = (color.radius || 'default') === name;
+            return (
+              <button
+                key={name}
+                type='button'
+                aria-pressed={isActive}
+                onClick={() =>
+                  updateColor({
+                    radius: name,
+                  })
+                }
+                className={cn('nvmd-rad', isActive && 'on')}
+              >
+                <i style={{ '--r': value || '0.625rem' } as CSSProperties} />
+                {t(label)}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 05 面板与卡片 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Surface-Settings')}</h3>
+        </div>
+        {slider(
+          surface.panelAlpha,
+          0,
+          100,
+          t('Surface-Panel'),
+          (next) => {
+            setPanelAlpha(next);
+            setSurface(surfaceState());
+          },
+          `${surface.panelAlpha}%`,
+        )}
+        {slider(
+          surface.cardAlpha,
+          0,
+          100,
+          t('Surface-Card'),
+          (next) => {
+            setCardAlpha(next);
+            setSurface(surfaceState());
+          },
+          `${surface.cardAlpha}%`,
+        )}
+        {slider(
+          surface.blur,
+          0,
+          60,
+          t('Surface-Blur'),
+          (next) => {
+            setBlur(next);
+            setSurface(surfaceState());
+          },
+          `${surface.blur}px`,
+        )}
+      </section>
+
+      {/* 06 飘雪 */}
+      <section className='nvmd-card'>
+        <div className='nvmd-gh'>
+          <h3>{t('Snow')}</h3>
+        </div>
+        <div className='nvmd-row'>
+          <div className='nvmd-row-b'>
+            <b>{t('Snow-Enable')}</b>
           </div>
-        </fieldset>
-
-        {/* 飘雪：面板氛围特效 */}
-        <fieldset className='min-w-0 space-y-2'>
-          <legend className='text-xs font-medium'>{t('Snow')}</legend>
-          <label className='flex cursor-pointer items-center justify-between rounded-lg bg-surface-40 px-3 py-2 text-xs'>
-            <span>{t('Snow-Enable')}</span>
-            <Switch
-              checked={snow.enabled}
-              onCheckedChange={(value) => updateSnow({ enabled: value })}
-            />
-          </label>
-
-          {snow.enabled && (
-            <div className='space-y-2.5 rounded-lg bg-surface-40 px-3 py-2.5'>
-              {/* 样式：圆点 / 星形 / 雪花 / 自定义文字 */}
-              <div className='space-y-1.5'>
-                <span className='text-xs'>{t('Snow-Shape')}</span>
-                <div className='grid grid-cols-4 gap-1'>
-                  {SNOW_SHAPES.map((option) => {
-                    const isActive = snow.shape === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type='button'
-                        aria-pressed={isActive}
-                        onClick={() => updateSnow({ shape: option.value })}
-                        className={cn(
-                          selectionClassName,
-                          'cursor-pointer rounded-md py-1.5 text-[0.625rem] text-muted-foreground transition-colors hover:text-foreground',
-                          isActive && 'bg-background text-foreground shadow-xs',
-                        )}
-                      >
-                        {t(option.label)}
-                      </button>
-                    );
-                  })}
-                </div>
+          <Switch
+            checked={snow.enabled}
+            onCheckedChange={(value) => updateSnow({ enabled: value })}
+            aria-label={t('Snow-Enable')}
+          />
+        </div>
+        {snow.enabled && (
+          <>
+            <div className='nvmd-row is-col'>
+              <div className='nvmd-row-b'>
+                <b>{t('Snow-Shape')}</b>
               </div>
-
-              {/* 选「文字」才需要填内容 */}
-              {snow.shape === 'text' && (
+              <div className='nvmd-seg'>
+                {SNOW_SHAPES.map((option) => {
+                  const isActive = snow.shape === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type='button'
+                      aria-pressed={isActive}
+                      onClick={() => updateSnow({ shape: option.value })}
+                      className={cn('nvmd-seg-item', isActive && 'on')}
+                    >
+                      {t(option.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {snow.shape === 'text' && (
+              <div className='nvmd-row'>
                 <Input
                   value={snow.text}
                   maxLength={8}
                   placeholder={t('Snow-Text-Placeholder')}
                   aria-label={t('Snow-Text-Placeholder')}
                   onChange={(event) => updateSnow({ text: event.target.value })}
-                  className='h-7 text-xs'
-                />
-              )}
-
-              {/* 配色：单色 / 七彩 / 渐变 */}
-              <div className='space-y-1.5'>
-                <span className='text-xs'>{t('Snow-Tone')}</span>
-                <div className='grid grid-cols-3 gap-1'>
-                  {SNOW_TONES.map((option) => {
-                    const isActive = snow.tone === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type='button'
-                        aria-pressed={isActive}
-                        onClick={() => updateSnow({ tone: option.value })}
-                        className={cn(
-                          selectionClassName,
-                          'flex cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-[0.625rem] text-muted-foreground transition-colors hover:text-foreground',
-                          isActive && 'bg-background text-foreground shadow-xs',
-                        )}
-                      >
-                        <span
-                          aria-hidden='true'
-                          className='size-2.5 rounded-full'
-                          style={{
-                            background:
-                              option.value === 'solid'
-                                ? 'currentColor'
-                                : option.value === 'rainbow'
-                                  ? 'conic-gradient(#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f87171)'
-                                  : 'linear-gradient(90deg,#38bdf8,#a78bfa)',
-                          }}
-                        />
-                        {t(option.label)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 雪量 */}
-              <div className='space-y-1.5'>
-                <label className='flex items-center justify-between text-xs'>
-                  <span>{t('Snow-Density')}</span>
-                  <span className='tabular-nums text-muted-foreground'>
-                    {snow.density}%
-                  </span>
-                </label>
-                <input
-                  type='range'
-                  min={30}
-                  max={250}
-                  step={10}
-                  value={snow.density}
-                  aria-label={t('Snow-Density')}
-                  onChange={(event) =>
-                    updateSnow({ density: Number(event.target.value) })
-                  }
-                  className='w-full accent-[var(--primary)]'
+                  className='nvmd-inp'
                 />
               </div>
-
-              <label className='flex cursor-pointer items-center justify-between text-xs'>
-                <span>{t('Snow-Drift')}</span>
-                <Switch
-                  checked={snow.drift}
-                  onCheckedChange={(value) => updateSnow({ drift: value })}
-                />
-              </label>
+            )}
+            <div className='nvmd-row is-col'>
+              <div className='nvmd-row-b'>
+                <b>{t('Snow-Tone')}</b>
+              </div>
+              <div className='nvmd-seg'>
+                {SNOW_TONES.map((option) => {
+                  const isActive = snow.tone === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type='button'
+                      aria-pressed={isActive}
+                      onClick={() => updateSnow({ tone: option.value })}
+                      className={cn('nvmd-seg-item', isActive && 'on')}
+                    >
+                      <span
+                        aria-hidden='true'
+                        className='nvmd-tone-dot'
+                        style={{
+                          background:
+                            option.value === 'solid'
+                              ? 'currentColor'
+                              : option.value === 'rainbow'
+                                ? 'conic-gradient(#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f87171)'
+                                : 'linear-gradient(90deg,#38bdf8,#a78bfa)',
+                        }}
+                      />
+                      {t(option.label)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )}
-        </fieldset>
-      </div>
+            {slider(
+              snow.density,
+              30,
+              250,
+              t('Snow-Density'),
+              (next) => updateSnow({ density: next }),
+              `${snow.density}%`,
+            )}
+            <div className='nvmd-row'>
+              <div className='nvmd-row-b'>
+                <b>{t('Snow-Drift')}</b>
+              </div>
+              <Switch
+                checked={snow.drift}
+                onCheckedChange={(value) => updateSnow({ drift: value })}
+                aria-label={t('Snow-Drift')}
+              />
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+
+  return (
+    <div
+      className={
+        tabs ? 'nvmd-page-shell' : 'flex min-h-0 flex-1 flex-col gap-2.5 p-3'
+      }
+    >
+      {tabs ? (
+        tabs
+      ) : (
+        <PageHeader
+          icon={Palette}
+          title={t('Theme')}
+          description={t('Theme-Tip')}
+          actions={resetButton}
+        />
+      )}
+      {body}
     </div>
   );
 }

@@ -13,6 +13,8 @@
 @import './transitions.css';
 @import './shell.css';
 @import './web-ide.css';
+@import './desktop-pet.css';
+@import './redesign.css';
 
 @custom-variant dark (&:is(.dark *));
 

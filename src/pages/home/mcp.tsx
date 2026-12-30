@@ -56,9 +56,9 @@ function McpPage() {
   }, []);
 
   return (
-    <div className='flex h-full min-h-0 flex-col gap-2.5'>
+    <div className='nvmd-page-shell'>
       <SettingTabs />
-      <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
+      <div className='nvmd-page-scroll scrollbar-hidden'>
         <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
           <h3 className='flex items-center gap-2 text-xs font-semibold'>
             <Bot className='size-3.5 text-muted-foreground' />

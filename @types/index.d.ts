@@ -613,6 +613,8 @@ declare global {
       feels: number;
       humidity: number;
       wind: number;
+      /** 风向（度，0=北，顺时针）；旧后端可能没有 */
+      wind_dir?: number;
       /** WMO 天气代码 */
       code: number;
       is_day: boolean;

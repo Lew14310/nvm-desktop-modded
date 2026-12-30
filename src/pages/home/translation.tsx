@@ -1,20 +1,10 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import {
-  CheckCircle2,
-  Cpu,
-  Download,
-  FileArchive,
-  Languages,
-  LoaderCircle,
-  Replace,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { LoaderCircle, Trash2, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { Button, Input, Switch } from '@/components/ui';
+import { Input, Switch } from '@/components/ui';
 import { refreshTranslationEngine } from '@/lib/bergamot-engine';
 import { refreshLlmModel } from '@/lib/llm-engine';
 import {
@@ -44,6 +34,12 @@ function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB';
   const mb = bytes / (1024 * 1024);
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+}
+
+function formatTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** 设置 → 翻译：导入 / 移除外部完整翻译词库压缩包。 */
@@ -258,87 +254,79 @@ function TranslationPage() {
     : [];
 
   return (
-    <div className='flex h-full min-h-0 flex-col gap-2.5'>
+    <div className='nvmd-page-shell'>
       <SettingTabs />
-      <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
-        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-          <h3 className='flex items-center gap-2 text-xs font-semibold'>
-            <Languages className='size-3.5 text-muted-foreground' />
-            {t('Translation-Pack-Title')}
-          </h3>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Translation-Pack-Description')}
-          </p>
-
-          <div className='space-y-2 rounded-lg bg-inset-60 p-3'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <span className='text-xs font-medium'>
-                {t('Translation-Pack-Status')}
-              </span>
-              <span
-                className={
-                  installed
-                    ? 'inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[0.625rem] font-medium text-primary'
-                    : 'inline-flex items-center gap-1 rounded-full bg-inset-70 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground'
-                }
-              >
-                {installed ? (
-                  <CheckCircle2 className='size-3' aria-hidden='true' />
-                ) : (
-                  <FileArchive className='size-3' aria-hidden='true' />
+      <div className='nvmd-page-scroll scrollbar-hidden'>
+        {/* 01 完整翻译词库 */}
+        <section className='nvmd-card'>
+          <div className='nvmd-gh'>
+            <h3>{t('Translation-Pack-Title')}</h3>
+            <span className='nvmd-chip-st'>
+              <i
+                className={cn(
+                  'nvmd-dot',
+                  installed && 'is-ok',
+                  loading && 'is-warn',
                 )}
-                {installed
-                  ? t('Translation-Pack-Installed')
-                  : t('Translation-Pack-Bundled')}
-              </span>
-            </div>
-            {loading ? (
-              <span className='inline-flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground'>
-                <LoaderCircle
-                  className='size-3 animate-spin motion-reduce:animate-none'
-                  aria-hidden='true'
-                />
-                {t('Translation-Pack-Checking')}
-              </span>
-            ) : installed && status ? (
-              <div className='space-y-1 text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                {meta && meta.words > 0 && (
-                  <p>
-                    {t('Translation-Pack-Stats', {
+              />
+              {installed
+                ? t('Translation-Pack-Installed')
+                : t('Translation-Pack-Bundled')}
+            </span>
+          </div>
+          <p className='nvmd-gdesc'>{t('Translation-Pack-Description')}</p>
+          {loading ? (
+            <p className='nvmd-hint nvmd-inline-loading'>
+              <LoaderCircle
+                className='size-3 animate-spin'
+                aria-hidden='true'
+              />
+              {t('Translation-Pack-Checking')}
+            </p>
+          ) : installed && status ? (
+            <div className='nvmd-kv'>
+              <b>
+                <i className='nvmd-dot is-ok' />
+                {t('Translation-Pack-Status')}
+              </b>
+              {meta && meta.words > 0 && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Words')}</span>
+                  <em className='nvmd-num'>
+                    {t('Translation-Pack-Words', {
                       words: meta.words.toLocaleString(),
                       terms: meta.terms.toLocaleString(),
                     })}
-                  </p>
-                )}
-                <p>
-                  {t('Translation-Pack-Files', {
+                  </em>
+                </div>
+              )}
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Archive')}</span>
+                <em className='nvmd-num'>
+                  {t('Translation-Pack-Files-Value', {
                     size: formatBytes(status.bytes),
                     archive: formatBytes(status.archiveBytes),
                   })}
-                </p>
-                {status.importedAt > 0 && (
-                  <p>
-                    {t('Translation-Pack-Imported-At', {
-                      time: new Date(status.importedAt).toLocaleString(),
-                    })}
-                  </p>
-                )}
-                <p className='font-mono text-[0.625rem] break-all opacity-75'>
-                  {status.path}
-                </p>
+                </em>
               </div>
-            ) : (
-              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                {t('Translation-Pack-Bundled-Hint')}
-              </p>
-            )}
-          </div>
-
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
+              {status.importedAt > 0 && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Imported')}</span>
+                  <em className='nvmd-num'>{formatTime(status.importedAt)}</em>
+                </div>
+              )}
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Path')}</span>
+                <em className='is-mono'>{status.path}</em>
+              </div>
+            </div>
+          ) : (
+            <p className='nvmd-hint'>{t('Translation-Pack-Bundled-Hint')}</p>
+          )}
+          <div className='nvmd-acts'>
+            <button
               type='button'
-              size='sm'
-              className='h-9 gap-1.5 px-3 text-xs'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
               disabled={busy !== null}
               onClick={() => void handleImport()}
             >
@@ -348,18 +336,16 @@ function TranslationPage() {
                   aria-hidden='true'
                 />
               ) : (
-                <Download className='size-3.5' aria-hidden='true' />
+                <Upload className='size-3.5' aria-hidden='true' />
               )}
               {installed
                 ? t('Translation-Pack-Reimport')
                 : t('Translation-Pack-Import')}
-            </Button>
+            </button>
             {installed && (
-              <Button
+              <button
                 type='button'
-                variant='ghost'
-                size='sm'
-                className='h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+                className='nvmd-btn nvmd-btn-sm is-danger'
                 disabled={busy !== null}
                 onClick={() => void handleRemove()}
               >
@@ -372,103 +358,91 @@ function TranslationPage() {
                   <Trash2 className='size-3.5' aria-hidden='true' />
                 )}
                 {t('Translation-Pack-Remove')}
-              </Button>
+              </button>
             )}
           </div>
-
-          <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-            {t('Translation-Pack-File-Hint')}
-          </p>
+          <p className='nvmd-hint'>{t('Translation-Pack-File-Hint')}</p>
         </section>
 
-        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-          <h3 className='flex items-center gap-2 text-xs font-semibold'>
-            <Cpu className='size-3.5 text-muted-foreground' />
-            {t('Engine-Title')}
-          </h3>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Engine-Description')}
-          </p>
-
-          <div className='space-y-2 rounded-lg bg-inset-60 p-3'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <span className='text-xs font-medium'>
-                {t('Translation-Pack-Status')}
-              </span>
-              <span
-                className={
-                  engineInstalled
-                    ? 'inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[0.625rem] font-medium text-primary'
-                    : 'inline-flex items-center gap-1 rounded-full bg-inset-70 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground'
-                }
-              >
-                {engineInstalled ? (
-                  <CheckCircle2 className='size-3' aria-hidden='true' />
-                ) : (
-                  <FileArchive className='size-3' aria-hidden='true' />
+        {/* 02 神经翻译引擎 */}
+        <section className='nvmd-card'>
+          <div className='nvmd-gh'>
+            <h3>{t('Engine-Title')}</h3>
+            <span className='nvmd-chip-st'>
+              <i
+                className={cn(
+                  'nvmd-dot',
+                  engineInstalled && 'is-ok',
+                  engineLoading && 'is-warn',
                 )}
-                {engineInstalled ? t('Engine-Installed') : t('Engine-Bundled')}
-              </span>
-            </div>
-            {engineLoading ? (
-              <span className='inline-flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground'>
-                <LoaderCircle
-                  className='size-3 animate-spin motion-reduce:animate-none'
-                  aria-hidden='true'
-                />
-                {t('Translation-Pack-Checking')}
-              </span>
-            ) : engineInstalled && engine ? (
-              <div className='space-y-1 text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                <p>
-                  {t('Engine-Stats', {
+              />
+              {engineInstalled ? t('Engine-Installed') : t('Engine-Bundled')}
+            </span>
+          </div>
+          <p className='nvmd-gdesc'>{t('Engine-Description')}</p>
+          {engineLoading ? (
+            <p className='nvmd-hint nvmd-inline-loading'>
+              <LoaderCircle
+                className='size-3 animate-spin'
+                aria-hidden='true'
+              />
+              {t('Translation-Pack-Checking')}
+            </p>
+          ) : engineInstalled && engine ? (
+            <div className='nvmd-kv'>
+              <b>
+                <i className='nvmd-dot is-ok' />
+                {t('Translation-Pack-Status')}
+              </b>
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Model')}</span>
+                <em className='nvmd-num'>
+                  {t('Engine-Stats-Value', {
                     size: formatBytes(engine.bytes),
                     archive: formatBytes(engine.archiveBytes),
                   })}
-                </p>
-                {engineDirections.length > 0 && (
-                  <div className='flex flex-wrap items-center gap-1.5'>
-                    <span>{t('Engine-Directions')}</span>
-                    {engineDirections.map((key) => (
-                      <span
-                        key={key}
-                        className='rounded bg-inset-70 px-1.5 py-0.5 text-[0.625rem] text-foreground'
-                      >
-                        {key === 'enzh'
+                </em>
+              </div>
+              {engineDirections.length > 0 && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Directions')}</span>
+                  <em>
+                    {engineDirections
+                      .map((key) =>
+                        key === 'enzh'
                           ? t('Engine-Dir-EnZh')
                           : key === 'zhen'
                             ? t('Engine-Dir-ZhEn')
-                            : key}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {engine.version && (
-                  <p>{t('Engine-Version', { version: engine.version })}</p>
-                )}
-                {engine.importedAt > 0 && (
-                  <p>
-                    {t('Engine-Imported-At', {
-                      time: new Date(engine.importedAt).toLocaleString(),
-                    })}
-                  </p>
-                )}
-                <p className='font-mono text-[0.625rem] break-all opacity-75'>
-                  {engine.dir}
-                </p>
+                            : key,
+                      )
+                      .join(' · ')}
+                  </em>
+                </div>
+              )}
+              {engine.version && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Version')}</span>
+                  <em className='is-mono'>{engine.version}</em>
+                </div>
+              )}
+              {engine.importedAt > 0 && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Imported')}</span>
+                  <em className='nvmd-num'>{formatTime(engine.importedAt)}</em>
+                </div>
+              )}
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Path')}</span>
+                <em className='is-mono'>{engine.dir}</em>
               </div>
-            ) : (
-              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                {t('Engine-Bundled-Hint')}
-              </p>
-            )}
-          </div>
-
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
+            </div>
+          ) : (
+            <p className='nvmd-hint'>{t('Engine-Bundled-Hint')}</p>
+          )}
+          <div className='nvmd-acts'>
+            <button
               type='button'
-              size='sm'
-              className='h-9 gap-1.5 px-3 text-xs'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
               disabled={engineBusy !== null}
               onClick={() => void handleEngineImport()}
             >
@@ -478,16 +452,14 @@ function TranslationPage() {
                   aria-hidden='true'
                 />
               ) : (
-                <Download className='size-3.5' aria-hidden='true' />
+                <Upload className='size-3.5' aria-hidden='true' />
               )}
               {engineInstalled ? t('Engine-Reimport') : t('Engine-Import')}
-            </Button>
+            </button>
             {engineInstalled && (
-              <Button
+              <button
                 type='button'
-                variant='ghost'
-                size='sm'
-                className='h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+                className='nvmd-btn nvmd-btn-sm is-danger'
                 disabled={engineBusy !== null}
                 onClick={() => void handleEngineRemove()}
               >
@@ -500,81 +472,69 @@ function TranslationPage() {
                   <Trash2 className='size-3.5' aria-hidden='true' />
                 )}
                 {t('Engine-Remove')}
-              </Button>
+              </button>
             )}
           </div>
-
-          <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-            {t('Engine-File-Hint')}
-          </p>
+          <p className='nvmd-hint'>{t('Engine-File-Hint')}</p>
         </section>
 
-        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-          <h3 className='flex items-center gap-2 text-xs font-semibold'>
-            <Sparkles className='size-3.5 text-muted-foreground' />
-            {t('Llm-Title')}
-          </h3>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Llm-Description')}
-          </p>
-
-          <div className='space-y-2 rounded-lg bg-inset-60 p-3'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <span className='text-xs font-medium'>{t('Llm-Status')}</span>
-              <span
-                className={
-                  llmInstalled
-                    ? 'inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[0.625rem] font-medium text-primary'
-                    : 'inline-flex items-center gap-1 rounded-full bg-inset-70 px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground'
-                }
-              >
-                {llmInstalled ? (
-                  <CheckCircle2 className='size-3' aria-hidden='true' />
-                ) : (
-                  <FileArchive className='size-3' aria-hidden='true' />
+        {/* 03 本地 AI */}
+        <section className='nvmd-card'>
+          <div className='nvmd-gh'>
+            <h3>{t('Llm-Title')}</h3>
+            <span className='nvmd-chip-st'>
+              <i
+                className={cn(
+                  'nvmd-dot',
+                  llmInstalled && 'is-ok',
+                  llmLoading && 'is-warn',
                 )}
-                {llmInstalled ? t('Llm-Installed') : t('Llm-Bundled')}
-              </span>
-            </div>
-            {llmLoading ? (
-              <span className='inline-flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground'>
-                <LoaderCircle
-                  className='size-3 animate-spin motion-reduce:animate-none'
-                  aria-hidden='true'
-                />
-                {t('Translation-Pack-Checking')}
-              </span>
-            ) : llmInstalled && llm ? (
-              <div className='space-y-1 text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                <p>
+              />
+              {llmInstalled ? t('Llm-Installed') : t('Llm-Bundled')}
+            </span>
+          </div>
+          <p className='nvmd-gdesc'>{t('Llm-Description')}</p>
+          {llmLoading ? (
+            <p className='nvmd-hint nvmd-inline-loading'>
+              <LoaderCircle
+                className='size-3 animate-spin'
+                aria-hidden='true'
+              />
+              {t('Translation-Pack-Checking')}
+            </p>
+          ) : llmInstalled && llm ? (
+            <div className='nvmd-kv'>
+              <b>
+                <i className='nvmd-dot is-ok' />
+                {t('Llm-Status')}
+              </b>
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Model')}</span>
+                <em className='nvmd-num'>
                   {t('Llm-Stats', {
                     name: llm.name || 'GGUF',
                     size: formatBytes(llm.bytes),
                   })}
-                </p>
-                {llm.importedAt > 0 && (
-                  <p>
-                    {t('Llm-Imported-At', {
-                      time: new Date(llm.importedAt).toLocaleString(),
-                    })}
-                  </p>
-                )}
-                <p className='font-mono text-[0.625rem] break-all opacity-75'>
-                  {llm.path}
-                </p>
+                </em>
               </div>
-            ) : (
-              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                {t('Llm-Bundled-Hint')}
-              </p>
-            )}
-          </div>
-
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
+              {llm.importedAt > 0 && (
+                <div className='nvmd-kv-row'>
+                  <span>{t('Translation-Kv-Imported')}</span>
+                  <em className='nvmd-num'>{formatTime(llm.importedAt)}</em>
+                </div>
+              )}
+              <div className='nvmd-kv-row'>
+                <span>{t('Translation-Kv-Path')}</span>
+                <em className='is-mono'>{llm.path}</em>
+              </div>
+            </div>
+          ) : (
+            <p className='nvmd-hint'>{t('Llm-Bundled-Hint')}</p>
+          )}
+          <div className='nvmd-acts'>
+            <button
               type='button'
-              size='sm'
-              className='h-9 gap-1.5 px-3 text-xs'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
               disabled={llmBusy !== null}
               onClick={() => void handleLlmImport()}
             >
@@ -584,16 +544,14 @@ function TranslationPage() {
                   aria-hidden='true'
                 />
               ) : (
-                <Download className='size-3.5' aria-hidden='true' />
+                <Upload className='size-3.5' aria-hidden='true' />
               )}
               {llmInstalled ? t('Llm-Reimport') : t('Llm-Import')}
-            </Button>
+            </button>
             {llmInstalled && (
-              <Button
+              <button
                 type='button'
-                variant='ghost'
-                size='sm'
-                className='h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive'
+                className='nvmd-btn nvmd-btn-sm is-danger'
                 disabled={llmBusy !== null}
                 onClick={() => void handleLlmRemove()}
               >
@@ -606,97 +564,79 @@ function TranslationPage() {
                   <Trash2 className='size-3.5' aria-hidden='true' />
                 )}
                 {t('Llm-Remove')}
-              </Button>
+              </button>
             )}
           </div>
-
-          <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-            {t('Llm-File-Hint')}
-          </p>
+          <p className='nvmd-hint'>{t('Llm-File-Hint')}</p>
         </section>
 
-        <section className='space-y-4 rounded-xl bg-surface-35 p-4'>
-          <h3 className='flex items-center gap-2 text-xs font-semibold'>
-            <Replace className='size-3.5 text-muted-foreground' />
-            {t('Replace-Config-Title')}
-          </h3>
-          <p className='text-xs leading-relaxed text-muted-foreground'>
-            {t('Replace-Config-Description')}
-          </p>
-
-          <div className='space-y-3 rounded-lg bg-inset-60 p-3'>
-            <div className='flex items-center justify-between gap-3'>
-              <div className='min-w-0'>
-                <label htmlFor='replace-camel' className='text-xs font-medium'>
-                  {t('Replace-Camel')}
-                </label>
-                <p className='mt-0.5 text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                  {t('Replace-Camel-Hint')}
-                </p>
-              </div>
-              <Switch
-                id='replace-camel'
-                checked={replace.camelCase}
-                onCheckedChange={(checked) =>
-                  updateReplace({ camelCase: checked })
+        {/* 04 划词替换 */}
+        <section className='nvmd-card'>
+          <div className='nvmd-gh'>
+            <h3>{t('Replace-Config-Title')}</h3>
+          </div>
+          <p className='nvmd-gdesc'>{t('Replace-Config-Description')}</p>
+          <div className='nvmd-row nvmd-replace-first'>
+            <div className='nvmd-row-b'>
+              <b>{t('Replace-Camel')}</b>
+              <span>{t('Replace-Camel-Hint')}</span>
+            </div>
+            <Switch
+              id='replace-camel'
+              checked={replace.camelCase}
+              onCheckedChange={(checked) =>
+                updateReplace({ camelCase: checked })
+              }
+              aria-label={t('Replace-Camel')}
+            />
+          </div>
+          <div className={cn('nvmd-row is-col', replace.camelCase && 'is-dim')}>
+            <div className='nvmd-row-b'>
+              <b>{t('Replace-Separator')}</b>
+            </div>
+            <div className='nvmd-seg nvmd-seg-wrap'>
+              {SEPARATOR_PRESETS.map((preset) => {
+                const active = replace.separator === preset;
+                const label =
+                  preset === ' ' ? t('Replace-Separator-Space') : preset;
+                return (
+                  <button
+                    key={preset === ' ' ? 'space' : preset}
+                    type='button'
+                    aria-pressed={active}
+                    className={cn('nvmd-seg-item', active && 'on')}
+                    disabled={replace.camelCase}
+                    onClick={() => updateReplace({ separator: preset })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              <Input
+                aria-label={t('Replace-Separator-Custom')}
+                placeholder={t('Replace-Separator-Custom')}
+                className='nvmd-inp nvmd-sep-custom'
+                maxLength={8}
+                disabled={replace.camelCase}
+                value={replace.separator === ' ' ? '' : replace.separator}
+                onChange={(event) =>
+                  updateReplace({
+                    separator: event.target.value || ' ',
+                  })
                 }
-                aria-label={t('Replace-Camel')}
               />
             </div>
-
-            <div
-              className={cn(
-                'space-y-2 border-t border-border/60 pt-3',
-                replace.camelCase && 'opacity-55',
-              )}
-            >
-              <p className='text-xs font-medium'>{t('Replace-Separator')}</p>
-              <div className='flex flex-wrap items-center gap-1.5'>
-                {SEPARATOR_PRESETS.map((preset) => {
-                  const active = replace.separator === preset;
-                  const label =
-                    preset === ' ' ? t('Replace-Separator-Space') : preset;
-                  return (
-                    <Button
-                      key={preset === ' ' ? 'space' : preset}
-                      type='button'
-                      size='sm'
-                      variant={active ? 'default' : 'outline'}
-                      className='h-7 px-2.5 text-[0.6875rem]'
-                      disabled={replace.camelCase}
-                      onClick={() => updateReplace({ separator: preset })}
-                    >
-                      {label}
-                    </Button>
-                  );
-                })}
-                <Input
-                  aria-label={t('Replace-Separator-Custom')}
-                  placeholder={t('Replace-Separator-Custom')}
-                  className='h-7 w-24 text-[0.6875rem]'
-                  maxLength={8}
-                  disabled={replace.camelCase}
-                  value={replace.separator === ' ' ? '' : replace.separator}
-                  onChange={(event) =>
-                    updateReplace({
-                      separator: event.target.value || ' ',
-                    })
-                  }
-                />
-              </div>
-              <p className='text-[0.6875rem] leading-relaxed text-muted-foreground'>
-                {t('Replace-Separator-Hint')}
-              </p>
-            </div>
-
-            <div className='flex flex-wrap items-center gap-2 border-t border-border/60 pt-3 text-[0.6875rem] text-muted-foreground'>
-              <span>{t('Replace-Preview')}</span>
-              <code className='rounded bg-inset-70 px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground'>
-                {formatReplacement('medical record', replace) ||
-                  t('Replace-Separator-Space')}
-              </code>
-              <span className='opacity-70'>{t('Replace-Preview-From')}</span>
-            </div>
+            <p className='nvmd-hint'>{t('Replace-Separator-Hint')}</p>
+          </div>
+          <div className='nvmd-row'>
+            <span className='nvmd-row-label'>{t('Replace-Preview')}</span>
+            <code className='nvmd-preview-code'>
+              {formatReplacement('medical record', replace) ||
+                t('Replace-Separator-Space')}
+            </code>
+            <span className='nvmd-hint nvmd-inline-hint'>
+              {t('Replace-Preview-From')}
+            </span>
           </div>
         </section>
       </div>

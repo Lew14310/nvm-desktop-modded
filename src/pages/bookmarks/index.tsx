@@ -46,7 +46,6 @@ import {
   bookmarkUpsert,
 } from '@/services/cmds';
 
-import { BookmarkCalendar } from './calendar-popover';
 import { BookmarkEditor } from './editor-dialog';
 import { EngineDialog } from './engine-dialog';
 import {
@@ -67,11 +66,12 @@ import {
   saveHistory,
 } from './history';
 import { ImportDialog } from './import-dialog';
+import { StartAlmanacCard, StartClockCard } from './start-cards';
+import { StartStatusBar } from './status-bar';
 import { BookmarkGlyph, BookmarkTile, FolderCard, hostOf } from './tile';
 import { BookmarkTranslator } from './translator';
-import { DockWeather, useWeather } from './weather-panel';
-import { LocalAiPanel } from './ai-panel';
-import { OverviewPanel } from './overview-panel';
+import { StartWeatherCard, useWeather } from './weather-panel';
+import { StartAiBar } from './ai-panel';
 
 /** 收藏区的两种浏览方式；默认文件夹，用户可以切回平铺 */
 type BookmarkView = 'folder' | 'flat';
@@ -121,6 +121,9 @@ export const Component: React.FC = () => {
   }, [historyOpen]);
 
   const weatherState = useWeather();
+
+  // 起始页：翻译常驻展开；本地 AI 默认只留一行状态（挂载后点「对话」展开面板）
+  const [aiOpen, setAiOpen] = useState(false);
 
   const [engines, setEngines] = useState<SearchEngine[]>(loadEngines);
   const [engineId, setEngineId] = useState(() => {
@@ -549,181 +552,212 @@ export const Component: React.FC = () => {
 
   return (
     <div className='nvmd-bookmarks-page flex h-full min-h-0 flex-col'>
-      <div className='flex min-h-0 flex-1 flex-col px-5 pb-4 sm:px-6'>
-        {/* 搜索栏：通栏铺满，浮起一层玻璃与光晕 */}
-        <header className='nvmd-bookmarks-header shrink-0'>
-          <form
-            className='flex w-full items-center'
-            onSubmit={(event) => {
-              event.preventDefault();
-              void runSearch(
-                historyOpen && historyIndex >= 0
-                  ? history[historyIndex]
-                  : undefined,
-              );
-            }}
-          >
-            <div
-              ref={searchRef}
-              className='nvmd-bookmark-search relative w-full'
-            >
-              {/* 引擎切换浮在输入框左侧内部，点一下下拉切换 */}
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <button
-                      type='button'
-                      title={t('Bookmark-Engine-Title')}
-                      className='nvmd-bookmark-engine'
-                      onMouseDown={() => {
-                        setHistoryOpen(false);
-                        setHistoryIndex(-1);
-                      }}
-                    >
-                      <span className='nvmd-bookmark-engine-name'>
-                        {activeEngine?.name}
-                      </span>
-                      <ChevronDown
-                        className='size-3 text-muted-foreground'
-                        aria-hidden='true'
-                      />
-                    </button>
-                  }
-                />
-                <DropdownMenuContent align='start' className='w-44'>
-                  {engines.map((engine) => (
-                    <DropdownMenuItem
-                      key={engine.id}
-                      onClick={() => setEngineId(engine.id)}
-                    >
-                      <span
-                        className='grid size-4 shrink-0 place-items-center overflow-hidden rounded-full text-[8px] font-bold text-white'
-                        style={{ backgroundColor: engine.color }}
-                      >
-                        {(engine.name || '?').slice(0, 1).toUpperCase()}
-                      </span>
-                      <span className='flex-1 truncate'>{engine.name}</span>
-                      {engine.id === activeEngine?.id && (
-                        <Check className='size-3.5' aria-hidden='true' />
-                      )}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setEngineEditing(activeEngine);
-                      setEngineOpen(true);
-                    }}
-                  >
-                    <Pencil className='size-3.5' aria-hidden='true' />
-                    {t('Bookmark-Edit')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setEngineEditing(null);
-                      setEngineOpen(true);
-                    }}
-                  >
-                    <Plus className='size-3.5' aria-hidden='true' />
-                    {t('Bookmark-Engine-Add')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <Input
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setHistoryIndex(-1);
-                }}
-                onPointerDown={() => setHistoryOpen(true)}
-                onFocus={() => setHistoryOpen(true)}
-                onClick={() => setHistoryOpen(true)}
-                onKeyDown={(event) => {
-                  if (!historyOpen || !history.length) return;
-                  if (event.key === 'ArrowDown') {
+      <div className='nvmd-desk-scroll'>
+        <div className='nvmd-bench'>
+          <div className='nvmd-bench-hero'>
+            <section className='nvmd-hero-l'>
+              {/* 左：大钟直接落在台面上（点开日历）+ 天气 */}
+              <StartClockCard weather={weatherState} />
+              <StartWeatherCard state={weatherState} />
+            </section>
+            <section className='nvmd-hero-r'>
+              {/* 右：搜索命令条 + 翻译 + 黄历 */}
+              <header className='nvmd-bookmarks-header nvmd-cmd shrink-0'>
+                <form
+                  className='flex w-full items-center'
+                  onSubmit={(event) => {
                     event.preventDefault();
-                    setHistoryIndex((prev) =>
-                      Math.min(prev + 1, history.length - 1),
+                    void runSearch(
+                      historyOpen && historyIndex >= 0
+                        ? history[historyIndex]
+                        : undefined,
                     );
-                  } else if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    setHistoryIndex((prev) => Math.max(prev - 1, -1));
-                  } else if (event.key === 'Escape') {
-                    setHistoryOpen(false);
-                    setHistoryIndex(-1);
-                  }
-                }}
-                placeholder={t('Bookmark-Search-Placeholder')}
-                aria-label={t('Bookmark-Search-Placeholder')}
-                className='nvmd-bookmark-search-input'
-              />
-              {query && (
-                <button
-                  type='button'
-                  aria-label={t('Cancel')}
-                  onClick={() => setQuery('')}
-                  className='absolute top-1/2 right-4 z-20 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                  }}
                 >
-                  <X className='size-3.5' aria-hidden='true' />
-                </button>
-              )}
+                  <div
+                    ref={searchRef}
+                    className='nvmd-bookmark-search relative w-full'
+                  >
+                    {/* 引擎切换浮在输入框左侧内部，点一下下拉切换 */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <button
+                            type='button'
+                            title={t('Bookmark-Engine-Title')}
+                            className='nvmd-bookmark-engine'
+                            onMouseDown={() => {
+                              setHistoryOpen(false);
+                              setHistoryIndex(-1);
+                            }}
+                          >
+                            <span className='nvmd-bookmark-engine-name'>
+                              {activeEngine?.name}
+                            </span>
+                            <ChevronDown
+                              className='size-3 text-muted-foreground'
+                              aria-hidden='true'
+                            />
+                          </button>
+                        }
+                      />
+                      <DropdownMenuContent align='start' className='w-44'>
+                        {engines.map((engine) => (
+                          <DropdownMenuItem
+                            key={engine.id}
+                            onClick={() => setEngineId(engine.id)}
+                          >
+                            <span
+                              className='grid size-4 shrink-0 place-items-center overflow-hidden rounded-full text-[8px] font-bold text-white'
+                              style={{ backgroundColor: engine.color }}
+                            >
+                              {(engine.name || '?').slice(0, 1).toUpperCase()}
+                            </span>
+                            <span className='flex-1 truncate'>
+                              {engine.name}
+                            </span>
+                            {engine.id === activeEngine?.id && (
+                              <Check className='size-3.5' aria-hidden='true' />
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setEngineEditing(activeEngine);
+                            setEngineOpen(true);
+                          }}
+                        >
+                          <Pencil className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Edit')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setEngineEditing(null);
+                            setEngineOpen(true);
+                          }}
+                        >
+                          <Plus className='size-3.5' aria-hidden='true' />
+                          {t('Bookmark-Engine-Add')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
 
-              {historyOpen && history.length > 0 && (
-                <div
-                  role='listbox'
-                  aria-label={t('Bookmark-History')}
-                  className='nvmd-bookmark-history'
-                  onMouseDown={(event) => event.preventDefault()}
-                >
-                  <div className='nvmd-bookmark-history-list scrollbar-hidden'>
-                    {history.map((item, index) => (
-                      <button
-                        key={item}
-                        type='button'
-                        role='option'
-                        aria-selected={historyIndex === index}
-                        onClick={() => void runSearch(item)}
-                        className={cn(
-                          'nvmd-bookmark-history-item',
-                          historyIndex === index && 'is-active',
-                        )}
-                      >
-                        <Clock
-                          className='size-3.5 shrink-0'
-                          aria-hidden='true'
-                        />
-                        <span className='truncate'>{item}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className='nvmd-bookmark-history-foot'>
-                    <button
-                      type='button'
-                      className='nvmd-bookmark-history-clear'
-                      onClick={() => {
-                        setHistoryOpen(false);
+                    <Input
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
                         setHistoryIndex(-1);
                       }}
-                    >
-                      {t('Bookmark-History-Clear')}
-                    </button>
+                      onPointerDown={() => setHistoryOpen(true)}
+                      onFocus={() => setHistoryOpen(true)}
+                      onClick={() => setHistoryOpen(true)}
+                      onKeyDown={(event) => {
+                        if (!historyOpen || !history.length) return;
+                        if (event.key === 'ArrowDown') {
+                          event.preventDefault();
+                          setHistoryIndex((prev) =>
+                            Math.min(prev + 1, history.length - 1),
+                          );
+                        } else if (event.key === 'ArrowUp') {
+                          event.preventDefault();
+                          setHistoryIndex((prev) => Math.max(prev - 1, -1));
+                        } else if (event.key === 'Escape') {
+                          setHistoryOpen(false);
+                          setHistoryIndex(-1);
+                        }
+                      }}
+                      placeholder={t('Bookmark-Search-Placeholder')}
+                      aria-label={t('Bookmark-Search-Placeholder')}
+                      className='nvmd-bookmark-search-input'
+                    />
+                    <div className='nvmd-start-tools'>
+                      {query ? (
+                        <button
+                          type='button'
+                          aria-label={t('Cancel')}
+                          title={t('Cancel')}
+                          onClick={() => setQuery('')}
+                          className='nvmd-start-tool'
+                        >
+                          <X className='size-4' aria-hidden='true' />
+                        </button>
+                      ) : null}
+                      <button
+                        type='submit'
+                        aria-label={t('Bookmark-Search-Placeholder')}
+                        title={t('Bookmark-Search-Placeholder')}
+                        className='nvmd-start-go'
+                      >
+                        <Search className='size-4' aria-hidden='true' />
+                      </button>
+                    </div>
+
+                    {historyOpen && history.length > 0 && (
+                      <div
+                        role='listbox'
+                        aria-label={t('Bookmark-History')}
+                        className='nvmd-bookmark-history'
+                        onMouseDown={(event) => event.preventDefault()}
+                      >
+                        <div className='nvmd-bookmark-history-list scrollbar-hidden'>
+                          {history.map((item, index) => (
+                            <button
+                              key={item}
+                              type='button'
+                              role='option'
+                              aria-selected={historyIndex === index}
+                              onClick={() => void runSearch(item)}
+                              className={cn(
+                                'nvmd-bookmark-history-item',
+                                historyIndex === index && 'is-active',
+                              )}
+                            >
+                              <Clock
+                                className='size-3.5 shrink-0'
+                                aria-hidden='true'
+                              />
+                              <span className='truncate'>{item}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className='nvmd-bookmark-history-foot'>
+                          <button
+                            type='button'
+                            className='nvmd-bookmark-history-clear'
+                            onClick={() => {
+                              setHistoryOpen(false);
+                              setHistoryIndex(-1);
+                            }}
+                          >
+                            {t('Bookmark-History-Clear')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
+                </form>
+              </header>
+
+              <div className='nvmd-tr'>
+                <div className='nvmd-seclab'>
+                  <span>{t('Translation')}</span>
+                  <i className='rule' />
                 </div>
-              )}
-            </div>
-          </form>
-        </header>
+                <BookmarkTranslator />
+                <StartAlmanacCard />
+              </div>
+            </section>
+          </div>
 
-        {/* 搜索框下方：离线中→英单词翻译，结果只查本地词库 */}
-        <div className='shrink-0 pt-2.5'>
-          <BookmarkTranslator />
-        </div>
+          {/* 02 系统仪表带 */}
+          <StartStatusBar />
 
-        {/* 搜索框下方：翻译卡片之下左半本地 AI、右半系统概览；书签网格在底部「收藏夹」弹窗 */}
-        <div className='nvmd-bookmarks-split'>
-          <LocalAiPanel />
-          <OverviewPanel />
+          {/* 03 本地 AI：默认只留一行状态，挂载后点「对话」展开面板 */}
+          <StartAiBar
+            expanded={aiOpen}
+            onToggle={() => setAiOpen((open) => !open)}
+          />
         </div>
       </div>
 
@@ -747,10 +781,9 @@ export const Component: React.FC = () => {
           dockHover && 'is-over',
         )}
       >
-        <div className='flex items-center gap-1 px-3 sm:px-4'>
+        <div className='nvmd-dock-row flex h-full items-center'>
           <div className='flex shrink-0 items-center gap-1'>
-            <BookmarkCalendar weather={weatherState} />
-            {/* 收藏夹入口：和日历同款浮层，点开管理全部书签 */}
+            {/* 收藏夹入口：浮层里管理全部书签（日期与天气已挪到起始页卡片） */}
             <Popover open={favOpen} onOpenChange={handleFavOpenChange}>
               <PopoverTrigger
                 className='nvmd-fav-trigger'
@@ -986,14 +1019,13 @@ export const Component: React.FC = () => {
                 </div>
               </PopoverContent>
             </Popover>
-            <DockWeather state={weatherState} />
           </div>
           <div
             ref={(element) => {
               dockRef.current = element;
               return attachHorizontalWheel(element);
             }}
-            className='nvmd-bookmarks-dock-inner scrollbar-hidden flex min-h-10 min-w-0 flex-1 items-center overflow-x-auto px-2 py-1.5'
+            className='nvmd-bookmarks-dock-inner nvmd-marks scrollbar-hidden flex h-full min-w-0 flex-1 items-center overflow-x-auto'
           >
             <div className='m-auto flex items-center gap-1'>
               {pinned.length ? (
@@ -1014,15 +1046,14 @@ export const Component: React.FC = () => {
                       void dropOnDockItem(item.id);
                     }}
                     className={cn(
-                      'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2',
-                      'bg-card/55 text-muted-foreground transition-colors hover:bg-card hover:text-foreground',
+                      'nvmd-mark',
                       dragId === item.id && 'opacity-40',
                     )}
                   >
-                    <span className='grid size-4 shrink-0 place-items-center overflow-hidden rounded'>
+                    <span className='nvmd-mark-glyph grid size-4 shrink-0 place-items-center overflow-hidden rounded'>
                       <BookmarkGlyph item={item} />
                     </span>
-                    <span className='max-w-[84px] truncate text-[11px] leading-none'>
+                    <span className='nvmd-mark-name'>
                       {item.title || hostOf(item.url)}
                     </span>
                   </button>

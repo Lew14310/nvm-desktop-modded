@@ -1054,6 +1054,8 @@ pub struct WeatherCurrent {
     pub feels: f64,
     pub humidity: f64,
     pub wind: f64,
+    /// 风向（度，0=北，顺时针）
+    pub wind_dir: f64,
     pub code: u16,
     pub is_day: bool,
 }
@@ -1176,7 +1178,7 @@ pub async fn weather_snapshot(city: String) -> CmdResult<WeatherData> {
 
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
-         &current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day\
+         &current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day\
          &hourly=temperature_2m,weather_code,is_day\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max\
          &timezone=auto&forecast_days=5"
@@ -1199,6 +1201,10 @@ pub async fn weather_snapshot(city: String) -> CmdResult<WeatherData> {
         feels: f64_field(current_raw, "apparent_temperature")?,
         humidity: f64_field(current_raw, "relative_humidity_2m")?,
         wind: f64_field(current_raw, "wind_speed_10m")?,
+        wind_dir: current_raw
+            .get("wind_direction_10m")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0),
         code: f64_field(current_raw, "weather_code")? as u16,
         is_day: current_raw
             .get("is_day")

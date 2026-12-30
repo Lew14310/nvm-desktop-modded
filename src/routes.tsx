@@ -2,6 +2,7 @@ import { createMemoryRouter, type RouteObject } from 'react-router';
 
 import { ErrorBoundary } from '@/components/error-boundary';
 import Home from '@/pages/home';
+import { Component as Bookmarks } from './pages/bookmarks';
 import { Versions, loader as VersionsLoader } from './pages/versions';
 
 const routes: RouteObject[] = [
@@ -59,7 +60,7 @@ const routes: RouteObject[] = [
       },
       {
         path: 'bookmarks',
-        lazy: () => import('./pages/bookmarks'),
+        element: <Bookmarks />,
         errorElement: <ErrorBoundary />,
       },
       {

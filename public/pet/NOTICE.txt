@@ -1,0 +1,37 @@
+dsh-pet-indesktop character assets
+====================================
+
+This folder (public/pet) ships the desktop-pet character animations,
+click sound and avatar used by src/components/desktop-pet.tsx.
+
+Source repositories
+-------------------
+- https://github.com/ArchiLantern/dsh-pet-indesktop (MIT License, Copyright (c) 2026 Merzlin)
+- Character animation assets originally from https://github.com/PC2005-cloud/dsh-pet
+
+Character / license notes (quoted from the upstream THIRD_PARTY_NOTICES.md)
+---------------------------------------------------------------------------
+Files: character webm clips (640x360, 24fps, VP9-alpha)
+Character: OC "溟月" created by artist 上善无形, assets compiled by the community.
+These fan-made assets are released under CC BY-NC-SA style terms:
+personal, non-commercial use ONLY. Attribution and source must be kept.
+Do not use them in any commercial or for-profit context.
+
+Included files
+--------------
+idle.webm            idle loop                (idle/待机呼吸休闲.webm)
+drag.webm            held / dragged loop      (drag/被鼠标拖拽悬空反馈.webm)
+rest-sleep.webm      sleeping loop            (随机动作池里的打盹循环)
+click-*.webm         click reactions          (click/ 点击回应 5 段)
+act-eat.webm         eating                   (random/吃糖葫芦.webm)
+act-code.webm        typing on a laptop       (random/写代码.webm)
+act-*.webm           ALL 89 clips in random/  (renamed act-<slug>.webm, e.g.
+                     act-juggle 三球抛接 / act-mooncake 中秋赏月吃月饼 /
+                     act-hotpot 涮火锅 / act-fireworks 放烟花 / act-ghost 萌化小幽灵 /
+                     act-whale 蓝鲸现世 / act-think 深度思考碎碎念 / act-liondance 舞狮头 ...)
+turn-look.webm       east-west look-around    (turn/东张西望.webm)
+move-float.webm      wandering: floating steps   (move/漂浮踏步.webm)
+move-crab.webm       wandering: crab walk        (move/螃蟹走路.webm)
+move-run.webm        talent: left-turn run       (move/左转奔跑.webm)
+click.wav            click sound (assets/sounds/click.wav)
+avatar.png           cropped still frame from idle.webm for the tab / menu avatar

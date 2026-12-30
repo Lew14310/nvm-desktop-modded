@@ -88,6 +88,7 @@ import {
   saveSkills,
   type LlmSkill,
 } from '@/lib/llm-skills';
+import { cn } from '@/lib/utils';
 
 const EXAMPLE_KEYS = [
   'Llm-Example-1',
@@ -1804,5 +1805,196 @@ export const LocalAiPanel: FC = () => {
         />
       ) : null}
     </section>
+  );
+};
+
+/** 从模型文件名里取一个短名（Qwen3.5-4B-Q4_K_M.gguf → Qwen3.5-4B） */
+function shortModelName(name?: string) {
+  const base = (name ?? '').trim().replace(/\.(gguf|zip)$/i, '');
+  if (!base) return 'Qwen3.5-4B';
+  const match = /([A-Za-z][\w.]*-\d+(?:\.\d+)?B)/.exec(base);
+  if (match) return match[1];
+  return base.length > 22 ? `${base.slice(0, 22)}…` : base;
+}
+
+/**
+ * 首页底部「03 本地 AI」一行：状态点 + 一句话 + 挂载 / 停止 / 对话。
+ * 完整对话面板（LocalAiPanel）只在展开时挂载，首页默认只留这一行，不抢首屏重心。
+ */
+export const StartAiBar: FC<{ expanded: boolean; onToggle: () => void }> = ({
+  expanded,
+  onToggle,
+}) => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [status, setStatus] = useState<Nvmd.LlmModelStatus | null>(null);
+  const [engine, setEngine] = useState<LlmEngineState>(getLlmEngineState);
+  const [error, setError] = useState('');
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    const refresh = (force = false) => {
+      getLlmModelStatus(force)
+        .then((next) => {
+          if (aliveRef.current) setStatus(next);
+        })
+        .catch(() => {
+          if (aliveRef.current) {
+            setStatus({
+              installed: false,
+              name: '',
+              bytes: 0,
+              importedAt: 0,
+              path: '',
+            });
+          }
+        });
+    };
+    refresh();
+    const offModel = subscribeLlmModelChange(() => refresh(true));
+    const offEngine = subscribeLlmEngine(() => {
+      if (aliveRef.current) {
+        setEngine(getLlmEngineState());
+        setError('');
+      }
+    });
+    return () => {
+      aliveRef.current = false;
+      offModel();
+      offEngine();
+    };
+  }, []);
+
+  const installed = Boolean(status?.installed);
+  const mounted = engine === 'mounted';
+  const starting = engine === 'starting';
+  const phase: 'checking' | 'uninstalled' | 'mounted' | 'starting' | 'stopped' =
+    status === null
+      ? 'checking'
+      : !installed
+        ? 'uninstalled'
+        : mounted
+          ? 'mounted'
+          : starting
+            ? 'starting'
+            : 'stopped';
+
+  const model = shortModelName(status?.name);
+  const stateText =
+    phase === 'checking'
+      ? t('Llm-Checking')
+      : phase === 'uninstalled'
+        ? t('Start-Ai-Unmounted')
+        : phase === 'mounted'
+          ? `${t('Start-Ai-Running')} · ${model}`
+          : phase === 'starting'
+            ? t('Llm-Engine-Mounting')
+            : t('Llm-Engine-Stopped-Title');
+  const note =
+    phase === 'uninstalled'
+      ? t('Start-Ai-Empty-Note')
+      : phase === 'mounted'
+        ? t('Start-Ai-Running-Note')
+        : phase === 'stopped'
+          ? t('Llm-Engine-Stopped-Hint')
+          : '';
+  const tone =
+    phase === 'mounted' ? 'is-ok' : phase === 'starting' ? 'is-warn' : '';
+
+  const mount = () => {
+    setError('');
+    mountLocalLlm().catch((err: unknown) => {
+      if (aliveRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  const stop = () => {
+    setError('');
+    stopLocalLlm().catch((err: unknown) => {
+      if (aliveRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  return (
+    <>
+      <section className='nvmd-airow' aria-label={t('Llm-Panel-Title')}>
+        <div className='nvmd-airow-main'>
+          <span className='nvmd-airow-name'>{t('Llm-Panel-Title')}</span>
+          <span className='nvmd-airow-state'>
+            <i className={cn('nvmd-dot', tone)} aria-hidden='true' />
+            {stateText}
+          </span>
+          {error ? (
+            <span className='nvmd-airow-error' role='alert' title={error}>
+              {t('Llm-Engine-Failed', { error })}
+            </span>
+          ) : note ? (
+            <span className='nvmd-airow-note'>{note}</span>
+          ) : null}
+        </div>
+        <div className='nvmd-airow-acts'>
+          {phase === 'uninstalled' ? (
+            <button
+              type='button'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
+              onClick={() => navigate('/translation')}
+            >
+              {t('Llm-Go-Settings')}
+            </button>
+          ) : null}
+          {phase === 'stopped' ? (
+            <button
+              type='button'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
+              onClick={mount}
+            >
+              {t('Llm-Engine-Mount')}
+            </button>
+          ) : null}
+          {phase === 'starting' ? (
+            <button
+              type='button'
+              className='nvmd-btn nvmd-btn-soft nvmd-btn-sm'
+              disabled
+            >
+              <LoaderCircle
+                className='size-3 animate-spin motion-reduce:animate-none'
+                aria-hidden='true'
+              />
+              {t('Llm-Engine-Mounting')}
+            </button>
+          ) : null}
+          {phase === 'mounted' ? (
+            <>
+              <button
+                type='button'
+                className='nvmd-btn nvmd-btn-ghost nvmd-btn-sm'
+                aria-expanded={expanded}
+                onClick={onToggle}
+              >
+                {expanded ? t('Start-Ai-Collapse') : t('Start-Ai-Chat')}
+              </button>
+              <button
+                type='button'
+                className='nvmd-btn nvmd-btn-ghost nvmd-btn-sm'
+                onClick={stop}
+              >
+                {t('Llm-Engine-Unmount')}
+              </button>
+            </>
+          ) : null}
+        </div>
+      </section>
+      {expanded && mounted ? (
+        <div className='nvmd-airow-panel'>
+          <LocalAiPanel />
+        </div>
+      ) : null}
+    </>
   );
 };

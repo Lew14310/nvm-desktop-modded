@@ -7,19 +7,34 @@
    ============================================================ */
 
 :root {
-  --panel: #f5f6f9;
-  --panel-2: #eceef3;
-  --panel-3: #e7e9ef;
-  --nv-card: #ffffff;
-  --card-hover: #fcfcfd;
-  --line: rgba(18, 20, 28, 0.085);
-  --line-2: rgba(18, 20, 28, 0.16);
-  --ink: #13151b;
-  --ink-2: #4e5463;
-  --ink-3: #6e7587;
-  --ok: #147f59;
+  /* v4 暖纸亮色：石墨台面的另一面，取自「深夜台灯」世界观的白天版本 */
+  --panel: #fbf7ef;
+  --panel-2: #f1ebdf;
+  --panel-3: #ece5d8;
+  --nv-card: #fffdf9;
+  --card-hover: #f6f1e7;
+  --line: rgba(58, 42, 22, 0.12);
+  --line-2: rgba(58, 42, 22, 0.2);
+  --ink: #221c14;
+  --ink-2: #5c5446;
+  --ink-3: #837867;
+  --ok: #1f8a5b;
   --warn: #a9700e;
-  --danger: #c13e48;
+  --danger: #bf463e;
+  /* 台面 / 浮层 / 悬停：结构色，不随强调色变化 */
+  --side-bg: #fbf7ef;
+  --dock-bg: #f3ede2;
+  --float-bg: rgba(255, 252, 246, 0.9);
+  --float-line: rgba(58, 42, 22, 0.1);
+  --hover: rgba(58, 42, 22, 0.05);
+  --desk-bg:
+    radial-gradient(58% 58% at 14% -8%, #fff2dc 0%, rgba(255, 242, 220, 0) 66%),
+    radial-gradient(
+      104% 88% at 8% 0%,
+      rgba(255, 244, 226, 0.75),
+      transparent 72%
+    ),
+    linear-gradient(180deg, #f7f2e8 0%, #f1ebdf 55%, #e9e1d2 100%);
 
   /* 面板底色随设置里的「面板透明度」--nvmd-panel-alpha(0-100) 实时加深/变透。
      即使滑块拉到很高，也保留一层可见的氛围底透过，不至于变成一整块纯色。 */
@@ -35,18 +50,22 @@
   );
   --glass-line: rgba(255, 255, 255, 0.62);
   --glass-hi: rgba(255, 255, 255, 0.62);
-  --shadow-pop: 0 10px 30px -12px rgba(16, 20, 30, 0.28);
+  --shadow-pop: 0 10px 30px -12px rgba(60, 40, 15, 0.22);
+  --shadow-float:
+    0 28px 60px -28px rgba(60, 40, 15, 0.38),
+    0 4px 12px -6px rgba(60, 40, 15, 0.12);
   --shadow-window:
-    0 38px 90px -28px rgba(12, 16, 28, 0.55),
-    0 14px 34px -14px rgba(12, 16, 28, 0.3);
+    0 38px 90px -28px rgba(50, 34, 12, 0.45),
+    0 14px 34px -14px rgba(50, 34, 12, 0.24);
   --shadow-card:
-    0 1px 2px rgba(16, 20, 30, 0.05), 0 6px 16px -10px rgba(16, 20, 30, 0.14);
+    0 1px 2px rgba(58, 42, 22, 0.04), 0 6px 16px -12px rgba(58, 42, 22, 0.1);
 
   /* default accent: amber (also the fallback before data-accent is set) */
-  --nv-accent: #b05a14;
-  --nv-accent-strong: #8e4509;
-  --nv-accent-soft: #f7eada;
+  --nv-accent: #b4560e;
+  --nv-accent-strong: #8e4309;
+  --nv-accent-soft: rgba(180, 86, 14, 0.1);
   --nv-accent-contrast: #ffffff;
+  --accent-line: color-mix(in oklab, var(--nv-accent) 38%, transparent);
 
   /* semantic mapping */
   --background: var(--panel-2);
@@ -79,19 +98,41 @@
 
 html.dark,
 html[data-theme='dark'] {
-  --panel: #101319;
-  --panel-2: #0b0d11;
-  --panel-3: #1a1e27;
-  --nv-card: #161a22;
-  --card-hover: #1b2029;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-2: rgba(255, 255, 255, 0.13);
-  --ink: #f2f4f8;
-  --ink-2: #adb3c1;
-  --ink-3: #868d9e;
-  --ok: #45c39b;
+  --panel: #101216;
+  --panel-2: #0c0e11;
+  --panel-3: #23272e;
+  --nv-card: #14161a;
+  --card-hover: #1a1d22;
+  --line: rgba(255, 246, 232, 0.075);
+  --line-2: rgba(255, 246, 232, 0.16);
+  --ink: #eeeae3;
+  --ink-2: #a9a59d;
+  --ink-3: #77746e;
+  --ok: #6bc79a;
   --warn: #e0a843;
-  --danger: #f07a84;
+  --danger: #e27a76;
+  --side-bg: #101216;
+  --dock-bg: #0c0e11;
+  --float-bg: rgba(18, 20, 24, 0.84);
+  --float-line: rgba(255, 246, 232, 0.1);
+  --hover: rgba(255, 246, 232, 0.055);
+  --desk-bg:
+    radial-gradient(
+      58% 58% at 14% -8%,
+      rgba(255, 178, 100, 0.44),
+      transparent 66%
+    ),
+    radial-gradient(
+      104% 88% at 8% 0%,
+      rgba(233, 150, 70, 0.2),
+      transparent 72%
+    ),
+    radial-gradient(
+      120% 100% at 46% 36%,
+      transparent 50%,
+      rgba(0, 0, 0, 0.6) 100%
+    ),
+    linear-gradient(180deg, #131417 0%, #0d0e11 55%, #08090b 100%);
 
   --glass-side: color-mix(
     in oklab,
@@ -106,30 +147,32 @@ html[data-theme='dark'] {
   --glass-line: rgba(255, 255, 255, 0.12);
   --glass-hi: rgba(255, 255, 255, 0.1);
   --shadow-pop: 0 12px 34px -12px rgba(0, 0, 0, 0.6);
+  --shadow-float:
+    0 30px 68px -28px rgba(0, 0, 0, 0.82), 0 6px 18px -8px rgba(0, 0, 0, 0.5);
   --shadow-window:
     0 40px 100px -30px rgba(0, 0, 0, 0.9), 0 16px 40px -16px rgba(0, 0, 0, 0.7);
-  --shadow-card:
-    0 1px 2px rgba(0, 0, 0, 0.26), 0 8px 20px -12px rgba(0, 0, 0, 0.46);
+  --shadow-card: 0 1px 0 rgba(255, 246, 232, 0.03);
 
-  --nv-accent: #e7a55e;
+  --nv-accent: #e9a75f;
   --nv-accent-strong: #f2bc82;
-  --nv-accent-soft: rgba(231, 165, 94, 0.14);
-  --nv-accent-contrast: #201509;
+  --nv-accent-soft: rgba(233, 167, 95, 0.13);
+  --nv-accent-contrast: #1d1306;
+  --accent-line: color-mix(in oklab, var(--nv-accent) 38%, transparent);
 }
 
 /* ---------- accents ---------- */
 html[data-accent='amber'] {
-  --nv-accent: #b05a14;
-  --nv-accent-strong: #8e4509;
-  --nv-accent-soft: #f7eada;
+  --nv-accent: #b4560e;
+  --nv-accent-strong: #8e4309;
+  --nv-accent-soft: rgba(180, 86, 14, 0.1);
   --nv-accent-contrast: #ffffff;
 }
 html.dark[data-accent='amber'],
 html[data-theme='dark'][data-accent='amber'] {
-  --nv-accent: #e7a55e;
+  --nv-accent: #e9a75f;
   --nv-accent-strong: #f2bc82;
-  --nv-accent-soft: rgba(231, 165, 94, 0.14);
-  --nv-accent-contrast: #201509;
+  --nv-accent-soft: rgba(233, 167, 95, 0.13);
+  --nv-accent-contrast: #1d1306;
 }
 
 html[data-accent='indigo'] {

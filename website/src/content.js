@@ -6,7 +6,7 @@
 export const REPO = 'https://github.com/Lew14310/nvm-desktop-modded';
 export const RELEASES = `${REPO}/releases`;
 export const LATEST = `${RELEASES}/latest`;
-export const VERSION = 'v4.1.6';
+export const VERSION = 'v4.1.7';
 
 export const copy = {
   zh: {
@@ -135,6 +135,40 @@ export const copy = {
       lead: '完整历史在仓库的 UPDATELOG.md，应用内也能直接看。',
       more: '查看全部版本',
       entries: [
+        {
+          version: 'v4.1.7',
+          date: '2026-12-29',
+          summary:
+            'The start page is redesigned and unified across the desktop app and web preview, with a new brand icon, a fully hidden sidebar by default, and a refreshed light-flow intro with spring animations.',
+          groups: [
+            {
+              tag: 'New',
+              items: [
+                'The start page (formerly Bookmarks) puts clock and weather cards on top, followed by the overview status bar, search box, translation panel and local AI panel, while bookmarks stay in the bottom sheet',
+                'The search box now hosts translation and local AI modes, both expanded by default and toggled independently from the top-right buttons',
+                'A new brand icon — warm gradient rounded square, cream rounded N and a node dot — across app, tray, window, taskbar and website icons',
+                'The left menu is fully hidden by default with only the floating N icon at the top-left; hover or focus reveals the full menu over the content',
+                'New page-open intro: only the background and light flow show first, zooming in from a huge view for 1.5 seconds before components spring in with a soft glow burst',
+              ],
+            },
+            {
+              tag: 'Improved',
+              items: [
+                'The Bookmarks nav item is renamed to Home',
+                'The clock and weather cards are more compact, and the start page hides its scrollbar while keeping wheel scrolling',
+                'The bottom dock matches the top launcher, and the search box matches the overview status bar in size and borders',
+              ],
+            },
+            {
+              tag: 'Fixed',
+              items: [
+                'Fixed the page-open intro being skipped when window animations are disabled in the OS',
+                'Fixed the stray vertical line left by the hidden sidebar, and top cards being clipped when the AI and translation panels are both open',
+                'Removed the redundant engine buttons and local AI status row under the search box',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.6',
           date: '2026-12-28',
@@ -1408,6 +1442,40 @@ export const copy = {
       lead: 'The full history lives in UPDATELOG.md and is also readable inside the app.',
       more: 'See all releases',
       entries: [
+        {
+          version: 'v4.1.7',
+          date: '2026-12-29',
+          summary:
+            '首页起始页全面改版，桌面端与网页预览统一；换装全新品牌图标，左侧菜单默认完全收起，打开页面改为流光开场与弹簧入场动效。',
+          groups: [
+            {
+              tag: '新增',
+              items: [
+                '首页（原收藏夹）起始页：时钟与天气并排卡片置顶，下方依次是系统概览状态条、搜索框、翻译面板与本地 AI 面板，书签保留在底部收藏夹浮层',
+                '搜索框内置翻译与本地 AI 模式，两块面板默认同时展开，右上角按钮可独立切换',
+                '全新品牌图标：暖橙渐变圆角方块、奶白圆角 N 与节点圆点，同步更新应用、托盘、窗口、任务栏图标与官网图标',
+                '左侧菜单屏蔽：侧栏不占列宽默认完全隐藏，只在左上角保留悬浮 N 图标，悬停或聚焦时浮出完整菜单',
+                '打开页面流光开场：先只显示背景与流光，流光由巨大视角收缩 1.5 秒，随后各组件弹簧回弹错峰进场并伴随光晕爆发',
+              ],
+            },
+            {
+              tag: '优化',
+              items: [
+                '收藏夹菜单更名为「首页」',
+                '时钟与天气卡片压缩高度；首页隐藏滚动条但保留滚轮滚动',
+                '底部栏与顶部启动栏、搜索框与系统概览状态条统一宽高与边线规格',
+              ],
+            },
+            {
+              tag: '修复',
+              items: [
+                '修复系统关闭窗口动画效果时首页开场动画被跳过的问题',
+                '修复侧栏收起后左侧残留竖线、AI 与翻译同时展开时顶部卡片被裁切的问题',
+                '移除搜索框下方多余的引擎按钮与本地 AI 状态提示行',
+              ],
+            },
+          ],
+        },
         {
           version: 'v4.1.6',
           date: '2026-12-28',

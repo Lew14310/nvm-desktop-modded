@@ -7,18 +7,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NVM-Desktop</title>
     <style type="text/css">
+      /* 首屏底色跟台面对齐：避免刷新时白屏闪一下 */
       :root {
-        --background: #ffffff;
+        --background: #f1ebdf;
+        --boot-bg: #f1ebdf;
       }
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --background: #000000;
+          --background: #0c0e11;
+          --boot-bg: #0c0e11;
         }
       }
 
+      html,
       body {
-        background-color: rgba(0, 0, 0, 0);
+        background-color: var(--boot-bg);
+      }
+
+      html.light,
+      html[data-theme='light'] {
+        background-color: #f1ebdf;
+      }
+
+      html.dark,
+      html[data-theme='dark'] {
+        background-color: #0c0e11;
       }
     </style>
     <% if (NODE_ENV === "development") { %>

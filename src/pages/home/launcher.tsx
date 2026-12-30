@@ -113,9 +113,9 @@ function LauncherSettingsPage() {
   };
 
   return (
-    <div className='flex h-full min-h-0 flex-col gap-2.5'>
+    <div className='nvmd-page-shell'>
       <SettingTabs />
-      <div className='scrollbar-hidden min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pb-2'>
+      <div className='nvmd-page-scroll scrollbar-hidden'>
         <section className='space-y-3 rounded-xl bg-surface-35 p-4'>
           <div className='flex items-start justify-between gap-4'>
             <div className='min-w-0 space-y-1'>

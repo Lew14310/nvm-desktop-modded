@@ -30,7 +30,8 @@ import {
 
 type MenuKind = 'holiday' | 'year' | 'month' | null;
 
-const CalendarPanel: React.FC<{ weatherState: WeatherState }> = ({
+/** 日历完整面板：起始页时钟卡片与底部日历入口共用 */
+export const CalendarPanel: React.FC<{ weatherState: WeatherState }> = ({
   weatherState,
 }) => {
   const { t } = useTranslation();
